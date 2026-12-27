@@ -76,6 +76,17 @@ public class AfipService
         return esNotaCredito ? ((short)8, "B") : ((short)6, "B");
     }
 
+    public static int ResolverCondicionIvaReceptorId(string condicionReceptor) => condicionReceptor.ToUpperInvariant() switch
+    {
+        "RESPONSABLE_INSCRIPTO" => 1,
+        "EXENTO" or "IVA_EXENTO" => 4,
+        "CONSUMIDOR_FINAL" => 5,
+        "MONOTRIBUTO" or "RESPONSABLE_MONOTRIBUTO" => 6,
+        "NO_CATEGORIZADO" or "SUJETO_NO_CATEGORIZADO" => 7,
+        "NO_ALCANZADO" or "IVA_NO_ALCANZADO" => 15,
+        _ => 5
+    };
+
     public static string GenerarQrUrlAfip(
         long cuitEmisor, int puntoVenta, short tipoCmp, long nroCmp,
         decimal importeTotal, short tipoDocRec, long nroDocRec, string cae, DateOnly fecha)
@@ -238,7 +249,13 @@ public class AfipService
                 var ivaPct = r.GetDecimal(1);
                 var impIntPct = r.GetDecimal(2);
 
-                if (condEmisor != "RESPONSABLE_INSCRIPTO" || ivaPct <= 0m)
+                if (condEmisor != "RESPONSABLE_INSCRIPTO")
+                {
+                    impNeto += sub;
+                    continue;
+                }
+
+                if (ivaPct <= 0m)
                 {
                     impExento += sub;
                     continue;
@@ -271,7 +288,7 @@ public class AfipService
         var diff = Math.Round(totalVenta - suma, 2, MidpointRounding.AwayFromZero);
         if (diff != 0m)
         {
-            if (condEmisor == "RESPONSABLE_INSCRIPTO" && impNeto > 0) impNeto += diff;
+            if (condEmisor != "RESPONSABLE_INSCRIPTO" || impNeto > 0) impNeto += diff;
             else impExento += diff;
         }
 
@@ -545,9 +562,15 @@ public class AfipService
 
             try
             {
+                if ((tipoCmp == 1 || tipoCmp == 3) && docTipo != 80)
+                    throw new AfipRechazoException("Para comprobantes clase A el receptor debe tener CUIT (DocTipo = 80).");
+                if (docNro > 0 && docNro == cuitEmisor)
+                    throw new AfipRechazoException("El documento del receptor no puede ser igual al CUIT del emisor.");
+
+                var condIvaRecId = ResolverCondicionIvaReceptorId(condReceptor);
                 var (cae, caeVto, obs) = await SolicitarCaeWsfeAsync(
                     tk, sg, cuitEmisor, puntoVenta, tipoCmp, nroComprobante,
-                    docTipo, docNro, fechaHoy, totalVenta, impNeto, impIva, impExento, impTributos,
+                    docTipo, docNro, condIvaRecId, fechaHoy, totalVenta, impNeto, impIva, impExento, impTributos,
                     alicuotas, cbteAsoc, esProd, ct);
 
                 var qrUrl = GenerarQrUrlAfip(cuitEmisor, puntoVenta, tipoCmp, nroComprobante, totalVenta, docTipo, docNro, cae, fechaHoy);
@@ -798,7 +821,7 @@ public class AfipService
 
     private async Task<(string Cae, DateOnly Vto, string? Obs)> SolicitarCaeWsfeAsync(
         string token, string sign, long cuit, int ptoVta, short cbteTipo, long cbteNro,
-        short docTipo, long docNro, DateOnly fecha, decimal impTotal, decimal impNeto,
+        short docTipo, long docNro, int condicionIvaReceptorId, DateOnly fecha, decimal impTotal, decimal impNeto,
         decimal impIva, decimal impExento, decimal impTrib,
         Dictionary<int, (decimal BaseImp, decimal Importe)> alicuotas,
         (short Tipo, int PtoVta, long Nro)? cbteAsoc,
@@ -819,6 +842,14 @@ public class AfipService
         var asocXml = cbteAsoc.HasValue
             ? $@"<CbtesAsoc><CbteAsoc><Tipo>{cbteAsoc.Value.Tipo}</Tipo><PtoVta>{cbteAsoc.Value.PtoVta}</PtoVta><Nro>{cbteAsoc.Value.Nro}</Nro></CbteAsoc></CbtesAsoc>"
             : "";
+
+        var tributosXml = new StringBuilder();
+        if (impTrib > 0m)
+        {
+            var baseTrib = impNeto > 0m ? impNeto : Math.Max(0m, impTotal - impTrib);
+            var alicTrib = baseTrib > 0m ? Math.Round((impTrib / baseTrib) * 100m, 2, MidpointRounding.AwayFromZero) : 0m;
+            tributosXml.Append($@"<Tributos><Tributo><Id>4</Id><Desc>Impuestos Internos</Desc><BaseImp>{baseTrib.ToString("0.00", inv)}</BaseImp><Alic>{alicTrib.ToString("0.00", inv)}</Alic><Importe>{impTrib.ToString("0.00", inv)}</Importe></Tributo></Tributos>");
+        }
 
         var soap = $@"<?xml version=""1.0"" encoding=""utf-8""?>
 <soap:Envelope xmlns:soap=""http://schemas.xmlsoap.org/soap/envelope/"">
@@ -843,7 +874,9 @@ public class AfipService
             <ImpIVA>{impIva.ToString("0.00", inv)}</ImpIVA>
             <MonId>PES</MonId>
             <MonCotiz>1</MonCotiz>
+            <CondicionIVAReceptorId>{condicionIvaReceptorId}</CondicionIVAReceptorId>
             {asocXml}
+            {tributosXml}
             {ivaXml}
           </FECAEDetRequest>
         </FeDetReq>
