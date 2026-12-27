@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SupermercadoERP.Api.Services;
 using SupermercadoERP.Application.Ventas;
 
 namespace SupermercadoERP.Api.Controllers;
@@ -12,10 +13,12 @@ namespace SupermercadoERP.Api.Controllers;
 public class VentasController : ControllerBase
 {
     private readonly IVentaRepository _repository;
+    private readonly AfipService _afip;
 
-    public VentasController(IVentaRepository repository)
+    public VentasController(IVentaRepository repository, AfipService afip)
     {
         _repository = repository;
+        _afip = afip;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -103,6 +106,18 @@ public class VentasController : ControllerBase
             var anulada = await _repository.AnularVentaAsync(id, usuarioId.Value, dto?.Motivo);
             if (!anulada)
                 return NotFound(new { mensaje = $"No existe una venta completada con ID {id} (o ya está anulada)." });
+
+            try
+            {
+                var nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(id, null, HttpContext.RequestAborted);
+                if (nc is not null)
+                    return Ok(new { anulada = true, notaCredito = nc });
+            }
+            catch (Exception exFiscal)
+            {
+                // La venta ya se anuló localmente; se informa para reintentar la NC desde el módulo fiscal
+                return Ok(new { anulada = true, advertenciaFiscal = $"Venta anulada, pero falló la Nota de Crédito automática: {exFiscal.Message}" });
+            }
 
             return NoContent();
         }

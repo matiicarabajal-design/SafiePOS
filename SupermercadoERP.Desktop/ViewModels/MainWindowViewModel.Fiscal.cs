@@ -90,16 +90,30 @@ public partial class MainWindowViewModel
         if (ok) FiscalCertificadoPassword = string.Empty;
     }
 
+    private bool _emitiendoFactura;
+
     [RelayCommand]
     private async Task EmitirFacturaVentaSeleccionadaAsync()
     {
+        if (_emitiendoFactura) return;
         if (VentaSeleccionadaDetalle is null)
         {
             MensajeVentas = "Seleccioná una venta primero.";
             return;
         }
 
-        var (ok, data, msg) = await _api.EmitirFacturaVentaAsync(VentaSeleccionadaDetalle.Id);
+        _emitiendoFactura = true;
+        MensajeFiscal = "Emitiendo comprobante ante ARCA...";
+        (bool ok, ResultadoFacturaDto? data, string msg) res;
+        try
+        {
+            res = await _api.EmitirFacturaVentaAsync(VentaSeleccionadaDetalle.Id);
+        }
+        finally
+        {
+            _emitiendoFactura = false;
+        }
+        var (ok, data, msg) = res;
         if (ok && data is not null)
         {
             MensajeVentas = $"Factura {data.Letra} {data.PuntoVenta:D4}-{data.NumeroComprobante:D8} emitida ({data.Modo}) · CAE: {data.Cae} (Vto: {data.CaeVencimiento})";

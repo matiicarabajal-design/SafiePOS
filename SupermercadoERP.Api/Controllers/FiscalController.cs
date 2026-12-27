@@ -92,6 +92,20 @@ public class FiscalController : ControllerBase
         catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
     }
 
+    [HttpPost("ventas/{ventaId:long}/nota-credito")]
+    public async Task<ActionResult<ResultadoComprobanteFiscal>> EmitirNotaCredito(long ventaId, CancellationToken ct)
+    {
+        try
+        {
+            var res = await _afip.EmitirNotaCreditoVentaAsync(ventaId, null, ct);
+            return Ok(res);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpGet("comprobantes")]
     public async Task<IActionResult> ListarComprobantes([FromQuery] int limite = 50)
     {
