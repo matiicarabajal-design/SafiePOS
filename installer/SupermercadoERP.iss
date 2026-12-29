@@ -22,9 +22,9 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear acceso directo en el &Escritorio"; GroupDescription: "Accesos directos:"; Flags: checkedonce
 
 [Files]
-Source: "..\publish\desktop-win-x64\SupermercadoERP.Desktop.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\publish\desktop-win-x64\*"; Excludes: "CrearAccesoDirecto.bat,*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\publish\api-win-x64\*"; Excludes: "*.pdb"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\win-x64\desktop\SupermercadoERP.Desktop.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\win-x64\desktop\*"; Excludes: "CrearAccesoDirecto.bat,*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\publish\win-x64\api\*"; Excludes: "*.pdb,appsettings.Development.json"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "pgsql\*"; DestDir: "{app}\pgsql"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "schema.sql"; DestDir: "{app}"; Flags: ignoreversion
 
