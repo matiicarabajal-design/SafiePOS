@@ -30,6 +30,8 @@ public partial class MainWindowViewModel
     private async Task AbrirPanelMantenimientoAsync()
     {
         if (!EsAdmin) return;
+        LimpiarMensaje();
+        CerrarTodosLosModales();
         MostrarPanelMantenimiento = true;
         await CargarMantenimientoAsync();
     }

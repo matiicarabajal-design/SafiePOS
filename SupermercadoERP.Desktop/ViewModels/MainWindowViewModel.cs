@@ -446,6 +446,8 @@ public partial class MainWindowViewModel : ViewModelBase
         MostrarPanelReportes = false;
         MostrarPanelCompras = false;
         MostrarPanelClientes = false;
+        MostrarPanelFiscal = false;
+        MostrarPanelMantenimiento = false;
         MostrarPanelDashboard = false;
     }
 
@@ -879,9 +881,35 @@ public partial class MainWindowViewModel : ViewModelBase
         await CargarProductoEnRecepcionAsync(prod);
     }
 
+    [ObservableProperty] private bool _mostrarConfirmarEliminarProducto;
+    [ObservableProperty] private string _textoConfirmarEliminarProducto = string.Empty;
+    private ProductoDto? _productoPendienteEliminar;
+
     [RelayCommand]
-    private async Task EliminarProductoAsync(ProductoDto? prod)
+    private void EliminarProducto(ProductoDto? prod)
     {
+        if (prod is null || !PuedeGestionOperativa) return;
+        _productoPendienteEliminar = prod;
+        TextoConfirmarEliminarProducto = $"¿Desactivar '{prod.Descripcion}' ({prod.CodigoBarras})? Dejará de aparecer en el catálogo y en el POS.";
+        MostrarConfirmarEliminarProducto = true;
+    }
+
+    [RelayCommand]
+    private void CancelarEliminarProducto()
+    {
+        _productoPendienteEliminar = null;
+        MostrarConfirmarEliminarProducto = false;
+        TextoConfirmarEliminarProducto = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmarEliminarProductoAsync()
+    {
+        var prod = _productoPendienteEliminar;
+        MostrarConfirmarEliminarProducto = false;
+        _productoPendienteEliminar = null;
+        TextoConfirmarEliminarProducto = string.Empty;
+
         if (prod is null || !PuedeGestionOperativa) return;
         MensajeProducto = string.Empty;
 
@@ -893,6 +921,7 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         await CargarProductosAsync();
+        await ActualizarContadorStockBajoAsync();
         if (ProductoEditandoId == prod.Id)
             LimpiarFormProducto();
         MensajeProducto = $"Producto #{prod.Id} eliminado.";
@@ -1564,6 +1593,42 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (TipoDescuentoSeleccionado == "%" && descuentoInput > 100m)
+        {
+            MostrarError("El descuento porcentual no puede superar el 100%.");
+            return;
+        }
+
+        const decimal topeDescuentoPorcentajeCajero = 10m;
+        var esCajero = !EsAdmin && !EsSupervisor;
+        var subtotalCarrito = Carrito.Sum(i => i.ImporteBruto - Math.Max(0m, i.Descuento));
+        var descuentoGeneralEfectivo = TipoDescuentoSeleccionado == "%"
+            ? subtotalCarrito * (descuentoInput / 100m)
+            : descuentoInput;
+        var porcentajeEfectivo = subtotalCarrito > 0m
+            ? (descuentoGeneralEfectivo / subtotalCarrito) * 100m
+            : 0m;
+
+        var superaTopeItem = Carrito.Any(i =>
+        {
+            if (i.ImporteBruto <= 0m) return false;
+            var d = Math.Max(0m, i.Descuento);
+            return (d / i.ImporteBruto) * 100m > topeDescuentoPorcentajeCajero;
+        });
+
+        if (esCajero && (porcentajeEfectivo > topeDescuentoPorcentajeCajero || superaTopeItem))
+        {
+            SolicitarAutorizacionSupervisor(
+                $"Descuento superior al {topeDescuentoPorcentajeCajero:0.#}% en venta (efectivo {porcentajeEfectivo:0.#}%)",
+                async () => await EjecutarCobroApiAsync(descuentoInput));
+            return;
+        }
+
+        await EjecutarCobroApiAsync(descuentoInput);
+    }
+
+    private async Task EjecutarCobroApiAsync(decimal descuentoInput)
+    {
         var items = new List<VentaItemRequest>();
         foreach (var i in Carrito)
         {

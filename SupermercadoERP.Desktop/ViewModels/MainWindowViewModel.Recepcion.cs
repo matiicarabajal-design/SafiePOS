@@ -60,6 +60,14 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task AbrirRecepcionRapidaDesdeDashboardAsync()
+    {
+        if (!PuedeGestionOperativa) return;
+        await AbrirPanelProductosAsync();
+        ProductosTabIndex = 8;
+    }
+
+    [RelayCommand]
     private void IrARecepcionNuevoProducto()
     {
         if (!PuedeGestionOperativa) return;

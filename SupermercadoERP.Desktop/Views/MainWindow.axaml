@@ -1028,7 +1028,55 @@
             </Border>
 
             <!-- Modal de Autorización de Supervisor -->
-            <Border Background="#99000000"
+                    <!-- Modal confirmación desactivar producto -->
+        <Border Background="#99000000"
+                IsVisible="{Binding MostrarConfirmarEliminarProducto}"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                ZIndex="95">
+            <Border Background="{DynamicResource BgSurface}"
+                    BorderBrush="{DynamicResource BorderStrong}"
+                    BorderThickness="1"
+                    CornerRadius="12"
+                    Padding="20"
+                    Width="420"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+                <StackPanel Spacing="14">
+                    <TextBlock Text="Confirmar baja de producto"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="{Binding TextoConfirmarEliminarProducto}"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondary}"
+                               TextWrapping="Wrap"/>
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,4,0,0">
+                        <Button Grid.Column="0"
+                                Content="Cancelar"
+                                Command="{Binding CancelarEliminarProductoCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="36"
+                                CornerRadius="8"
+                                Background="{DynamicResource BtnSecondaryBg}"
+                                Foreground="{DynamicResource TextPrimary}"/>
+                        <Button Grid.Column="1"
+                                Content="Desactivar"
+                                Command="{Binding ConfirmarEliminarProductoCommand}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="36"
+                                FontWeight="SemiBold"
+                                CornerRadius="8"
+                                Background="{DynamicResource DangerBg}"
+                                Foreground="{DynamicResource DangerText}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Border>
+
+<Border Background="#99000000"
                     IsVisible="{Binding MostrarModalPinSupervisor}"
                     Padding="24">
                 <Border Background="{DynamicResource BgCanvas}"
@@ -3738,7 +3786,7 @@
                                 <TextBlock Text="Accesos rápidos de gestión" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                                 <WrapPanel Orientation="Horizontal">
                                     <Button Content="Abrir Caja / POS" Command="{Binding CerrarPanelDashboardCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>
-                                    <Button Content="Productos y Recepción rápida" Command="{Binding AbrirPanelProductosCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>
+                                    <Button Content="Productos y Recepción rápida" Command="{Binding AbrirRecepcionRapidaDesdeDashboardCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>
                                     <Button Content="Stock y Lotes por vencer" Command="{Binding AbrirPanelStockCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>
                                     <Button Content="Reportes y Rentabilidad" Command="{Binding AbrirPanelReportesCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>
                                     <Button Content="Facturación AFIP / ARCA" Command="{Binding AbrirPanelFiscalCommand}" Height="38" Padding="16,0" Margin="0,0,10,8" CornerRadius="8" VerticalContentAlignment="Center"/>

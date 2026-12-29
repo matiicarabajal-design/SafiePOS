@@ -32,6 +32,8 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private async Task AbrirPanelFiscalAsync()
     {
+        LimpiarMensaje();
+        CerrarTodosLosModales();
         MensajeFiscal = string.Empty;
         MostrarPanelFiscal = true;
         await CargarDatosFiscalesAsync();
