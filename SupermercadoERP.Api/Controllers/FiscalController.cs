@@ -12,11 +12,13 @@ public class FiscalController : ControllerBase
 {
     private readonly IConfiguration _config;
     private readonly AfipService _afip;
+    private readonly FiscalContingenciaService _contingencia;
 
-    public FiscalController(IConfiguration config, AfipService afip)
+    public FiscalController(IConfiguration config, AfipService afip, FiscalContingenciaService contingencia)
     {
         _config = config;
         _afip = afip;
+        _contingencia = contingencia;
     }
 
     private string ConnStr => _config.GetConnectionString("DefaultConnection")!;
@@ -86,10 +88,15 @@ public class FiscalController : ControllerBase
         try
         {
             var res = await _afip.EmitirFacturaVentaAsync(ventaId, ct);
+            await _contingencia.MarcarEmitidoAsync(ventaId, ct);
             return Ok(res);
         }
         catch (KeyNotFoundException ex) { return NotFound(new { error = ex.Message }); }
-        catch (Exception ex) { return BadRequest(new { error = ex.Message }); }
+        catch (Exception ex)
+        {
+            await _contingencia.EncolarAsync(ventaId, ex.Message, ct);
+            return BadRequest(new { encolado = true, error = $"Venta #{ventaId} encolada en contingencia ARCA: {ex.Message}" });
+        }
     }
 
     [HttpPost("ventas/{ventaId:long}/nota-credito")]
@@ -140,5 +147,19 @@ public class FiscalController : ControllerBase
             });
         }
         return Ok(lista);
+    }
+
+    [HttpGet("contingencia")]
+    public async Task<IActionResult> ListarContingencia([FromQuery] int limite = 50, CancellationToken ct = default)
+    {
+        var lista = await _contingencia.ListarAsync(limite, ct);
+        return Ok(lista);
+    }
+
+    [HttpPost("contingencia/reintentar")]
+    public async Task<IActionResult> ReintentarContingencia(CancellationToken ct = default)
+    {
+        var (emitidos, pendientes) = await _contingencia.ProcesarPendientesAsync(ct);
+        return Ok(new { emitidos, pendientes, mensaje = $"Reintento finalizado: {emitidos} emitidos, {pendientes} pendientes." });
     }
 }

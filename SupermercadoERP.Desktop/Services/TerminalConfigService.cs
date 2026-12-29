@@ -12,7 +12,8 @@ public record TerminalConfig(
     string ImpresoraModo = "ARCHIVO",
     string ImpresoraDestino = "",
     int AnchoTicketChars = 42,
-    bool AbrirCajonAlCobrar = true
+    bool AbrirCajonAlCobrar = true,
+    bool ImprimirTicketAlCobrar = true
 );
 
 public static class TerminalConfigService
@@ -32,7 +33,8 @@ public static class TerminalConfigService
             ImpresoraModo: "ARCHIVO",
             ImpresoraDestino: "",
             AnchoTicketChars: 42,
-            AbrirCajonAlCobrar: true);
+            AbrirCajonAlCobrar: true,
+            ImprimirTicketAlCobrar: true);
 
         try
         {
@@ -72,6 +74,18 @@ public static class TerminalConfigService
         {
             return defecto;
         }
+    }
+
+    public static void Guardar(TerminalConfig cfg)
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(RutaArchivo)!;
+            Directory.CreateDirectory(dir);
+            var json = JsonSerializer.Serialize(cfg, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(RutaArchivo, json);
+        }
+        catch { }
     }
 
     private static string NormalizarApiUrl(string? url)

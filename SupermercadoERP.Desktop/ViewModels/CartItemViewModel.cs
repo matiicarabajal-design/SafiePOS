@@ -8,7 +8,10 @@ public partial class CartItemViewModel : ObservableObject
 {
     public long ProductoId { get; init; }
     public string Descripcion { get; init; } = string.Empty;
-    public decimal PrecioUnitario { get; init; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ImporteBruto))]
+    [NotifyPropertyChangedFor(nameof(Subtotal))]
+    private decimal _precioUnitario;
     public decimal CostoUnitario { get; init; }
     public decimal IvaPorcentaje { get; init; }
     public Action? OnChanged { get; set; }

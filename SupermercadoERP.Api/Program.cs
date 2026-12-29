@@ -60,6 +60,9 @@ builder.Services.AddHttpClient();
 builder.Services.AddScoped<SupermercadoERP.Api.Services.AfipService>();
 builder.Services.AddScoped<SupermercadoERP.Api.Services.AuditoriaService>();
 builder.Services.AddSingleton<SupermercadoERP.Api.Services.BackupService>();
+builder.Services.AddHostedService<SupermercadoERP.Api.Services.BackupSchedulerService>();
+builder.Services.AddScoped<SupermercadoERP.Api.Services.FiscalContingenciaService>();
+builder.Services.AddHostedService<SupermercadoERP.Api.Services.FiscalContingenciaWorker>();
 builder.Services.AddOpenApi();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")

@@ -23,6 +23,12 @@ public record CompraItemPos(long ProductoId, string Descripcion, decimal Cantida
 
 public partial class MainWindowViewModel : ViewModelBase
 {
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PuedeGestionOperativa))]
+    private bool _esSupervisor;
+
+    public bool PuedeGestionOperativa => EsAdmin || EsSupervisor;
+
     private readonly TerminalConfig _terminal;
     private Guid? _ventaIdempotencyKey;
     private readonly ApiService _api;
@@ -154,7 +160,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public ObservableCollection<UsuarioResumenDto> Usuarios { get; } = new();
 
-    public ObservableCollection<string> RolesDisponibles { get; } = new() { "CAJERO", "ADMIN" };
+    public ObservableCollection<string> RolesDisponibles { get; } = new() { "CAJERO", "SUPERVISOR", "ADMIN" };
 
     [ObservableProperty]
     private long? _usuarioEditandoId;
@@ -440,6 +446,7 @@ public partial class MainWindowViewModel : ViewModelBase
         MostrarPanelReportes = false;
         MostrarPanelCompras = false;
         MostrarPanelClientes = false;
+        MostrarPanelDashboard = false;
     }
 
     [RelayCommand]
@@ -461,11 +468,25 @@ public partial class MainWindowViewModel : ViewModelBase
 
         UsuarioLogueado = $"{res.Username} ({res.Rol})";
         EsAdmin = string.Equals(res.Rol, "ADMIN", StringComparison.OrdinalIgnoreCase);
+        EsSupervisor = string.Equals(res.Rol, "SUPERVISOR", StringComparison.OrdinalIgnoreCase);
         EstaAutenticado = true;
         Password = string.Empty;
 
         await ActualizarEstadoCajaAsync();
         await CargarProductosAsync();
+
+        if (EsAdmin)
+        {
+            _ = ActualizarContadorStockBajoAsync();
+            if (AbrirPanelDashboardCommand.CanExecute(null))
+                AbrirPanelDashboardCommand.Execute(null);
+        }
+        else if (EsSupervisor)
+        {
+            _ = ActualizarContadorStockBajoAsync();
+            if (AbrirPanelProductosCommand.CanExecute(null))
+                AbrirPanelProductosCommand.Execute(null);
+        }
 
         if (CajaPerteneceAOtroUsuario)
         {
@@ -484,6 +505,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         EstaAutenticado = false;
         EsAdmin = false;
+        EsSupervisor = false;
         CerrarTodosLosModales();
         _ventaIdempotencyKey = null;
         Carrito.Clear();
@@ -827,6 +849,11 @@ public partial class MainWindowViewModel : ViewModelBase
         await CargarCategoriasAsync();
         await CargarProductosAsync();
         await CargarDatosAjustePreciosAsync();
+        await CargarPromocionesAsync();
+        await CargarListasPreciosAsync();
+        await CargarConciliacionesAsync();
+        await CargarLotesPorVencerAsync();
+        ActualizarListaEtiquetas();
         LimpiarFormProducto();
         MostrarPanelProductos = true;
     }
@@ -1450,6 +1477,11 @@ public partial class MainWindowViewModel : ViewModelBase
         var escaneo = BalanzaParser.Parsear(texto);
         var prod = await _api.BuscarProductoPorCodigoAsync(escaneo.CodigoBusqueda);
 
+        if (prod is null && !string.IsNullOrWhiteSpace(escaneo.CodigoAlternativo))
+        {
+            prod = await _api.BuscarProductoPorCodigoAsync(escaneo.CodigoAlternativo);
+        }
+
         if (prod is null && escaneo.EsEtiquetaBalanza)
         {
             // Fallback por si el código completo EAN-13 está cargado tal cual
@@ -1505,7 +1537,7 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 ProductoId = prod.Id,
                 Descripcion = prod.Descripcion,
-                PrecioUnitario = prod.PrecioVenta,
+                PrecioUnitario = CalcularPrecioConLista(prod.PrecioVenta),
                 CostoUnitario = prod.PrecioCosto,
                 IvaPorcentaje = prod.IvaPorcentaje,
                 Cantidad = cantidad
@@ -1536,15 +1568,29 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         else
         {
-            Carrito.Remove(item);
+            SolicitarAutorizacionSupervisor(
+                $"Quitar '{item.Descripcion}' del carrito",
+                () =>
+                {
+                    Carrito.Remove(item);
+                    RecalcularTotal();
+                    return Task.CompletedTask;
+                });
         }
     }
 
     [RelayCommand]
     private void QuitarItem(CartItemViewModel? item)
     {
-        if (item is not null)
-            Carrito.Remove(item);
+        if (item is null) return;
+        SolicitarAutorizacionSupervisor(
+            $"Quitar '{item.Descripcion}' del carrito",
+            () =>
+            {
+                Carrito.Remove(item);
+                RecalcularTotal();
+                return Task.CompletedTask;
+            });
     }
 
     [RelayCommand]
@@ -1705,8 +1751,18 @@ public partial class MainWindowViewModel : ViewModelBase
         MontoPagoTexto = string.Empty;
         MontoRecibidoTexto = string.Empty;
         ClientePosSeleccionado = null;
-        if (EsAdmin) _ = ActualizarContadorStockBajoAsync();
-        MostrarOk($"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}).");
+        if (EsAdmin || EsSupervisor) _ = ActualizarContadorStockBajoAsync();
+        if (ImprimirTicketAlCobrar)
+        {
+            var (okImp, msgImp) = await ImprimirVentaAutomaticaAsync(data.Id);
+            MostrarOk(okImp
+                ? $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}) · Ticket enviado."
+                : $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}) · Aviso impresora: {msgImp}");
+        }
+        else
+        {
+            MostrarOk($"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}).");
+        }
     }
 
     [RelayCommand]
@@ -1750,6 +1806,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void RecalcularTotal()
     {
+        AplicarPromocionesAlCarrito();
         SubtotalVenta = Carrito.Sum(i => i.Subtotal);
         var raw = TryParseDecimal(DescuentoTexto, out var d) && d > 0 ? d : 0m;
         var calc = TipoDescuentoSeleccionado == "%"

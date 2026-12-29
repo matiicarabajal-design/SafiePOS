@@ -322,7 +322,8 @@ public record AjustePreciosRequest(
     long? ProveedorId,
     decimal Porcentaje,
     decimal Redondeo,
-    string? Motivo
+    string? Motivo,
+    string? Marca = null
 );
 
 public record PreviewAjusteProductoDto(
@@ -596,4 +597,283 @@ public record ImportarProductosResultadoDto(
     int ConError,
     int CategoriasCreadas,
     List<ImportarProductoFilaDto> Detalle
+);
+
+public record PromocionDto(
+    long Id,
+    string Nombre,
+    string Tipo,
+    long? ProductoId,
+    long? CategoriaId,
+    decimal CantidadMinima,
+    int? LlevaN,
+    int? PagaM,
+    decimal DescuentoPorcentaje,
+    DateOnly? VigenteDesde,
+    DateOnly? VigenteHasta,
+    bool Activa
+)
+{
+    public string ReglaTexto => Tipo == "NXM"
+        ? $"{LlevaN ?? 2}x{PagaM ?? 1}"
+        : $"{DescuentoPorcentaje:0.##}% desde {CantidadMinima:0.###} u.";
+
+    public string VigenciaTexto => (VigenteDesde, VigenteHasta) switch
+    {
+        (null, null) => "Siempre",
+        (DateOnly d, null) => $"Desde {d:dd/MM/yy}",
+        (null, DateOnly h) => $"Hasta {h:dd/MM/yy}",
+        (DateOnly d, DateOnly h) => $"{d:dd/MM/yy} - {h:dd/MM/yy}"
+    };
+}
+
+public record CrearPromocionRequest(
+    string Nombre,
+    string Tipo,
+    long? ProductoId,
+    long? CategoriaId,
+    decimal CantidadMinima,
+    int? LlevaN,
+    int? PagaM,
+    decimal DescuentoPorcentaje,
+    DateOnly? VigenteDesde,
+    DateOnly? VigenteHasta
+);
+
+public record LotePorVencerDto(
+    long Id,
+    long ProductoId,
+    string Producto,
+    string NumeroLote,
+    DateOnly FechaVencimiento,
+    decimal CantidadActual,
+    int DiasRestantes,
+    bool Vencido
+)
+{
+    public string FechaVencimientoTexto => FechaVencimiento.ToString("dd/MM/yyyy");
+    public string EstadoTexto => Vencido
+        ? $"VENCIDO ({Math.Abs(DiasRestantes)}d)"
+        : DiasRestantes == 0
+            ? "Vence HOY"
+            : $"En {DiasRestantes} día(s)";
+}
+
+public record CrearLoteRequest(
+    long ProductoId,
+    string NumeroLote,
+    DateOnly FechaVencimiento,
+    decimal CantidadActual,
+    string? Observaciones
+);
+
+public record ListaPrecioDto(
+    long Id,
+    string Nombre,
+    decimal AjustePorcentaje,
+    bool EsDefault,
+    bool Activa
+)
+{
+    public string AjusteTexto => AjustePorcentaje == 0m
+        ? "Base (0%)"
+        : $"{AjustePorcentaje:+0.##;-0.##;0}%";
+
+    public string EtiquetaPos => AjustePorcentaje == 0m
+        ? Nombre
+        : $"{Nombre} ({AjustePorcentaje:+0.##;-0.##;0}%)";
+
+    public string DefaultTexto => EsDefault ? "Sí" : "No";
+}
+
+public record CrearListaPrecioRequest(
+    string Nombre,
+    decimal AjustePorcentaje,
+    bool EsDefault = false
+);
+
+public record ConciliacionPagoDto(
+    long Id,
+    DateOnly Fecha,
+    string MedioPago,
+    string LoteTerminal,
+    decimal MontoSistema,
+    decimal MontoLiquidado,
+    decimal Diferencia,
+    string Estado,
+    string Observaciones,
+    string Usuario
+)
+{
+    public string FechaTexto => Fecha.ToString("dd/MM/yyyy");
+    public string EstadoTexto => Estado == "CONCILIADO" ? "Conciliado" : "Con diferencia";
+    public string MontoSistemaTexto => $"$ {MontoSistema:N2}";
+    public string MontoLiquidadoTexto => $"$ {MontoLiquidado:N2}";
+    public string DiferenciaTexto => $"{Diferencia:+$ #,##0.00;-$ #,##0.00;$ 0.00}";
+}
+
+public record RegistrarConciliacionRequest(
+    DateOnly Fecha,
+    string MedioPago,
+    string? LoteTerminal,
+    decimal MontoSistema,
+    decimal MontoLiquidado,
+    string? Observaciones
+);
+
+public record RentabilidadProductoDto(
+    long ProductoId,
+    string Descripcion,
+    string Categoria,
+    decimal CantidadVendida,
+    decimal VentaTotal,
+    decimal CostoTotal,
+    decimal Ganancia,
+    decimal MargenPorcentaje
+)
+{
+    public string VentaTexto => $"$ {VentaTotal:N2}";
+    public string CostoTexto => $"$ {CostoTotal:N2}";
+    public string GananciaTexto => $"$ {Ganancia:N2}";
+    public string MargenTexto => $"{MargenPorcentaje:0.##}%";
+}
+
+public record RentabilidadCategoriaDto(
+    string Categoria,
+    decimal VentaTotal,
+    decimal CostoTotal,
+    decimal Ganancia,
+    decimal MargenPorcentaje
+)
+{
+    public string VentaTexto => $"$ {VentaTotal:N2}";
+    public string GananciaTexto => $"$ {Ganancia:N2}";
+    public string MargenTexto => $"{MargenPorcentaje:0.##}%";
+}
+
+public record RentabilidadReporteDto(
+    DateOnly Desde,
+    DateOnly Hasta,
+    decimal TotalVentas,
+    decimal TotalCostos,
+    decimal GananciaTotal,
+    decimal MargenGlobalPorcentaje,
+    List<RentabilidadProductoDto> PorProducto,
+    List<RentabilidadCategoriaDto> PorCategoria
+);
+
+public record BackupArchivoDto(
+    string Nombre,
+    long TamanoBytes,
+    DateTime FechaUtc
+)
+{
+    public string FechaLocalTexto => FechaUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss");
+    public string TamanoTexto => TamanoBytes >= 1024 * 1024
+        ? $"{TamanoBytes / (1024.0 * 1024.0):N2} MB"
+        : $"{TamanoBytes / 1024.0:N1} KB";
+}
+
+public record BackupsListaResponse(
+    string Carpeta,
+    List<BackupArchivoDto> Archivos
+);
+
+public record CrearBackupResponse(
+    string Archivo,
+    string Mensaje
+);
+
+public record VerificarBackupResponse(
+    bool Valido,
+    string Detalle
+);
+
+public record DiagnosticoSistemaDto(
+    DateTimeOffset FechaServidor,
+    string SistemaOperativo,
+    string DotnetVersion,
+    string PostgresVersion,
+    long TotalVentas,
+    long TotalProductos,
+    string CarpetaBackups,
+    int CantidadBackups,
+    string CarpetaLogs,
+    List<string> UltimosLogs
+);
+
+public record ContingenciaFiscalItemDto(
+    long Id,
+    long VentaId,
+    decimal TotalVenta,
+    string Estado,
+    int Intentos,
+    string UltimoError,
+    DateTimeOffset CreadoEn,
+    DateTimeOffset ActualizadoEn
+)
+{
+    public string VentaTexto => $"#{VentaId}";
+    public string TotalTexto => $"$ {TotalVenta:N2}";
+    public string ActualizadoTexto => ActualizadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+    public string EstadoFondoHex => Estado == "EMITIDO" ? "#2610B981" : "#26F59E0B";
+    public string EstadoTextoHex => Estado == "EMITIDO" ? "#34D399" : "#FBBF24";
+}
+
+public record ReintentarContingenciaResponse(
+    int Emitidos,
+    int Pendientes,
+    string Mensaje
+);
+
+public record ProductoRecepcionDto(
+    bool Encontrado,
+    long Id,
+    string CodigoBarras,
+    string Descripcion,
+    string Marca,
+    decimal CostoUnitario,
+    decimal IvaPorcentaje,
+    decimal ImpuestoProvincialPorcentaje,
+    decimal MargenPorcentaje,
+    decimal PrecioVenta,
+    decimal StockActual
+);
+
+public record GenerarCodigoResponse(string CodigoBarras);
+
+public record RecepcionRapidaRequest(
+    string CodigoBarras,
+    string Descripcion,
+    string? Marca,
+    decimal CantidadRecibida,
+    decimal CostoUnitario,
+    bool AplicarIva,
+    decimal IvaPorcentaje,
+    decimal ImpuestoProvincialPorcentaje,
+    decimal MargenPorcentaje,
+    long? CategoriaId = null
+);
+
+public record RecepcionRapidaResponse(
+    long ProductoId,
+    string CodigoBarras,
+    decimal PrecioVenta,
+    bool EsNuevo,
+    string Mensaje
+);
+
+public record AlertaVencimientoConfigDto(
+    int DiasAlerta,
+    string? Mensaje = null
+);
+
+public record DashboardResumenDto(
+    decimal VentasHoy,
+    int CantidadVentasHoy,
+    decimal TicketPromedio,
+    int StockBajo,
+    int LotesPorVencer,
+    int LotesVencidos,
+    int DiasAlerta
 );

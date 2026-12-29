@@ -86,7 +86,7 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     private bool _cliActivo = true;
 
-    public bool PuedeGuardarCliente => EsAdmin || ClienteEditandoId is null;
+    public bool PuedeGuardarCliente => PuedeGestionOperativa || ClienteEditandoId is null;
     public bool MostrandoEdicionCliente => ClienteEditandoId.HasValue;
 
     // --- Pago de cuenta corriente ---
@@ -289,9 +289,9 @@ public partial class MainWindowViewModel
         }
         else
         {
-            if (!EsAdmin)
+            if (!PuedeGestionOperativa)
             {
-                MensajeClientes = "Solo un ADMIN puede modificar clientes existentes.";
+                MensajeClientes = "Solo un ADMIN o SUPERVISOR puede modificar clientes existentes.";
                 return;
             }
 

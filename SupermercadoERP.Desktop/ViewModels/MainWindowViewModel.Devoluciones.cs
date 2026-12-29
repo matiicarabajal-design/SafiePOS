@@ -83,7 +83,7 @@ public partial class MainWindowViewModel
     private decimal _totalEstimadoDevolucion;
 
     public bool PuedeOperarSobreVentaSeleccionada =>
-        EsAdmin && VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "COMPLETADA";
+        PuedeGestionOperativa && VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "COMPLETADA";
 
     public bool VentaSeleccionadaEstaAnulada =>
         VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "ANULADA";

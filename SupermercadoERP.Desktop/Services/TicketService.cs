@@ -11,7 +11,11 @@ namespace SupermercadoERP.Desktop.Services;
 public static class TicketService
 {
     public static string ConstruirTextoTermico(
-        VentaDetalleDto venta, int ancho = 42, string nombreComercio = "SUPERMERCADO ERP")
+        VentaDetalleDto venta,
+        int ancho = 42,
+        string nombreComercio = "SUPERMERCADO ERP",
+        ConfiguracionFiscalDto? fiscal = null,
+        ComprobanteFiscalDto? comprobante = null)
     {
         var cultura = new CultureInfo("es-AR");
         var sep = new string('-', ancho);
@@ -33,8 +37,34 @@ public static class TicketService
             return izq + new string(' ', ancho - izq.Length - der.Length) + der;
         }
 
-        sb.AppendLine(Centrar(nombreComercio));
-        sb.AppendLine(Centrar($"Comprobante #{venta.Id}"));
+        var titulo = !string.IsNullOrWhiteSpace(fiscal?.RazonSocial) ? fiscal.RazonSocial : nombreComercio;
+        sb.AppendLine(Centrar(titulo));
+        if (fiscal is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(fiscal.Cuit))
+                sb.AppendLine(Centrar($"CUIT: {fiscal.Cuit}"));
+            if (!string.IsNullOrWhiteSpace(fiscal.CondicionIva))
+                sb.AppendLine(Centrar(fiscal.CondicionIva));
+            if (!string.IsNullOrWhiteSpace(fiscal.DomicilioComercial))
+                sb.AppendLine(Centrar(fiscal.DomicilioComercial));
+            if (!string.IsNullOrWhiteSpace(fiscal.IngresosBrutos))
+                sb.AppendLine(Centrar($"IIBB: {fiscal.IngresosBrutos}"));
+            if (!string.IsNullOrWhiteSpace(fiscal.InicioActividades))
+                sb.AppendLine(Centrar($"Inicio Act.: {fiscal.InicioActividades}"));
+        }
+
+        if (comprobante is not null)
+        {
+            var esNc = comprobante.TipoComprobanteAfip is 3 or 8 or 13;
+            var tipoTxt = esNc ? "NOTA DE CREDITO" : "FACTURA";
+            sb.AppendLine(sep);
+            sb.AppendLine(Centrar($"{tipoTxt} {comprobante.NumeroFormateado}"));
+            sb.AppendLine(Centrar($"Cod. {comprobante.TipoComprobanteAfip:D3} | Venta #{venta.Id}"));
+        }
+        else
+        {
+            sb.AppendLine(Centrar($"Comprobante #{venta.Id}"));
+        }
         sb.AppendLine(Centrar($"{venta.CreadoEn.ToLocalTime():dd/MM/yyyy HH:mm:ss}"));
         sb.AppendLine(Centrar($"Caja #{venta.CajaId} | Usuario #{venta.UsuarioId}"));
 
@@ -61,6 +91,15 @@ public static class TicketService
         sb.AppendLine("Pagos:");
         foreach (var pago in venta.Pagos)
             sb.AppendLine(LineaDosCol("  " + pago.MedioPagoNombre, pago.Monto.ToString("C2", cultura)));
+
+        if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
+        {
+            sb.AppendLine(sep);
+            sb.AppendLine(Centrar("Comprobante Autorizado ARCA"));
+            sb.AppendLine(LineaDosCol("CAE:", comprobante.Cae));
+            if (!string.IsNullOrWhiteSpace(comprobante.CaeVencimiento))
+                sb.AppendLine(LineaDosCol("Vto. CAE:", comprobante.CaeVencimiento));
+        }
 
         sb.AppendLine(sep);
         sb.AppendLine(Centrar("Gracias por su compra"));

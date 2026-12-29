@@ -62,7 +62,7 @@ public class ClientesController : ControllerBase
         return CreatedAtAction(nameof(ObtenerPorId), new { id }, new { id });
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Actualizar(long id, [FromBody] ActualizarClienteDto dto)
     {
@@ -86,7 +86,7 @@ public class ClientesController : ControllerBase
         }
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Eliminar(long id)
     {

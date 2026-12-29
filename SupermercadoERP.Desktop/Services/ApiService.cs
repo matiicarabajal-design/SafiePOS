@@ -233,6 +233,19 @@ public partial class ApiService
         return (true, data, null);
     }
 
+    public async Task<(bool Ok, AjustePreciosResultadoDto? Data, string? Error)> RevertirAjustePreciosAsync(long historialId)
+    {
+        var response = await _http.PostAsync($"/api/v1/productos/ajustar-precios/{historialId}/revertir", null);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+
+        var data = await response.Content.ReadFromJsonAsync<AjustePreciosResultadoDto>();
+        return (true, data, null);
+    }
+
     public async Task<List<HistorialAjustePreciosDto>> ObtenerHistorialAjustesPreciosAsync(int limite = 30)
     {
         var response = await _http.GetAsync($"/api/v1/productos/ajustar-precios/historial?limite={limite}");
@@ -713,5 +726,297 @@ public partial class ApiService
         var fileName = response.Content.Headers.ContentDisposition?.FileNameStar
                        ?? response.Content.Headers.ContentDisposition?.FileName?.Trim('"');
         return (true, bytes, fileName, null);
+    }
+
+    // --- Promociones ---
+    public async Task<List<PromocionDto>> ObtenerPromocionesAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/promociones");
+        if (!response.IsSuccessStatusCode)
+            return new List<PromocionDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<PromocionDto>>() ?? new List<PromocionDto>();
+    }
+
+    public async Task<(bool Ok, string? Error)> CrearPromocionAsync(CrearPromocionRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/promociones", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DesactivarPromocionAsync(long id)
+    {
+        var response = await _http.DeleteAsync($"/api/v1/promociones/{id}");
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    // --- Lotes / Vencimientos ---
+    public async Task<List<LotePorVencerDto>> ObtenerLotesPorVencerAsync(int dias = 30)
+    {
+        var response = await _http.GetAsync($"/api/v1/lotes/por-vencer?dias={dias}");
+        if (!response.IsSuccessStatusCode)
+            return new List<LotePorVencerDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<LotePorVencerDto>>() ?? new List<LotePorVencerDto>();
+    }
+
+    public async Task<(bool Ok, string? Error)> CrearLoteAsync(CrearLoteRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/lotes", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DesactivarLoteAsync(long id)
+    {
+        var response = await _http.DeleteAsync($"/api/v1/lotes/{id}");
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    // --- Listas de precios ---
+    public async Task<List<ListaPrecioDto>> ObtenerListasPreciosAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/promociones/listas");
+        if (!response.IsSuccessStatusCode)
+            return new List<ListaPrecioDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<ListaPrecioDto>>() ?? new List<ListaPrecioDto>();
+    }
+
+    public async Task<(bool Ok, string? Error)> CrearListaPrecioAsync(CrearListaPrecioRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/promociones/listas", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    public async Task<(bool Ok, string? Error)> DesactivarListaPrecioAsync(long id)
+    {
+        var response = await _http.DeleteAsync($"/api/v1/promociones/listas/{id}");
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    // --- Conciliación de medios de pago ---
+    public async Task<List<ConciliacionPagoDto>> ObtenerConciliacionesAsync(int limite = 50)
+    {
+        var response = await _http.GetAsync($"/api/v1/conciliaciones?limite={limite}");
+        if (!response.IsSuccessStatusCode)
+            return new List<ConciliacionPagoDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<ConciliacionPagoDto>>() ?? new List<ConciliacionPagoDto>();
+    }
+
+    public async Task<(bool Ok, string? Error)> RegistrarConciliacionAsync(RegistrarConciliacionRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/conciliaciones", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+        return (true, null);
+    }
+
+    // --- Rentabilidad y Libros IVA ---
+    public async Task<RentabilidadReporteDto?> ObtenerRentabilidadAsync(DateOnly desde, DateOnly hasta)
+    {
+        var url = $"/api/v1/reportes/rentabilidad?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}";
+        var response = await _http.GetAsync(url);
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<RentabilidadReporteDto>();
+    }
+
+    public async Task<(bool Ok, byte[]? Bytes, string? Error)> DescargarLibroIvaCsvAsync(string tipo, DateOnly desde, DateOnly hasta)
+    {
+        var endpoint = tipo == "compras" ? "libro-iva-compras" : "libro-iva-ventas";
+        var url = $"/api/v1/reportes/{endpoint}?desde={desde:yyyy-MM-dd}&hasta={hasta:yyyy-MM-dd}";
+        var response = await _http.GetAsync(url);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+        }
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        return (true, bytes, null);
+    }
+
+    // --- Mantenimiento, Backups y Diagnóstico ---
+    public async Task<BackupsListaResponse?> ObtenerBackupsAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/mantenimiento/backups");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<BackupsListaResponse>();
+    }
+
+    public async Task<(bool Ok, string Mensaje)> CrearBackupAsync()
+    {
+        var response = await _http.PostAsync("/api/v1/mantenimiento/backup", null);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "Error al generar backup.") : err);
+        }
+
+        var data = await response.Content.ReadFromJsonAsync<CrearBackupResponse>();
+        return (true, data?.Mensaje ?? "Backup generado correctamente.");
+    }
+
+    public async Task<(bool Valido, string Detalle)> VerificarBackupAsync(string nombre)
+    {
+        var response = await _http.PostAsync($"/api/v1/mantenimiento/backups/{Uri.EscapeDataString(nombre)}/verificar", null);
+        if (!response.IsSuccessStatusCode)
+            return (false, "No se pudo verificar el archivo de backup.");
+
+        var data = await response.Content.ReadFromJsonAsync<VerificarBackupResponse>();
+        return (data?.Valido ?? false, data?.Detalle ?? "Sin detalle.");
+    }
+
+    public async Task<DiagnosticoSistemaDto?> ObtenerDiagnosticoAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/mantenimiento/diagnostico");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<DiagnosticoSistemaDto>();
+    }
+
+    // --- Contingencia ARCA ---
+    public async Task<List<ContingenciaFiscalItemDto>> ObtenerContingenciaFiscalAsync(int limite = 50)
+    {
+        var response = await _http.GetAsync($"/api/v1/fiscal/contingencia?limite={limite}");
+        if (!response.IsSuccessStatusCode)
+            return new List<ContingenciaFiscalItemDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<ContingenciaFiscalItemDto>>() ?? new List<ContingenciaFiscalItemDto>();
+    }
+
+    public async Task<(bool Ok, string Mensaje)> ReintentarContingenciaFiscalAsync()
+    {
+        var response = await _http.PostAsync("/api/v1/fiscal/contingencia/reintentar", null);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "Error al reintentar.") : err);
+        }
+
+        var data = await response.Content.ReadFromJsonAsync<ReintentarContingenciaResponse>();
+        return (true, data?.Mensaje ?? "Reintento ejecutado.");
+    }
+
+    // --- Seguridad y PIN de Supervisor ---
+    public async Task<(bool Ok, string Mensaje)> ConfigurarPinSupervisorAsync(string pin)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/seguridad/pin-supervisor", new { pin });
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "No se pudo guardar el PIN.") : err);
+        }
+        return (true, "PIN de supervisor configurado correctamente.");
+    }
+
+    public async Task<(bool Autorizado, string Mensaje)> AutorizarSupervisorAsync(string pin, string motivo)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/seguridad/autorizar-supervisor", new { pin, motivo });
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? "PIN de supervisor inválido." : err);
+        }
+        return (true, "Autorizado por supervisor.");
+    }
+
+    // --- Recepción Rápida de Mercadería ---
+    public async Task<ProductoRecepcionDto?> BuscarProductoRecepcionAsync(string codigo)
+    {
+        var response = await _http.GetAsync($"/api/v1/recepcion/buscar?codigo={Uri.EscapeDataString(codigo)}");
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<ProductoRecepcionDto>();
+    }
+
+    public async Task<string?> GenerarCodigoInternoAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/recepcion/generar-codigo");
+        if (!response.IsSuccessStatusCode)
+            return null;
+        var data = await response.Content.ReadFromJsonAsync<GenerarCodigoResponse>();
+        return data?.CodigoBarras;
+    }
+
+    public async Task<(bool Ok, string Mensaje)> RegistrarRecepcionRapidaAsync(RecepcionRapidaRequest request)
+    {
+        var response = await _http.PostAsJsonAsync("/api/v1/recepcion/registrar", request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "Error al registrar recepción.") : err);
+        }
+        var data = await response.Content.ReadFromJsonAsync<RecepcionRapidaResponse>();
+        return (true, data?.Mensaje ?? "Recepción registrada correctamente.");
+    }
+
+    // --- Alertas configurables de vencimiento ---
+    public async Task<int> ObtenerDiasAlertaVencimientoAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/lotes/alerta-config");
+        if (!response.IsSuccessStatusCode)
+            return 30;
+        var data = await response.Content.ReadFromJsonAsync<AlertaVencimientoConfigDto>();
+        return data?.DiasAlerta ?? 30;
+    }
+
+    public async Task<(bool Ok, string Mensaje)> GuardarDiasAlertaVencimientoAsync(int diasAlerta)
+    {
+        var response = await _http.PutAsJsonAsync("/api/v1/lotes/alerta-config", new { diasAlerta });
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await response.Content.ReadAsStringAsync();
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "No se pudo guardar la alerta.") : err);
+        }
+        var data = await response.Content.ReadFromJsonAsync<AlertaVencimientoConfigDto>();
+        return (true, data?.Mensaje ?? $"Alerta configurada en {diasAlerta} días.");
+    }
+
+    // --- Dashboard Admin ---
+    public async Task<DashboardResumenDto?> ObtenerDashboardResumenAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/dashboard/resumen");
+        if (!response.IsSuccessStatusCode)
+            return null;
+        return await response.Content.ReadFromJsonAsync<DashboardResumenDto>();
     }
 }

@@ -993,7 +993,7 @@ ALTER TABLE ONLY public.ventas
 
 
 -- Datos iniciales mínimos
-INSERT INTO public.roles (id, nombre) VALUES (1, 'ADMIN'), (2, 'CAJERO'), (3, 'REPOSITOR')
+INSERT INTO public.roles (id, nombre) VALUES (1, 'ADMIN'), (2, 'CAJERO'), (3, 'SUPERVISOR')
 ON CONFLICT (id) DO NOTHING;
 SELECT pg_catalog.setval('public.roles_id_seq', GREATEST((SELECT COALESCE(MAX(id), 1) FROM public.roles), 3), true);
 

@@ -6,7 +6,8 @@ public record AjustePreciosRequestDto(
     long? ProveedorId,
     decimal Porcentaje,    // Ej: 15 = +15%, -10 = -10%
     decimal Redondeo,      // 0 = sin redondeo, 1, 10, 50, 100
-    string? Motivo
+    string? Motivo,
+    string? Marca = null
 );
 
 public record PreviewAjusteProductoDto(

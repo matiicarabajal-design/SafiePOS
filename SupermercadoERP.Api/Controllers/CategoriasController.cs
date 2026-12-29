@@ -33,7 +33,7 @@ public class CategoriasController : ControllerBase
         return Ok(categoria);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost]
     public async Task<IActionResult> Crear([FromBody] CrearCategoriaDto dto)
     {
@@ -44,7 +44,7 @@ public class CategoriasController : ControllerBase
         return CreatedAtAction(nameof(ObtenerPorId), new { id }, new { id });
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Actualizar(long id, [FromBody] ActualizarCategoriaDto dto)
     {
@@ -58,7 +58,7 @@ public class CategoriasController : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Eliminar(long id)
     {

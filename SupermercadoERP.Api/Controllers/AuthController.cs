@@ -91,8 +91,8 @@ public class AuthController : ControllerBase
             return BadRequest("Username obligatorio y contraseña de al menos 4 caracteres.");
 
         var rol = dto.Rol.Trim().ToUpperInvariant();
-        if (rol != "ADMIN" && rol != "CAJERO")
-            return BadRequest("Rol inválido. Valores permitidos: ADMIN, CAJERO.");
+        if (rol != "ADMIN" && rol != "SUPERVISOR" && rol != "CAJERO")
+            return BadRequest("Rol inválido. Valores permitidos: ADMIN, SUPERVISOR, CAJERO.");
 
         var existente = await _repository.ObtenerPorUsernameAsync(dto.Username.Trim());
         if (existente is not null)
@@ -111,8 +111,8 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ActualizarUsuario(long id, [FromBody] ActualizarUsuarioDto dto)
     {
         var rol = dto.Rol.Trim().ToUpperInvariant();
-        if (rol != "ADMIN" && rol != "CAJERO")
-            return BadRequest("Rol inválido. Valores permitidos: ADMIN, CAJERO.");
+        if (rol != "ADMIN" && rol != "SUPERVISOR" && rol != "CAJERO")
+            return BadRequest("Rol inválido. Valores permitidos: ADMIN, SUPERVISOR, CAJERO.");
 
         var actualizado = await _repository.ActualizarUsuarioAsync(id, rol, dto.Activo);
         if (!actualizado)

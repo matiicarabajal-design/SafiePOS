@@ -33,7 +33,7 @@ public class PromocionesController : ControllerBase
     }
 
     [HttpPost("listas")]
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     public async Task<IActionResult> CrearListaPrecio([FromBody] ListaPrecioRequest req)
     {
         await using var conn = new NpgsqlConnection(ConnStr);
@@ -46,6 +46,20 @@ public class PromocionesController : ControllerBase
         cmd.Parameters.AddWithValue("d", req.EsDefault);
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return Ok(new { id, req.Nombre, req.AjustePorcentaje });
+    }
+
+    [HttpDelete("listas/{id:long}")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DesactivarListaPrecio(long id)
+    {
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE public.listas_precios SET activa = FALSE WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var filas = await cmd.ExecuteNonQueryAsync();
+        if (filas == 0) return NotFound(new { mensaje = "Lista de precios no encontrada." });
+        return Ok(new { id, activa = false });
     }
 
     [HttpGet]
@@ -83,7 +97,7 @@ public class PromocionesController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     public async Task<IActionResult> CrearPromocion([FromBody] PromocionRequest req)
     {
         await using var conn = new NpgsqlConnection(ConnStr);
@@ -103,5 +117,19 @@ public class PromocionesController : ControllerBase
         cmd.Parameters.AddWithValue("vh", req.VigenteHasta.HasValue ? req.VigenteHasta.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value);
         var id = Convert.ToInt64(await cmd.ExecuteScalarAsync());
         return Ok(new { id, req.Nombre });
+    }
+
+    [HttpDelete("{id:long}")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DesactivarPromocion(long id)
+    {
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE public.promociones SET activa = FALSE WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var filas = await cmd.ExecuteNonQueryAsync();
+        if (filas == 0) return NotFound(new { mensaje = "Promoción no encontrada." });
+        return Ok(new { id, activa = false });
     }
 }

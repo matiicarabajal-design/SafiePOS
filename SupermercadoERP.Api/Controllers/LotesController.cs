@@ -18,7 +18,7 @@ public class LotesController : ControllerBase
         decimal CantidadActual, string? Observaciones);
 
     [HttpPost]
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     public async Task<IActionResult> Crear([FromBody] CrearLoteRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.NumeroLote) || req.CantidadActual < 0)
@@ -39,11 +39,66 @@ public class LotesController : ControllerBase
         return Ok(new { id, req.NumeroLote, req.FechaVencimiento });
     }
 
-    [HttpGet("por-vencer")]
-    public async Task<IActionResult> PorVencer([FromQuery] int dias = 30)
+    public record ConfigAlertaVencimientoRequest(int DiasAlerta);
+
+    private async Task<int> ObtenerDiasAlertaConfigAsync(NpgsqlConnection conn)
+    {
+        const string sqlInit = """
+            CREATE TABLE IF NOT EXISTS public.configuracion_alertas (
+                id INT PRIMARY KEY,
+                dias_alerta_vencimiento INT NOT NULL DEFAULT 30,
+                actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            INSERT INTO public.configuracion_alertas (id, dias_alerta_vencimiento)
+            VALUES (1, 30)
+            ON CONFLICT (id) DO NOTHING;
+            """;
+        await using (var cmdInit = new NpgsqlCommand(sqlInit, conn))
+            await cmdInit.ExecuteNonQueryAsync();
+
+        await using var cmdGet = new NpgsqlCommand(
+            "SELECT dias_alerta_vencimiento FROM public.configuracion_alertas WHERE id = 1;", conn);
+        var val = await cmdGet.ExecuteScalarAsync();
+        return val is null || val == DBNull.Value ? 30 : Math.Clamp(Convert.ToInt32(val), 1, 365);
+    }
+
+    [HttpGet("alerta-config")]
+    public async Task<IActionResult> ObtenerAlertaConfig()
     {
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync();
+        var dias = await ObtenerDiasAlertaConfigAsync(conn);
+        return Ok(new { diasAlerta = dias });
+    }
+
+    [HttpPut("alerta-config")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> GuardarAlertaConfig([FromBody] ConfigAlertaVencimientoRequest req)
+    {
+        if (req.DiasAlerta < 1 || req.DiasAlerta > 365)
+            return BadRequest(new { error = "Los días de anticipación deben estar entre 1 y 365." });
+
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync();
+        _ = await ObtenerDiasAlertaConfigAsync(conn);
+
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE public.configuracion_alertas SET dias_alerta_vencimiento = @d, actualizado_en = NOW() WHERE id = 1;", conn);
+        cmd.Parameters.AddWithValue("d", req.DiasAlerta);
+        await cmd.ExecuteNonQueryAsync();
+
+        return Ok(new { diasAlerta = req.DiasAlerta, mensaje = $"Alerta de vencimientos configurada en {req.DiasAlerta} días." });
+    }
+
+    [HttpGet("por-vencer")]
+    public async Task<IActionResult> PorVencer([FromQuery] int? dias = null)
+    {
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync();
+        var diasEfectivos = dias.HasValue
+            ? Math.Clamp(dias.Value, 1, 365)
+            : await ObtenerDiasAlertaConfigAsync(conn);
+
         await using var cmd = new NpgsqlCommand(@"
             SELECT l.id, l.producto_id, p.descripcion, l.numero_lote, l.fecha_vencimiento,
                    l.cantidad_actual, (l.fecha_vencimiento - CURRENT_DATE) AS dias_restantes
@@ -53,7 +108,7 @@ public class LotesController : ControllerBase
               AND l.cantidad_actual > 0
               AND l.fecha_vencimiento <= CURRENT_DATE + (@dias * INTERVAL '1 day')
             ORDER BY l.fecha_vencimiento ASC;", conn);
-        cmd.Parameters.AddWithValue("dias", Math.Clamp(dias, 1, 365));
+        cmd.Parameters.AddWithValue("dias", diasEfectivos);
 
         var lista = new List<object>();
         await using var r = await cmd.ExecuteReaderAsync();
@@ -73,5 +128,19 @@ public class LotesController : ControllerBase
             });
         }
         return Ok(lista);
+    }
+
+    [HttpDelete("{id:long}")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> Desactivar(long id)
+    {
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(
+            "UPDATE public.lotes_productos SET activo = FALSE WHERE id = @id;", conn);
+        cmd.Parameters.AddWithValue("id", id);
+        var filas = await cmd.ExecuteNonQueryAsync();
+        if (filas == 0) return NotFound(new { mensaje = "Lote no encontrado." });
+        return Ok(new { id, activo = false });
     }
 }

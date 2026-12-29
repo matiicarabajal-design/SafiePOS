@@ -13,6 +13,7 @@ public interface IProductoRepository
     Task<bool> EliminarAsync(long id);
     Task<List<PreviewAjusteProductoDto>> PreviewAjustePreciosAsync(AjustePreciosRequestDto dto);
     Task<AjustePreciosResultadoDto> AjustarPreciosAsync(long usuarioId, AjustePreciosRequestDto dto);
+    Task<AjustePreciosResultadoDto> RevertirAjustePreciosAsync(long historialIdObjetivo, long usuarioId);
     Task<List<HistorialAjustePreciosDto>> ObtenerHistorialAjustesAsync(int limite = 30);
     Task<List<ProductoExportCsvDto>> ObtenerParaExportarCsvAsync(long sucursalId = 1);
     Task<ImportarProductosResultadoDto> PreviewImportarCsvAsync(ImportarProductosCsvRequestDto dto);

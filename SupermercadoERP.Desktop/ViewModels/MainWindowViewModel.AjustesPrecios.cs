@@ -26,6 +26,12 @@ public partial class MainWindowViewModel
     public bool MostrarDescuentoPorcentaje =>
         TipoDescuentoSeleccionado == "%" && DescuentoAplicadoMonto > 0m;
 
+    [RelayCommand]
+    private void AlternarTipoDescuento()
+    {
+        TipoDescuentoSeleccionado = TipoDescuentoSeleccionado == "$" ? "%" : "$";
+    }
+
     partial void OnTipoDescuentoSeleccionadoChanged(string value)
     {
         RecalcularTotal();
@@ -36,7 +42,8 @@ public partial class MainWindowViewModel
     {
         "TODOS",
         "CATEGORIA",
-        "PROVEEDOR"
+        "PROVEEDOR",
+        "MARCA"
     };
 
     public ObservableCollection<RedondeoOpcion> OpcionesRedondeo { get; } = new()
@@ -56,11 +63,15 @@ public partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(MostrarFiltroTodosAjuste))]
     [NotifyPropertyChangedFor(nameof(MostrarFiltroCategoriaAjuste))]
     [NotifyPropertyChangedFor(nameof(MostrarFiltroProveedorAjuste))]
+    [NotifyPropertyChangedFor(nameof(MostrarFiltroMarcaAjuste))]
     private string _alcanceAjusteSeleccionado = "TODOS";
 
     public bool MostrarFiltroTodosAjuste => AlcanceAjusteSeleccionado == "TODOS";
     public bool MostrarFiltroCategoriaAjuste => AlcanceAjusteSeleccionado == "CATEGORIA";
     public bool MostrarFiltroProveedorAjuste => AlcanceAjusteSeleccionado == "PROVEEDOR";
+    [ObservableProperty] private string _marcaAjusteFiltro = string.Empty;
+
+    public bool MostrarFiltroMarcaAjuste => AlcanceAjusteSeleccionado == "MARCA";
 
     [ObservableProperty]
     private CategoriaDto? _categoriaAjusteSeleccionada;
@@ -117,6 +128,7 @@ public partial class MainWindowViewModel
 
         long? catId = null;
         long? provId = null;
+        string? marca = null;
 
         if (AlcanceAjusteSeleccionado == "CATEGORIA")
         {
@@ -130,6 +142,12 @@ public partial class MainWindowViewModel
                 return (false, null, "Seleccioná un proveedor con compras registradas.");
             provId = ProveedorAjusteSeleccionado.Id;
         }
+        else if (AlcanceAjusteSeleccionado == "MARCA")
+        {
+            if (string.IsNullOrWhiteSpace(MarcaAjusteFiltro))
+                return (false, null, "Escribí el nombre de la marca.");
+            marca = MarcaAjusteFiltro.Trim();
+        }
 
         var redondeo = RedondeoAjusteSeleccionado?.Valor ?? 0m;
         var motivo = string.IsNullOrWhiteSpace(MotivoAjusteTexto) ? null : MotivoAjusteTexto.Trim();
@@ -138,6 +156,7 @@ public partial class MainWindowViewModel
             Alcance: AlcanceAjusteSeleccionado,
             CategoriaId: catId,
             ProveedorId: provId,
+            Marca: marca,
             Porcentaje: porcentaje,
             Redondeo: redondeo,
             Motivo: motivo), null);
@@ -195,6 +214,30 @@ public partial class MainWindowViewModel
         MotivoAjusteTexto = string.Empty;
         ResumenPreviewAjuste = $"Ajuste #{data.HistorialId} aplicado a {data.ProductosAfectados} producto(s).";
         MensajeAjustePrecios = $"Precios actualizados correctamente ({data.ProductosAfectados} productos).";
+
+        await CargarProductosAsync();
+        await CargarHistorialAjustesPreciosAsync();
+    }
+
+    [RelayCommand]
+    private async Task RevertirAjustePreciosAsync(HistorialAjustePreciosDto? item)
+    {
+        if (item is null) return;
+        MensajeAjustePrecios = string.Empty;
+
+        var (ok, data, error) = await _api.RevertirAjustePreciosAsync(item.Id);
+        if (!ok || data is null)
+        {
+            MensajeAjustePrecios = $"No se pudo revertir ajuste #{item.Id}: {error}";
+            return;
+        }
+
+        PreviewAjusteProductos.Clear();
+        foreach (var prod in data.Detalle)
+            PreviewAjusteProductos.Add(prod);
+
+        ResumenPreviewAjuste = $"Reversión #{data.HistorialId} aplicada: {data.ProductosAfectados} producto(s) restaurados al estado previo del ajuste #{item.Id}.";
+        MensajeAjustePrecios = $"Precios revertidos correctamente ({data.ProductosAfectados} productos).";
 
         await CargarProductosAsync();
         await CargarHistorialAjustesPreciosAsync();

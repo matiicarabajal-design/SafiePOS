@@ -36,7 +36,7 @@ public class StockController : ControllerBase
         return Ok(movimientos);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("movimientos")]
     public async Task<IActionResult> RegistrarMovimiento([FromBody] RegistrarMovimientoStockDto dto)
     {

@@ -6,7 +6,7 @@ using SupermercadoERP.Application.Compras;
 
 namespace SupermercadoERP.Api.Controllers;
 
-[Authorize(Roles = "ADMIN")]
+[Authorize(Roles = "ADMIN,SUPERVISOR")]
 [ApiController]
 [Route("api/v1/[controller]")]
 public class ComprasController : ControllerBase

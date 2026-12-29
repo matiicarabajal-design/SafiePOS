@@ -267,13 +267,119 @@ public partial class ProductoRepository : IProductoRepository
         cmdHist.Parameters.AddWithValue("productos_afectados", detalle.Count);
         cmdHist.Parameters.Add(new NpgsqlParameter("motivo", NpgsqlDbType.Varchar)
         {
-            Value = string.IsNullOrWhiteSpace(dto.Motivo) ? DBNull.Value : dto.Motivo.Trim()
+            Value = alcance == "MARCA" ? (string.IsNullOrWhiteSpace(dto.Motivo) ? $"Marca: {dto.Marca!.Trim()}" : $"[Marca: {dto.Marca!.Trim()}] {dto.Motivo.Trim()}") : (string.IsNullOrWhiteSpace(dto.Motivo) ? DBNull.Value : dto.Motivo.Trim())
         });
 
         var historialId = Convert.ToInt64(await cmdHist.ExecuteScalarAsync());
+
+        const string sqlDet = """
+            INSERT INTO historial_ajustes_precios_detalle
+                (historial_id, producto_id, precio_anterior, precio_nuevo)
+            VALUES
+                (@historial_id, @producto_id, @precio_anterior, @precio_nuevo);
+            """;
+
+        foreach (var item in detalle)
+        {
+            await using var cmdDet = new NpgsqlCommand(sqlDet, conn, tx);
+            cmdDet.Parameters.AddWithValue("historial_id", historialId);
+            cmdDet.Parameters.AddWithValue("producto_id", item.ProductoId);
+            cmdDet.Parameters.AddWithValue("precio_anterior", item.PrecioActual);
+            cmdDet.Parameters.AddWithValue("precio_nuevo", item.PrecioNuevo);
+            await cmdDet.ExecuteNonQueryAsync();
+        }
+
         await tx.CommitAsync();
 
         return new AjustePreciosResultadoDto(detalle.Count, historialId, detalle);
+    }
+
+    public async Task<AjustePreciosResultadoDto> RevertirAjustePreciosAsync(long historialIdObjetivo, long usuarioId)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        const string sqlTarget = """
+            SELECT DISTINCT ON (d.producto_id)
+                   d.producto_id,
+                   p.codigo_barras,
+                   p.descripcion,
+                   p.precio_venta AS precio_actual,
+                   d.precio_anterior AS precio_restaurar
+            FROM historial_ajustes_precios_detalle d
+            INNER JOIN productos p ON p.id = d.producto_id
+            WHERE d.historial_id >= @historial_id
+            ORDER BY d.producto_id, d.historial_id ASC;
+            """;
+
+        var detalle = new List<PreviewAjusteProductoDto>();
+        await using (var cmd = new NpgsqlCommand(sqlTarget, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("historial_id", historialIdObjetivo);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                var prodId = reader.GetInt64(0);
+                var cod = reader.GetString(1);
+                var desc = reader.GetString(2);
+                var actual = reader.GetDecimal(3);
+                var restaurar = reader.GetDecimal(4);
+                detalle.Add(new PreviewAjusteProductoDto(prodId, cod, desc, actual, restaurar));
+            }
+        }
+
+        if (detalle.Count == 0)
+            throw new InvalidOperationException("No hay detalle guardado para revertir desde ese ajuste (puede ser anterior a la actualización).");
+
+        const string sqlUpdate = """
+            UPDATE productos
+            SET precio_venta = @precio_venta,
+                actualizado_en = now()
+            WHERE id = @id;
+            """;
+
+        foreach (var item in detalle)
+        {
+            await using var cmdUpd = new NpgsqlCommand(sqlUpdate, conn, tx);
+            cmdUpd.Parameters.AddWithValue("precio_venta", item.PrecioNuevo);
+            cmdUpd.Parameters.AddWithValue("id", item.ProductoId);
+            await cmdUpd.ExecuteNonQueryAsync();
+        }
+
+        const string sqlHist = """
+            INSERT INTO historial_ajustes_precios
+                (usuario_id, alcance, categoria_id, proveedor_id, porcentaje, redondeo, productos_afectados, motivo)
+            VALUES
+                (@usuario_id, 'TODOS', NULL, NULL, 0, 0, @productos_afectados, @motivo)
+            RETURNING id;
+            """;
+
+        await using var cmdHist = new NpgsqlCommand(sqlHist, conn, tx);
+        cmdHist.Parameters.AddWithValue("usuario_id", usuarioId);
+        cmdHist.Parameters.AddWithValue("productos_afectados", detalle.Count);
+        cmdHist.Parameters.AddWithValue("motivo", $"Reversión al estado previo del ajuste #{historialIdObjetivo}");
+        var nuevoHistorialId = Convert.ToInt64(await cmdHist.ExecuteScalarAsync());
+
+        const string sqlDet = """
+            INSERT INTO historial_ajustes_precios_detalle
+                (historial_id, producto_id, precio_anterior, precio_nuevo)
+            VALUES
+                (@historial_id, @producto_id, @precio_anterior, @precio_nuevo);
+            """;
+
+        foreach (var item in detalle)
+        {
+            await using var cmdDet = new NpgsqlCommand(sqlDet, conn, tx);
+            cmdDet.Parameters.AddWithValue("historial_id", nuevoHistorialId);
+            cmdDet.Parameters.AddWithValue("producto_id", item.ProductoId);
+            cmdDet.Parameters.AddWithValue("precio_anterior", item.PrecioActual);
+            cmdDet.Parameters.AddWithValue("precio_nuevo", item.PrecioNuevo);
+            await cmdDet.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+        return new AjustePreciosResultadoDto(detalle.Count, nuevoHistorialId, detalle);
     }
 
     public async Task<List<HistorialAjustePreciosDto>> ObtenerHistorialAjustesAsync(int limite = 30)
@@ -333,6 +439,11 @@ public partial class ProductoRepository : IProductoRepository
         bool forUpdate)
     {
         var alcance = dto.Alcance.Trim().ToUpperInvariant();
+        if (alcance == "MARCA")
+        {
+            await using var cmdCol = new NpgsqlCommand("ALTER TABLE productos ADD COLUMN IF NOT EXISTS marca VARCHAR(100);", conn, tx);
+            await cmdCol.ExecuteNonQueryAsync();
+        }
         var filtroSql = alcance switch
         {
             "CATEGORIA" => "AND categoria_id = @categoria_id",
@@ -344,6 +455,7 @@ public partial class ProductoRepository : IProductoRepository
                     WHERE c.proveedor_id = @proveedor_id
                 )
                 """,
+            "MARCA" => "AND UPPER(TRIM(COALESCE(marca, ''))) = UPPER(TRIM(@marca))",
             _ => ""
         };
 
@@ -362,6 +474,8 @@ public partial class ProductoRepository : IProductoRepository
             cmd.Parameters.AddWithValue("categoria_id", dto.CategoriaId!.Value);
         else if (alcance == "PROVEEDOR")
             cmd.Parameters.AddWithValue("proveedor_id", dto.ProveedorId!.Value);
+        else if (alcance == "MARCA")
+            cmd.Parameters.AddWithValue("marca", dto.Marca!.Trim());
 
         var resultado = new List<PreviewAjusteProductoDto>();
         await using var reader = await cmd.ExecuteReaderAsync();

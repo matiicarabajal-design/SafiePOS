@@ -191,9 +191,9 @@ public partial class MainWindowViewModel
     private async Task GuardarStockMinimoAsync()
     {
         MensajeStock = string.Empty;
-        if (!EsAdmin)
+        if (!PuedeGestionOperativa)
         {
-            MensajeStock = "Solo un ADMIN puede modificar el stock mínimo.";
+            MensajeStock = "Solo un ADMIN o SUPERVISOR puede modificar el stock mínimo.";
             return;
         }
 

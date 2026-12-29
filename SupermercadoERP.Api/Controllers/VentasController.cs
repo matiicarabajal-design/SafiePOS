@@ -93,7 +93,7 @@ public class VentasController : ControllerBase
         return Ok(venta);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("{id:long}/anular")]
     public async Task<IActionResult> Anular(long id, [FromBody] AnularVentaRequestDto? dto = null)
     {
@@ -134,7 +134,7 @@ public class VentasController : ControllerBase
         return Ok(lista);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("{id:long}/devoluciones")]
     public async Task<IActionResult> RegistrarDevolucion(long id, [FromBody] RegistrarDevolucionDto dto)
     {

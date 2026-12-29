@@ -4,7 +4,7 @@ using SupermercadoERP.Application.Proveedores;
 
 namespace SupermercadoERP.Api.Controllers;
 
-[Authorize(Roles = "ADMIN")]
+[Authorize(Roles = "ADMIN,SUPERVISOR")]
 [ApiController]
 [Route("api/v1/[controller]")]
 public class ProveedoresController : ControllerBase

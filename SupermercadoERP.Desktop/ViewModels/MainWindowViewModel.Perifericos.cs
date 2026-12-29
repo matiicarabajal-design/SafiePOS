@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.Input;
 using SupermercadoERP.Desktop.Services;
@@ -6,12 +7,65 @@ namespace SupermercadoERP.Desktop.ViewModels;
 
 public partial class MainWindowViewModel
 {
+    private bool? _imprimirTicketAlCobrarOverride;
+
+    public bool ImprimirTicketAlCobrar
+    {
+        get => _imprimirTicketAlCobrarOverride ?? _terminal.ImprimirTicketAlCobrar;
+        set
+        {
+            if (ImprimirTicketAlCobrar == value) return;
+            _imprimirTicketAlCobrarOverride = value;
+            TerminalConfigService.Guardar(_terminal with { ImprimirTicketAlCobrar = value });
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TextoImpresionAuto));
+        }
+    }
+
+    public string TextoImpresionAuto => ImprimirTicketAlCobrar
+        ? "Impresión auto: ON"
+        : "Impresión auto: OFF";
+
+    [RelayCommand]
+    private void AlternarImpresionAutomatica()
+    {
+        ImprimirTicketAlCobrar = !ImprimirTicketAlCobrar;
+    }
+
     [RelayCommand]
     private async Task AbrirCajonDineroAsync()
     {
         var (ok, msg) = await EscPosPrinterService.AbrirCajonAsync(_terminal);
         EsError = !ok;
         MensajeEstado = ok ? $"Cajón: {msg}" : msg;
+    }
+
+    private async Task<(bool Ok, string Mensaje)> ImprimirVentaAutomaticaAsync(long ventaId)
+    {
+        var detalle = await _api.ObtenerVentaPorIdAsync(ventaId);
+        if (detalle is null)
+            return (false, "No se pudo obtener el detalle de la venta para imprimir.");
+
+        var fiscal = await _api.GetConfigFiscalAsync();
+        var comprobante = ComprobantesFiscales.FirstOrDefault(c => c.VentaId == ventaId);
+        if (comprobante is null)
+        {
+            var lista = await _api.ListarComprobantesFiscalesAsync(50);
+            comprobante = lista.FirstOrDefault(c => c.VentaId == ventaId);
+        }
+
+        var texto = TicketService.ConstruirTextoTermico(
+            detalle,
+            _terminal.AnchoTicketChars,
+            _terminal.Nombre,
+            fiscal,
+            comprobante);
+
+        return await EscPosPrinterService.ImprimirTicketAsync(
+            _terminal,
+            texto,
+            abrirCajon: _terminal.AbrirCajonAlCobrar,
+            qrUrl: comprobante?.QrUrl);
     }
 
     [RelayCommand]
@@ -23,13 +77,23 @@ public partial class MainWindowViewModel
             return;
         }
 
+        var fiscal = await _api.GetConfigFiscalAsync();
+        var comprobante = ComprobantesFiscales.FirstOrDefault(c => c.VentaId == VentaSeleccionadaDetalle.Id);
+        if (comprobante is null)
+        {
+            var lista = await _api.ListarComprobantesFiscalesAsync(100);
+            comprobante = lista.FirstOrDefault(c => c.VentaId == VentaSeleccionadaDetalle.Id);
+        }
+
         var texto = TicketService.ConstruirTextoTermico(
             VentaSeleccionadaDetalle,
             _terminal.AnchoTicketChars,
-            _terminal.Nombre);
+            _terminal.Nombre,
+            fiscal,
+            comprobante);
 
         var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(
-            _terminal, texto, abrirCajon: false);
+            _terminal, texto, abrirCajon: false, qrUrl: comprobante?.QrUrl);
 
         MensajeVentas = ok ? $"Ticket ESC/POS: {msg}" : msg;
     }

@@ -31,14 +31,17 @@ public class ProductosController : ControllerBase
     private static string? ValidarAjuste(AjustePreciosRequestDto dto)
     {
         var alcance = (dto.Alcance ?? "").Trim().ToUpperInvariant();
-        if (alcance != "TODOS" && alcance != "CATEGORIA" && alcance != "PROVEEDOR")
-            return "Alcance inválido. Valores permitidos: TODOS, CATEGORIA, PROVEEDOR.";
+        if (alcance != "TODOS" && alcance != "CATEGORIA" && alcance != "PROVEEDOR" && alcance != "MARCA")
+            return "Alcance inválido. Valores permitidos: TODOS, CATEGORIA, PROVEEDOR, MARCA.";
 
         if (alcance == "CATEGORIA" && (!dto.CategoriaId.HasValue || dto.CategoriaId <= 0))
             return "Seleccioná una categoría válida.";
 
         if (alcance == "PROVEEDOR" && (!dto.ProveedorId.HasValue || dto.ProveedorId <= 0))
             return "Seleccioná un proveedor válido.";
+
+        if (alcance == "MARCA" && string.IsNullOrWhiteSpace(dto.Marca))
+            return "Ingresá una marca válida.";
 
         if (dto.Porcentaje == 0 || dto.Porcentaje <= -100 || dto.Porcentaje > 1000)
             return "El porcentaje debe ser distinto de 0, mayor a -100 y menor o igual a 1000.";
@@ -76,7 +79,7 @@ public class ProductosController : ControllerBase
         return Ok(producto);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost]
     public async Task<IActionResult> Crear([FromBody] CrearProductoDto dto)
     {
@@ -93,7 +96,7 @@ public class ProductosController : ControllerBase
         return CreatedAtAction(nameof(ObtenerTodos), new { id }, new { id });
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPut("{id:long}")]
     public async Task<IActionResult> Actualizar(long id, [FromBody] ActualizarProductoDto dto)
     {
@@ -113,7 +116,7 @@ public class ProductosController : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPut("{id:long}/stock-minimo")]
     public async Task<IActionResult> ActualizarStockMinimo(long id, [FromBody] ActualizarStockMinimoDto dto)
     {
@@ -127,7 +130,7 @@ public class ProductosController : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpDelete("{id:long}")]
     public async Task<IActionResult> Eliminar(long id)
     {
@@ -138,7 +141,7 @@ public class ProductosController : ControllerBase
         return NoContent();
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("ajustar-precios/preview")]
     public async Task<IActionResult> PreviewAjustePrecios([FromBody] AjustePreciosRequestDto dto)
     {
@@ -150,7 +153,7 @@ public class ProductosController : ControllerBase
         return Ok(preview);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("ajustar-precios")]
     public async Task<IActionResult> AjustarPrecios([FromBody] AjustePreciosRequestDto dto)
     {
@@ -173,7 +176,26 @@ public class ProductosController : ControllerBase
         }
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpPost("ajustar-precios/{historialId:long}/revertir")]
+    public async Task<IActionResult> RevertirAjustePrecios(long historialId)
+    {
+        var usuarioId = ObtenerUsuarioIdDesdeToken();
+        if (usuarioId is null)
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        try
+        {
+            var resultado = await _repository.RevertirAjustePreciosAsync(historialId, usuarioId.Value);
+            return Ok(resultado);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpGet("ajustar-precios/historial")]
     public async Task<IActionResult> ObtenerHistorialAjustes([FromQuery] int limite = 30)
     {
@@ -181,7 +203,7 @@ public class ProductosController : ControllerBase
         return Ok(historial);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpGet("exportar-csv")]
     public async Task<IActionResult> ExportarCsv([FromQuery] long sucursalId = 1)
     {
@@ -217,7 +239,7 @@ public class ProductosController : ControllerBase
         return File(bytes, "text/csv; charset=utf-8", nombre);
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("importar-csv/preview")]
     public async Task<IActionResult> PreviewImportarCsv([FromBody] ImportarProductosCsvRequestDto dto)
     {
@@ -232,7 +254,7 @@ public class ProductosController : ControllerBase
         }
     }
 
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("importar-csv")]
     public async Task<IActionResult> ImportarCsv([FromBody] ImportarProductosCsvRequestDto dto)
     {
