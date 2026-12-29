@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -171,5 +172,21 @@ public partial class MainWindowViewModel
 
         NotificarTicketsEnEspera();
         MostrarOk($"Ticket #{ticket.Numero} descartado.");
+    }
+
+    [RelayCommand]
+    private void VaciarCarrito()
+    {
+        if (Carrito.Count == 0) return;
+
+        SolicitarAutorizacionSupervisor(
+            $"Vaciar carrito completo ({Carrito.Count} ítem(s), total $ {TotalVenta:N2})",
+            () =>
+            {
+                Carrito.Clear();
+                RecalcularTotal();
+                MostrarToast("Carrito vaciado", "Se limpió el ticket actual.", ToastTipo.Advertencia);
+                return Task.CompletedTask;
+            });
     }
 }

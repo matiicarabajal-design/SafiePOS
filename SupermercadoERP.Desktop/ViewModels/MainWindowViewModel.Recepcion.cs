@@ -1,5 +1,7 @@
 using System;
+using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,9 +13,17 @@ public partial class MainWindowViewModel
 {
     public Action? OnRecepcionGuardada { get; set; }
 
+    [ObservableProperty] private int _productosTabIndex;
+    [ObservableProperty] private string _catalogoBusquedaTexto = string.Empty;
+    [ObservableProperty] private string _catalogoResumenTexto = string.Empty;
+    public ObservableCollection<ProductoDto> ProductosCatalogoFiltrados { get; } = new();
+
     [ObservableProperty] private string _recCodigoBarras = string.Empty;
     [ObservableProperty] private string _recDescripcion = string.Empty;
     [ObservableProperty] private string _recMarca = string.Empty;
+    [ObservableProperty] private CategoriaDto? _recCategoriaSeleccionada;
+    [ObservableProperty] private string _recUnidadMedida = "UN";
+    [ObservableProperty] private string _recStockMinimoTexto = "0";
     [ObservableProperty] private string _recCantidadTexto = "1";
     [ObservableProperty] private string _recCostoUnitarioTexto = string.Empty;
     [ObservableProperty] private bool _recAplicarIva = true;
@@ -24,11 +34,62 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _recStockActualTexto = "Nuevo producto";
     [ObservableProperty] private string _mensajeRecepcionRapida = string.Empty;
 
+    partial void OnCatalogoBusquedaTextoChanged(string value) => ActualizarCatalogoFiltrado();
     partial void OnRecCostoUnitarioTextoChanged(string value) => RecalcularPrecioRecepcion();
     partial void OnRecAplicarIvaChanged(bool value) => RecalcularPrecioRecepcion();
     partial void OnRecIvaPorcentajeTextoChanged(string value) => RecalcularPrecioRecepcion();
     partial void OnRecImpuestoProvincialTextoChanged(string value) => RecalcularPrecioRecepcion();
     partial void OnRecMargenPorcentajeTextoChanged(string value) => RecalcularPrecioRecepcion();
+
+    private void ActualizarCatalogoFiltrado()
+    {
+        var filtro = CatalogoBusquedaTexto?.Trim() ?? string.Empty;
+        var items = string.IsNullOrEmpty(filtro)
+            ? Productos.AsEnumerable()
+            : Productos.Where(p =>
+                p.Descripcion.Contains(filtro, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(p.CodigoBarras) && p.CodigoBarras.Contains(filtro, StringComparison.OrdinalIgnoreCase)));
+
+        ProductosCatalogoFiltrados.Clear();
+        foreach (var p in items)
+            ProductosCatalogoFiltrados.Add(p);
+
+        CatalogoResumenTexto = string.IsNullOrEmpty(filtro)
+            ? $"{Productos.Count} producto(s)"
+            : $"{ProductosCatalogoFiltrados.Count} de {Productos.Count} producto(s)";
+    }
+
+    [RelayCommand]
+    private void IrARecepcionNuevoProducto()
+    {
+        if (!PuedeGestionOperativa) return;
+        RecCodigoBarras = string.Empty;
+        RecDescripcion = string.Empty;
+        RecMarca = string.Empty;
+        RecCategoriaSeleccionada = Categorias.FirstOrDefault();
+        RecUnidadMedida = "UN";
+        RecStockMinimoTexto = "0";
+        RecCantidadTexto = "1";
+        RecCostoUnitarioTexto = string.Empty;
+        RecStockActualTexto = "Nuevo producto";
+        MensajeRecepcionRapida = string.Empty;
+        RecalcularPrecioRecepcion();
+        ProductosTabIndex = 8;
+    }
+
+    private async Task CargarProductoEnRecepcionAsync(ProductoDto prod)
+    {
+        RecCodigoBarras = prod.CodigoBarras ?? string.Empty;
+        RecDescripcion = prod.Descripcion;
+        RecCategoriaSeleccionada = Categorias.FirstOrDefault(c => c.Id == prod.CategoriaId) ?? Categorias.FirstOrDefault();
+        RecUnidadMedida = string.IsNullOrWhiteSpace(prod.UnidadMedida) ? "UN" : prod.UnidadMedida;
+        RecStockMinimoTexto = prod.StockMinimo.ToString("0.##", CultureInfo.InvariantCulture);
+        RecCantidadTexto = "0";
+        ProductosTabIndex = 8;
+
+        if (!string.IsNullOrWhiteSpace(RecCodigoBarras))
+            await BuscarCodigoRecepcionAsync();
+    }
 
     private static decimal ParseDecimalFlexible(string? texto)
     {
@@ -69,6 +130,8 @@ public partial class MainWindowViewModel
         var prod = await _api.BuscarProductoRecepcionAsync(cod);
         if (prod is null)
         {
+            RecCategoriaSeleccionada ??= Categorias.FirstOrDefault();
+            RecUnidadMedida = string.IsNullOrWhiteSpace(RecUnidadMedida) ? "UN" : RecUnidadMedida;
             RecStockActualTexto = "Nuevo producto (no existe en catálogo)";
             MensajeRecepcionRapida = "Código no registrado. Completá descripción, costo y margen para darlo de alta.";
             return;
@@ -76,15 +139,22 @@ public partial class MainWindowViewModel
 
         RecDescripcion = prod.Descripcion;
         RecMarca = prod.Marca;
-        RecCostoUnitarioTexto = prod.CostoUnitario.ToString("0.##", CultureInfo.InvariantCulture);
+        RecCategoriaSeleccionada = Categorias.FirstOrDefault(c => c.Id == prod.CategoriaId) ?? Categorias.FirstOrDefault();
+        RecUnidadMedida = string.IsNullOrWhiteSpace(prod.UnidadMedida) ? "UN" : prod.UnidadMedida;
+        RecStockMinimoTexto = prod.StockMinimo.ToString("0.##", CultureInfo.InvariantCulture);
+        RecCostoUnitarioTexto = prod.CostoUnitario > 0m
+            ? prod.CostoUnitario.ToString("0.##", CultureInfo.InvariantCulture)
+            : string.Empty;
         RecAplicarIva = prod.IvaPorcentaje > 0m;
         RecIvaPorcentajeTexto = (prod.IvaPorcentaje > 0m ? prod.IvaPorcentaje : 21m).ToString("0.##", CultureInfo.InvariantCulture);
         RecImpuestoProvincialTexto = prod.ImpuestoProvincialPorcentaje.ToString("0.##", CultureInfo.InvariantCulture);
         if (prod.MargenPorcentaje > 0m)
             RecMargenPorcentajeTexto = prod.MargenPorcentaje.ToString("0.##", CultureInfo.InvariantCulture);
 
-        RecStockActualTexto = $"Existente — Stock actual: {prod.StockActual:0.###} u.";
-        MensajeRecepcionRapida = $"Producto encontrado: {prod.Descripcion}. Ingresá cantidad recibida y confirmá.";
+        RecStockActualTexto = $"Existente — Stock actual: {prod.StockActual:0.###} {RecUnidadMedida} · Venta actual: $ {prod.PrecioVenta:N2}";
+        MensajeRecepcionRapida = prod.CostoUnitario > 0m
+            ? $"Producto encontrado: {prod.Descripcion}. Ajustá datos o ingresá cantidad recibida (0 si solo editás) y confirmá."
+            : $"Producto encontrado: {prod.Descripcion} (sin costo registrado; venta actual $ {prod.PrecioVenta:N2}). Ingresá el costo y margen para actualizar.";
         RecalcularPrecioRecepcion();
     }
 
@@ -100,6 +170,7 @@ public partial class MainWindowViewModel
         }
 
         RecCodigoBarras = codigo;
+        RecCategoriaSeleccionada ??= Categorias.FirstOrDefault();
         RecStockActualTexto = "Nuevo producto (código interno EAN-13)";
         MensajeRecepcionRapida = $"Código interno generado: {codigo}. Completá los datos y guardá.";
     }
@@ -112,6 +183,8 @@ public partial class MainWindowViewModel
 
         var cod = RecCodigoBarras.Trim();
         var desc = RecDescripcion.Trim();
+        var unidad = string.IsNullOrWhiteSpace(RecUnidadMedida) ? "UN" : RecUnidadMedida.Trim().ToUpperInvariant();
+        var stockMin = Math.Max(0m, ParseDecimalFlexible(RecStockMinimoTexto));
         var cant = ParseDecimalFlexible(RecCantidadTexto);
         var costo = ParseDecimalFlexible(RecCostoUnitarioTexto);
         var iva = RecAplicarIva ? ParseDecimalFlexible(RecIvaPorcentajeTexto) : 0m;
@@ -124,6 +197,8 @@ public partial class MainWindowViewModel
             return;
         }
 
+        var catId = RecCategoriaSeleccionada?.Id ?? Categorias.FirstOrDefault()?.Id;
+
         var req = new RecepcionRapidaRequest(
             CodigoBarras: cod,
             Descripcion: desc,
@@ -133,7 +208,10 @@ public partial class MainWindowViewModel
             AplicarIva: RecAplicarIva,
             IvaPorcentaje: iva,
             ImpuestoProvincialPorcentaje: Math.Max(0m, impProv),
-            MargenPorcentaje: Math.Max(0m, margen)
+            MargenPorcentaje: Math.Max(0m, margen),
+            CategoriaId: catId,
+            UnidadMedida: unidad,
+            StockMinimo: stockMin
         );
 
         var (ok, mensaje) = await _api.RegistrarRecepcionRapidaAsync(req);
@@ -144,9 +222,13 @@ public partial class MainWindowViewModel
             var pvCalc = Math.Round(costo * (1m + (iva / 100m) + (Math.Max(0m, impProv) / 100m)) * (1m + (Math.Max(0m, margen) / 100m)), 2, MidpointRounding.AwayFromZero);
             _ultimoProductoRecibido = (cod, desc, pvCalc);
             OnRecepcionGuardada?.Invoke();
+            await CargarProductosAsync();
+            await ActualizarContadorStockBajoAsync();
             RecCodigoBarras = string.Empty;
             RecDescripcion = string.Empty;
             RecMarca = string.Empty;
+            RecUnidadMedida = "UN";
+            RecStockMinimoTexto = "0";
             RecCantidadTexto = "1";
             RecCostoUnitarioTexto = string.Empty;
             RecStockActualTexto = "Nuevo producto";

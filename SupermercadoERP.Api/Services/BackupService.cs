@@ -117,8 +117,15 @@ public class BackupService
 
     private static string ResolverPgDump()
     {
-        var portableWin = Path.Combine(AppContext.BaseDirectory, "pgsql", "bin", "pg_dump.exe");
-        if (File.Exists(portableWin)) return portableWin;
+        string[] candidatos =
+        [
+            Path.Combine(AppContext.BaseDirectory, "pgsql", "bin", "pg_dump.exe"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "pgsql", "bin", "pg_dump.exe"))
+        ];
+        foreach (var ruta in candidatos)
+        {
+            if (File.Exists(ruta)) return ruta;
+        }
         return OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump";
     }
 }

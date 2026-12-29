@@ -825,26 +825,6 @@ public partial class ApiService
     }
 
     // --- Conciliación de medios de pago ---
-    public async Task<List<ConciliacionPagoDto>> ObtenerConciliacionesAsync(int limite = 50)
-    {
-        var response = await _http.GetAsync($"/api/v1/conciliaciones?limite={limite}");
-        if (!response.IsSuccessStatusCode)
-            return new List<ConciliacionPagoDto>();
-
-        return await response.Content.ReadFromJsonAsync<List<ConciliacionPagoDto>>() ?? new List<ConciliacionPagoDto>();
-    }
-
-    public async Task<(bool Ok, string? Error)> RegistrarConciliacionAsync(RegistrarConciliacionRequest request)
-    {
-        var response = await _http.PostAsJsonAsync("/api/v1/conciliaciones", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
-        return (true, null);
-    }
-
     // --- Rentabilidad y Libros IVA ---
     public async Task<RentabilidadReporteDto?> ObtenerRentabilidadAsync(DateOnly desde, DateOnly hasta)
     {

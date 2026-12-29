@@ -851,7 +851,6 @@ public partial class MainWindowViewModel : ViewModelBase
         await CargarDatosAjustePreciosAsync();
         await CargarPromocionesAsync();
         await CargarListasPreciosAsync();
-        await CargarConciliacionesAsync();
         await CargarLotesPorVencerAsync();
         ActualizarListaEtiquetas();
         LimpiarFormProducto();
@@ -870,120 +869,20 @@ public partial class MainWindowViewModel : ViewModelBase
         Productos.Clear();
         foreach (var p in lista)
             Productos.Add(p);
+        ActualizarCatalogoFiltrado();
     }
 
     [RelayCommand]
-    private void NuevoProducto()
+    private async Task EditarProductoAsync(ProductoDto? prod)
     {
-        LimpiarFormProducto();
-        MensajeProducto = string.Empty;
-    }
-
-    [RelayCommand]
-    private void EditarProducto(ProductoDto? prod)
-    {
-        if (prod is null) return;
-        ProductoEditandoId = prod.Id;
-        TituloFormProducto = $"Editando Producto #{prod.Id}";
-        ProdCodigoBarras = prod.CodigoBarras ?? string.Empty;
-        ProdDescripcion = prod.Descripcion;
-        ProdUnidadMedida = string.IsNullOrWhiteSpace(prod.UnidadMedida) ? "UN" : prod.UnidadMedida;
-        ProdPrecioVentaTexto = prod.PrecioVenta.ToString("0.##", CultureInfo.InvariantCulture);
-        ProdStockMinimoTexto = prod.StockMinimo.ToString("0.##", CultureInfo.InvariantCulture);
-        ProdCategoriaSeleccionada = Categorias.FirstOrDefault(c => c.Id == prod.CategoriaId) ?? Categorias.FirstOrDefault();
-        MensajeProducto = string.Empty;
-    }
-
-    [RelayCommand]
-    private async Task GuardarProductoAsync()
-    {
-        MensajeProducto = string.Empty;
-        if (string.IsNullOrWhiteSpace(ProdCodigoBarras) || string.IsNullOrWhiteSpace(ProdDescripcion))
-        {
-            MensajeProducto = "Código de barras y descripción son obligatorios.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(ProdUnidadMedida))
-        {
-            MensajeProducto = "La unidad de medida es obligatoria (ej: UN, KG, LT).";
-            return;
-        }
-
-        if (!TryParseDecimal(ProdPrecioVentaTexto, out var precioVenta) || precioVenta <= 0)
-        {
-            MensajeProducto = "El precio de venta debe ser mayor a cero.";
-            return;
-        }
-
-        if (ProdCategoriaSeleccionada is null)
-        {
-            MensajeProducto = "Seleccioná una categoría.";
-            return;
-        }
-
-        decimal stockMinimo = 0m;
-        if (!string.IsNullOrWhiteSpace(ProdStockMinimoTexto) &&
-            (!TryParseDecimal(ProdStockMinimoTexto, out stockMinimo) || stockMinimo < 0m))
-        {
-            MensajeProducto = "El stock mínimo debe ser un número mayor o igual a 0.";
-            return;
-        }
-
-        var categoriaId = ProdCategoriaSeleccionada.Id;
-
-        if (ProductoEditandoId is null)
-        {
-            var req = new CrearProductoRequest(
-                CategoriaId: categoriaId,
-                CodigoBarras: ProdCodigoBarras.Trim(),
-                Descripcion: ProdDescripcion.Trim(),
-                UnidadMedida: ProdUnidadMedida.Trim(),
-                PrecioVenta: precioVenta,
-                StockMinimo: stockMinimo);
-
-            var (ok, id, error) = await _api.CrearProductoAsync(req);
-            if (!ok)
-            {
-                MensajeProducto = $"Error al crear: {error}";
-                return;
-            }
-
-            await CargarProductosAsync();
-            await ActualizarContadorStockBajoAsync();
-            LimpiarFormProducto();
-            MensajeProducto = $"Producto #{id} creado correctamente.";
-        }
-        else
-        {
-            var id = ProductoEditandoId.Value;
-            var req = new ActualizarProductoRequest(
-                CategoriaId: categoriaId,
-                CodigoBarras: ProdCodigoBarras.Trim(),
-                Descripcion: ProdDescripcion.Trim(),
-                UnidadMedida: ProdUnidadMedida.Trim(),
-                PrecioVenta: precioVenta,
-                Activo: true,
-                StockMinimo: stockMinimo);
-
-            var (ok, error) = await _api.ActualizarProductoAsync(id, req);
-            if (!ok)
-            {
-                MensajeProducto = $"Error al actualizar: {error}";
-                return;
-            }
-
-            await CargarProductosAsync();
-            await ActualizarContadorStockBajoAsync();
-            LimpiarFormProducto();
-            MensajeProducto = $"Producto #{id} actualizado correctamente.";
-        }
+        if (prod is null || !PuedeGestionOperativa) return;
+        await CargarProductoEnRecepcionAsync(prod);
     }
 
     [RelayCommand]
     private async Task EliminarProductoAsync(ProductoDto? prod)
     {
-        if (prod is null) return;
+        if (prod is null || !PuedeGestionOperativa) return;
         MensajeProducto = string.Empty;
 
         var (ok, error) = await _api.EliminarProductoAsync(prod.Id);

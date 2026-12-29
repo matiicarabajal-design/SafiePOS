@@ -18,30 +18,13 @@ public class RecepcionController : ControllerBase
         _config = config;
     }
 
-    private static async Task AsegurarColumnaMarcaAsync(NpgsqlConnection conn)
-    {
-        await using var cmd = new NpgsqlCommand(
-            "ALTER TABLE public.productos ADD COLUMN IF NOT EXISTS marca VARCHAR(120);", conn);
-        await cmd.ExecuteNonQueryAsync();
-    }
-
-    private static async Task<string> ObtenerUnidadMedidaDefaultAsync(NpgsqlConnection conn, NpgsqlTransaction? tx = null)
-    {
-        await using var cmd = new NpgsqlCommand(
-            "SELECT unidad_medida FROM public.productos WHERE unidad_medida IS NOT NULL LIMIT 1;", conn, tx);
-        var val = await cmd.ExecuteScalarAsync();
-        if (val is string s && !string.IsNullOrWhiteSpace(s))
-            return s;
-        return "UN";
-    }
-
     private string ConnStr => _config.GetConnectionString("DefaultConnection")!;
 
     private async Task AsegurarColumnasAsync(NpgsqlConnection conn, NpgsqlTransaction? tx = null)
     {
         if (_columnasVerificadas) return;
         const string sql = """
-            ALTER TABLE productos ADD COLUMN IF NOT EXISTS marca VARCHAR(100);
+            ALTER TABLE productos ADD COLUMN IF NOT EXISTS marca VARCHAR(120);
             ALTER TABLE productos ADD COLUMN IF NOT EXISTS impuesto_provincial_porcentaje NUMERIC(5,2) NOT NULL DEFAULT 0;
             ALTER TABLE productos ADD COLUMN IF NOT EXISTS margen_porcentaje NUMERIC(7,2) NOT NULL DEFAULT 0;
             """;
@@ -59,7 +42,6 @@ public class RecepcionController : ControllerBase
 
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync();
-        await AsegurarColumnaMarcaAsync(conn);
         await AsegurarColumnasAsync(conn);
 
         const string sql = """
@@ -69,7 +51,10 @@ public class RecepcionController : ControllerBase
                    COALESCE(p.impuesto_provincial_porcentaje, 0),
                    COALESCE(p.margen_porcentaje, 0),
                    p.precio_venta,
-                   COALESCE(s.cantidad, 0)
+                   COALESCE(s.cantidad, 0),
+                   p.categoria_id,
+                   COALESCE(p.unidad_medida, 'UN'),
+                   COALESCE(p.stock_minimo, 0)
             FROM productos p
             LEFT JOIN stock s ON s.producto_id = p.id AND s.sucursal_id = 1
             WHERE p.codigo_barras = @cod
@@ -94,7 +79,10 @@ public class RecepcionController : ControllerBase
             impuestoProvincialPorcentaje = r.GetDecimal(6),
             margenPorcentaje = r.GetDecimal(7),
             precioVenta = r.GetDecimal(8),
-            stockActual = r.GetDecimal(9)
+            stockActual = r.GetDecimal(9),
+            categoriaId = r.IsDBNull(10) ? (long?)null : Convert.ToInt64(r.GetValue(10)),
+            unidadMedida = r.GetString(11),
+            stockMinimo = r.GetDecimal(12)
         });
     }
 
@@ -103,12 +91,11 @@ public class RecepcionController : ControllerBase
     {
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync();
-        await AsegurarColumnaMarcaAsync(conn);
+        await AsegurarColumnasAsync(conn);
 
         var rng = Random.Shared;
         for (int intento = 0; intento < 20; intento++)
         {
-            // EAN-13 interno: prefijo 200 + 9 dígitos + dígito verificador
             var base12 = "200" + rng.Next(100_000_000, 999_999_999).ToString();
             var ean13 = base12 + CalcularDigitoEan13(base12);
 
@@ -132,7 +119,9 @@ public class RecepcionController : ControllerBase
         decimal IvaPorcentaje,
         decimal ImpuestoProvincialPorcentaje,
         decimal MargenPorcentaje,
-        long? CategoriaId = null
+        long? CategoriaId = null,
+        string? UnidadMedida = null,
+        decimal? StockMinimo = null
     );
 
     [HttpPost("registrar")]
@@ -141,6 +130,8 @@ public class RecepcionController : ControllerBase
         var codigo = (req.CodigoBarras ?? string.Empty).Trim();
         var desc = (req.Descripcion ?? string.Empty).Trim();
         var marca = string.IsNullOrWhiteSpace(req.Marca) ? null : req.Marca.Trim();
+        var unidad = string.IsNullOrWhiteSpace(req.UnidadMedida) ? null : req.UnidadMedida.Trim().ToUpperInvariant();
+        long? catSolicitada = req.CategoriaId is > 0 ? req.CategoriaId : null;
 
         if (string.IsNullOrEmpty(codigo))
             return BadRequest(new { error = "El código de barras es obligatorio (escaneá uno o generá uno interno)." });
@@ -152,6 +143,8 @@ public class RecepcionController : ControllerBase
             return BadRequest(new { error = "El costo unitario debe ser mayor a 0." });
         if (req.ImpuestoProvincialPorcentaje < 0 || req.MargenPorcentaje < 0)
             return BadRequest(new { error = "Los impuestos y el margen no pueden ser negativos." });
+        if (req.StockMinimo.HasValue && req.StockMinimo.Value < 0)
+            return BadRequest(new { error = "El stock mínimo no puede ser negativo." });
 
         var ivaEfectivo = req.AplicarIva ? Math.Max(0m, req.IvaPorcentaje) : 0m;
         var costoConImpuestos = req.CostoUnitario * (1m + (ivaEfectivo / 100m) + (req.ImpuestoProvincialPorcentaje / 100m));
@@ -162,7 +155,6 @@ public class RecepcionController : ControllerBase
 
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync();
-        await AsegurarColumnaMarcaAsync(conn);
         await using var tx = await conn.BeginTransactionAsync();
         await AsegurarColumnasAsync(conn, tx);
 
@@ -182,6 +174,9 @@ public class RecepcionController : ControllerBase
                     UPDATE productos
                     SET descripcion = @desc,
                         marca = COALESCE(@marca, marca),
+                        categoria_id = COALESCE(@cat, categoria_id),
+                        unidad_medida = COALESCE(@umed, unidad_medida),
+                        stock_minimo = COALESCE(@smin, stock_minimo),
                         costo_actual = @costo,
                         precio_costo = @costo,
                         iva_porcentaje = @iva,
@@ -195,6 +190,9 @@ public class RecepcionController : ControllerBase
                 await using var cmdUpd = new NpgsqlCommand(sqlUpd, conn, tx);
                 cmdUpd.Parameters.AddWithValue("desc", desc);
                 cmdUpd.Parameters.AddWithValue("marca", (object?)marca ?? DBNull.Value);
+                cmdUpd.Parameters.AddWithValue("cat", (object?)catSolicitada ?? DBNull.Value);
+                cmdUpd.Parameters.AddWithValue("umed", (object?)unidad ?? DBNull.Value);
+                cmdUpd.Parameters.AddWithValue("smin", (object?)req.StockMinimo ?? DBNull.Value);
                 cmdUpd.Parameters.AddWithValue("costo", req.CostoUnitario);
                 cmdUpd.Parameters.AddWithValue("iva", ivaEfectivo);
                 cmdUpd.Parameters.AddWithValue("imp_prov", req.ImpuestoProvincialPorcentaje);
@@ -206,13 +204,21 @@ public class RecepcionController : ControllerBase
             else
             {
                 esNuevo = true;
-                long? catId = req.CategoriaId;
-                if (!catId.HasValue || catId <= 0)
+                long? catId = catSolicitada;
+                if (!catId.HasValue)
                 {
                     await using var cmdCat = new NpgsqlCommand("SELECT id FROM categorias ORDER BY id ASC LIMIT 1;", conn, tx);
                     var firstCat = await cmdCat.ExecuteScalarAsync();
                     if (firstCat is not null && firstCat != DBNull.Value)
+                    {
                         catId = Convert.ToInt64(firstCat);
+                    }
+                    else
+                    {
+                        await using var cmdNewCat = new NpgsqlCommand(
+                            "INSERT INTO categorias (nombre) VALUES ('General') RETURNING id;", conn, tx);
+                        catId = Convert.ToInt64(await cmdNewCat.ExecuteScalarAsync());
+                    }
                 }
 
                 const string sqlIns = """
@@ -223,21 +229,21 @@ public class RecepcionController : ControllerBase
                     VALUES
                         (@cat, @cod, @desc, @marca, @umed,
                          @costo, @costo, @iva, @imp_prov,
-                         @margen, @pv, 0, true)
+                         @margen, @pv, @smin, true)
                     RETURNING id;
                     """;
                 await using var cmdIns = new NpgsqlCommand(sqlIns, conn, tx);
-                cmdIns.Parameters.AddWithValue("cat", (object?)catId ?? DBNull.Value);
+                cmdIns.Parameters.AddWithValue("cat", catId.Value);
                 cmdIns.Parameters.AddWithValue("cod", codigo);
-                var umed = await ObtenerUnidadMedidaDefaultAsync(conn, tx);
-            cmdIns.Parameters.AddWithValue("umed", umed);
-            cmdIns.Parameters.AddWithValue("desc", desc);
+                cmdIns.Parameters.AddWithValue("desc", desc);
                 cmdIns.Parameters.AddWithValue("marca", (object?)marca ?? DBNull.Value);
+                cmdIns.Parameters.AddWithValue("umed", unidad ?? "UN");
                 cmdIns.Parameters.AddWithValue("costo", req.CostoUnitario);
                 cmdIns.Parameters.AddWithValue("iva", ivaEfectivo);
                 cmdIns.Parameters.AddWithValue("imp_prov", req.ImpuestoProvincialPorcentaje);
                 cmdIns.Parameters.AddWithValue("margen", req.MargenPorcentaje);
                 cmdIns.Parameters.AddWithValue("pv", precioVenta);
+                cmdIns.Parameters.AddWithValue("smin", req.StockMinimo ?? 0m);
                 productoId = Convert.ToInt64(await cmdIns.ExecuteScalarAsync());
             }
         }
@@ -275,13 +281,16 @@ public class RecepcionController : ControllerBase
         await tx.CommitAsync();
 
         var accion = esNuevo ? "creado" : "actualizado";
+        var sufijoStock = req.CantidadRecibida > 0
+            ? $" Stock sumado: +{req.CantidadRecibida:0.###}."
+            : " Sin ingreso de stock.";
         return Ok(new
         {
             productoId,
             codigoBarras = codigo,
             precioVenta,
             esNuevo,
-            mensaje = $"Producto {accion} ({codigo}). Precio de venta: $ {precioVenta:N2}. Stock sumado: +{req.CantidadRecibida:0.###}."
+            mensaje = $"Producto {accion} ({codigo}). Precio de venta: $ {precioVenta:N2}.{sufijoStock}"
         });
     }
 

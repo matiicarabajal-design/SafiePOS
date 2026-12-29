@@ -692,35 +692,6 @@ public record CrearListaPrecioRequest(
     bool EsDefault = false
 );
 
-public record ConciliacionPagoDto(
-    long Id,
-    DateOnly Fecha,
-    string MedioPago,
-    string LoteTerminal,
-    decimal MontoSistema,
-    decimal MontoLiquidado,
-    decimal Diferencia,
-    string Estado,
-    string Observaciones,
-    string Usuario
-)
-{
-    public string FechaTexto => Fecha.ToString("dd/MM/yyyy");
-    public string EstadoTexto => Estado == "CONCILIADO" ? "Conciliado" : "Con diferencia";
-    public string MontoSistemaTexto => $"$ {MontoSistema:N2}";
-    public string MontoLiquidadoTexto => $"$ {MontoLiquidado:N2}";
-    public string DiferenciaTexto => $"{Diferencia:+$ #,##0.00;-$ #,##0.00;$ 0.00}";
-}
-
-public record RegistrarConciliacionRequest(
-    DateOnly Fecha,
-    string MedioPago,
-    string? LoteTerminal,
-    decimal MontoSistema,
-    decimal MontoLiquidado,
-    string? Observaciones
-);
-
 public record RentabilidadProductoDto(
     long ProductoId,
     string Descripcion,
@@ -837,7 +808,10 @@ public record ProductoRecepcionDto(
     decimal ImpuestoProvincialPorcentaje,
     decimal MargenPorcentaje,
     decimal PrecioVenta,
-    decimal StockActual
+    decimal StockActual,
+    long? CategoriaId = null,
+    string UnidadMedida = "UN",
+    decimal StockMinimo = 0m
 );
 
 public record GenerarCodigoResponse(string CodigoBarras);
@@ -852,7 +826,9 @@ public record RecepcionRapidaRequest(
     decimal IvaPorcentaje,
     decimal ImpuestoProvincialPorcentaje,
     decimal MargenPorcentaje,
-    long? CategoriaId = null
+    long? CategoriaId = null,
+    string? UnidadMedida = null,
+    decimal? StockMinimo = null
 );
 
 public record RecepcionRapidaResponse(

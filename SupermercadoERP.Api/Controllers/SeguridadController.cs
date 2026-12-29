@@ -26,7 +26,7 @@ public class SeguridadController : ControllerBase
     public record ValidarPinRequest(string Pin, string Motivo);
 
     [HttpPost("pin-supervisor")]
-    [Authorize(Roles = "ADMIN")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     public async Task<IActionResult> ConfigurarPin([FromBody] ConfigurarPinRequest req)
     {
         var pin = (req.Pin ?? string.Empty).Trim();
@@ -60,9 +60,12 @@ public class SeguridadController : ControllerBase
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand(@"
-            SELECT id, username, pin_supervisor_hash
-            FROM public.usuarios
-            WHERE activo = TRUE AND UPPER(rol) = 'ADMIN' AND pin_supervisor_hash IS NOT NULL;", conn);
+            SELECT u.id, u.username, u.pin_supervisor_hash
+            FROM public.usuarios u
+            INNER JOIN public.roles r ON r.id = u.rol_id
+            WHERE u.activo = TRUE
+              AND UPPER(r.nombre) IN ('ADMIN', 'SUPERVISOR')
+              AND u.pin_supervisor_hash IS NOT NULL;", conn);
 
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())
