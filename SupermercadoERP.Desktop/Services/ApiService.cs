@@ -870,10 +870,23 @@ public partial class ApiService
         var response = await _http.PostAsJsonAsync("/api/v1/seguridad/pin-supervisor", new { pin });
         if (!response.IsSuccessStatusCode)
         {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "No se pudo guardar el PIN.") : err);
+            var err = await ExtraerMensajeErrorAsync(response);
+            return (false, string.IsNullOrWhiteSpace(err) ? "No se pudo guardar el PIN." : err);
         }
-        return (true, "PIN de supervisor configurado correctamente.");
+        var okMsg = await ExtraerMensajeErrorAsync(response);
+        return (true, string.IsNullOrWhiteSpace(okMsg) ? "PIN personal de supervisor configurado correctamente." : okMsg);
+    }
+
+    public async Task<(bool Ok, string Mensaje)> ConfigurarPinSupervisorParaUsuarioAsync(long usuarioId, string pin)
+    {
+        var response = await _http.PostAsJsonAsync($"/api/v1/seguridad/pin-supervisor/{usuarioId}", new { pin });
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await ExtraerMensajeErrorAsync(response);
+            return (false, string.IsNullOrWhiteSpace(err) ? "No se pudo guardar el PIN del usuario." : err);
+        }
+        var okMsg = await ExtraerMensajeErrorAsync(response);
+        return (true, string.IsNullOrWhiteSpace(okMsg) ? "PIN de supervisor asignado correctamente." : okMsg);
     }
 
     public void LimpiarSupervisorToken()
@@ -881,20 +894,33 @@ public partial class ApiService
         _http.DefaultRequestHeaders.Remove("X-Supervisor-Token");
     }
 
-    public async Task<(bool Autorizado, string Mensaje)> AutorizarSupervisorAsync(string pin, string motivo)
+    public async Task<(bool Autorizado, string Mensaje)> AutorizarSupervisorAsync(
+        string pin,
+        string motivo,
+        string? terminalNombre = null,
+        short? numeroCaja = null,
+        long? cajaId = null)
     {
         LimpiarSupervisorToken();
-        var response = await _http.PostAsJsonAsync("/api/v1/seguridad/autorizar-supervisor", new { pin, motivo });
+        var response = await _http.PostAsJsonAsync("/api/v1/seguridad/autorizar-supervisor", new
+        {
+            pin,
+            motivo,
+            terminalNombre,
+            numeroCaja,
+            cajaId
+        });
         if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
             return (false, "Demasiados intentos fallidos. Esperá 1 minuto antes de volver a intentar.");
         }
         if (!response.IsSuccessStatusCode)
         {
-            var err = await response.Content.ReadAsStringAsync();
+            var err = await ExtraerMensajeErrorAsync(response);
             return (false, string.IsNullOrWhiteSpace(err) ? "PIN de supervisor inválido." : err);
         }
 
+        string supervisorNombre = "supervisor";
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -904,10 +930,16 @@ public partial class ApiService
                 if (!string.IsNullOrWhiteSpace(token))
                     _http.DefaultRequestHeaders.Add("X-Supervisor-Token", token);
             }
+            if (doc.RootElement.TryGetProperty("supervisor", out var supProp) && supProp.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var sup = supProp.GetString();
+                if (!string.IsNullOrWhiteSpace(sup))
+                    supervisorNombre = sup;
+            }
         }
         catch { }
 
-        return (true, "Autorizado por supervisor.");
+        return (true, $"Autorizado por {supervisorNombre}.");
     }
 
     // --- Recepción Rápida de Mercadería ---

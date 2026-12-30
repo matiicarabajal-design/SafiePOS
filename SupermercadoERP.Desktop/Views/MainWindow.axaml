@@ -228,6 +228,12 @@
                                         <TextBlock Text="Configuración" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Command="{Binding AbrirMiPinSupervisorCommand}" IsVisible="{Binding EsSupervisor}" Classes="nav-pill">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Data="{StaticResource IconShield}" Width="13" Height="13"/>
+                                        <TextBlock Text="Mi PIN" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
 
                                 <!-- Menú desplegable Gestión para módulos administrativos -->
                                 <Button Classes="nav-pill" IsVisible="{Binding PuedeGestionOperativa}">

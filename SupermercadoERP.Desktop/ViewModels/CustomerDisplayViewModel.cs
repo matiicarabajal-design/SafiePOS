@@ -1,16 +1,19 @@
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace SupermercadoERP.Desktop.ViewModels;
 
 public record CustomerDisplayItem(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Subtotal)
 {
-    public string CantidadYPrecio => $"{Cantidad:0.###} × ${PrecioUnitario:N2}";
+    private static readonly CultureInfo CulturaAr = CultureInfo.GetCultureInfo("es-AR");
+    public string CantidadYPrecio => $"{Cantidad.ToString("0.###", CulturaAr)} × ${PrecioUnitario.ToString("N2", CulturaAr)}";
 }
 
 public partial class CustomerDisplayViewModel : ViewModelBase
 {
+    private static readonly CultureInfo CulturaAr = CultureInfo.GetCultureInfo("es-AR");
     [ObservableProperty] private string _nombreComercio = "SafiePOS";
     [ObservableProperty] private string _ultimoProductoNombre = "Bienvenido — Escaneando su compra...";
     [ObservableProperty] private string _ultimoProductoDetalle = string.Empty;
@@ -45,7 +48,7 @@ public partial class CustomerDisplayViewModel : ViewModelBase
         {
             var ult = Items[^1];
             UltimoProductoNombre = ult.Descripcion;
-            UltimoProductoDetalle = $"{ult.CantidadYPrecio}  =  ${ult.Subtotal:N2}";
+            UltimoProductoDetalle = $"{ult.CantidadYPrecio}  =  ${ult.Subtotal.ToString("N2", CulturaAr)}";
             MensajePie = $"{Items.Count} producto(s) en caja";
         }
         else
@@ -65,7 +68,7 @@ public partial class CustomerDisplayViewModel : ViewModelBase
         TieneDescuento = false;
         Total = totalCobrado;
         UltimoProductoNombre = "¡Gracias por su compra!";
-        UltimoProductoDetalle = vuelto > 0m ? $"Su vuelto: ${vuelto:N2}" : "Pago confirmado";
+        UltimoProductoDetalle = vuelto > 0m ? $"Su vuelto: ${vuelto.ToString("N2", CulturaAr)}" : "Pago confirmado";
         MensajePie = "Que tenga un excelente día";
     }
 }

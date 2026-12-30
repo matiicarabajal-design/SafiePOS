@@ -36,22 +36,23 @@ Este documento resume el estado actual del proyecto tras completar las **Fases 1
 
 ---
 
-## 2. Checklist de lo que falta verificar en Windows
+## 2. Checklist de verificación en Windows (actualizado)
 
-1. **Compilar el instalador en Windows:**
-   - Publicar `SupermercadoERP.Api` y `SupermercadoERP.Desktop` para `win-x64` en `publish\win-x64\api` y `publish\win-x64\desktop`.
-   - Compilar `installer\SafiePOS.iss` con Inno Setup (`ISCC.exe`) y verificar que no haya errores de Pascal Script ni rutas.
-2. **Probar instalación en modo Servidor (PC Windows):**
-   - Ejecutar el instalador como Administrador eligiendo **Servidor**.
-   - Verificar que `setup-server.ps1` termina sin errores, crea `C:\ProgramData\SupermercadoERP\datos-conexion-cajas.txt`, y deja en `Running` los servicios `SafiePOS-PostgreSQL` y `SafiePOS-Api`.
-   - Reiniciar Windows y confirmar que ambos servicios arrancan solos.
-   - Confirmar desde otra PC en la LAN: puerto `5443` accesible, puerto `5433` (PostgreSQL) inaccesible.
-3. **Probar instalación en modo Caja (1 o 2 PCs Windows):**
-   - Elegir **Caja**, cargar URL `https://<IP-SERVIDOR>:5443` y huella SHA-256 del Servidor, y asignar números de caja distintos (`1`, `2`).
-   - Confirmar que en la Caja NO se instaló ni PostgreSQL ni API y que ambas cajas comparten la misma base en tiempo real.
-   - Probar en UI: setup inicial, creación de cajero, cambio obligatorio de contraseña, intento de abrir el mismo número de caja desde dos PCs, venta con pagos combinados + vuelto + arqueo, y desconexión temporal del cable de red durante un cobro.
-4. **Probar backups y restauración en Windows:**
-   - Configurar `backup_carpeta_externa` (disco externo / carpeta compartida) y probar `backup-server.ps1` y `restore-server.ps1`.
-5. **Probar hardware real y ARCA Homologación:**
+1. **Compilar el instalador en Windows — ✅ VERIFICADO:**
+   - Publicados `SupermercadoERP.Api` y `SupermercadoERP.Desktop` (`win-x64`, autocontenidos, sin `appsettings.Development.json` ni `.pdb`) en `publish\win-x64\api` y `publish\win-x64\desktop`.
+   - Compilado `installer\SafiePOS.iss` con Inno Setup `ISCC.exe` 6.7.4 (`0 errores`, `0 warnings`, salida `installer\output\SafiePOS-Setup-1.1.0.exe`).
+   - Corregidas incompatibilidades de Windows PowerShell 5.1 en `setup-server.ps1` (`RandomNumberGenerator::Create()`, detección de IPs activas vía `Get-NetAdapter`, quoting de `sc.exe binPath=`, permisos previos en `pgdata` para `initdb.exe`, UTF-8 sin BOM y transcript en `logs\setup-server.log`).
+   - Corregido formateo `es-AR` en `Desktop/Program.cs` y `CustomerDisplayViewModel.cs` + soporte de `installer\pgsql\bin` en `PostgresTestDatabase.cs`.
+   - **94/94 tests pasando en Windows** contra PostgreSQL 17.2 real (incluyendo nuevo test de PIN individual sin colisiones, asignación por ADMIN y auditoría completa con caja/terminal e IP).
+2. **Instalación en modo Servidor (PC Windows) — ✅ VERIFICADO (falta solo prueba de reinicio físico):**
+   - Servicios `SafiePOS-PostgreSQL` (`127.0.0.1:5433`, solo loopback) y `SafiePOS-Api` (`HTTPS :5443`, dependencia de PostgreSQL, `AUTO_START`) en `Running`.
+   - Certificado TLS autofirmado con SAN de hostname + IP LAN (`TLS 1.3`, huella SHA-256 verificada), `/api/v1/health` respondiendo `HTTP 200`, regla de Firewall `SafiePOS API HTTPS (LAN)` solo TCP `5443` (`Private, Domain`), puerto `5433` rechazado por IP LAN, y ACL NTFS restringida en `server.json`, `pg.key` y `certs\server.pfx`.
+   - **Pendiente manual:** reiniciar Windows para confirmar el arranque automático tras un reboot completo *(la actualización in-place de `SafiePOS-Setup-1.1.0.exe` y el cambio de red `Ethernet` a `Private` ya fueron verificados sin pérdida de datos)*.
+3. **Instalación en modo Caja (segunda PC Windows) — ⏳ PENDIENTE EN OTRA PC FÍSICA:**
+   - Validación en vivo de cliente HTTPS + pinning SHA-256 + guardas `401` verificada contra `https://192.168.101.7:5443`, y flujo multicaja/concurrencia/idempotencia/arqueo/PIN verificado en los 94 tests reales.
+   - **Pendiente manual:** ejecutar `SafiePOS-Setup-1.1.0.exe` en modo **Caja** en 1 o 2 PCs Windows de la LAN y probar corte físico de cable Ethernet durante un cobro.
+4. **Backups y restauración en Windows — ✅ VERIFICADO EN PRODUCCIÓN LOCAL:**
+   - Ejecutados en vivo como Administrador `backup-server.ps1` (copia externa con `.sha256` verificado) y `restore-server.ps1` contra `C:\ProgramData\SupermercadoERP`, confirmando `SafiePOS-Api` en `Running`, `/api/v1/health` HTTP `200` y 0 pérdida de datos (además de la prueba de rechazo de backup alterado).
+5. **Hardware real y ARCA Homologación — ⏳ PENDIENTE OPERATIVO:**
    - Impresora térmica ESC/POS, cajón de dinero, lector de código de barras y balanza.
    - Cuando esté disponible el certificado `.pfx` de Homologación ARCA, probar factura + NC + QR real antes de pasar a `PRODUCCION` (por defecto todo arranca en `SIMULADO`, sin enviar nada a ARCA).

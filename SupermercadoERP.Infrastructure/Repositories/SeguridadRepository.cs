@@ -44,6 +44,27 @@ public class SeguridadRepository : ISeguridadRepository
         return lista;
     }
 
+    public async Task<UsuarioObjetivoPinDto?> ObtenerUsuarioParaPinAsync(long usuarioId)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT u.id, u.username, r.nombre, u.activo
+            FROM public.usuarios u
+            INNER JOIN public.roles r ON r.id = u.rol_id
+            WHERE u.id = @id;
+            """, conn);
+        cmd.Parameters.AddWithValue("id", usuarioId);
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+
+        return new UsuarioObjetivoPinDto(
+            r.GetInt64(0),
+            r.GetString(1),
+            r.GetString(2),
+            r.GetBoolean(3));
+    }
+
     public async Task<bool> DesbloquearUsuarioAsync(long usuarioId)
     {
         await using var conn = await _dataSource.OpenConnectionAsync();

@@ -15,6 +15,9 @@ public partial class MainWindowViewModel
     private bool _mostrarPanelMantenimiento;
 
     [ObservableProperty]
+    private int _mantenimientoTabSeleccionado;
+
+    [ObservableProperty]
     private string _carpetaBackupsTexto = "-";
 
     [ObservableProperty]
@@ -32,8 +35,20 @@ public partial class MainWindowViewModel
         if (!EsAdmin) return;
         LimpiarMensaje();
         CerrarTodosLosModales();
+        MantenimientoTabSeleccionado = 0;
         MostrarPanelMantenimiento = true;
         await CargarMantenimientoAsync();
+    }
+
+    [RelayCommand]
+    private void AbrirMiPinSupervisor()
+    {
+        if (!PuedeGestionOperativa) return;
+        LimpiarMensaje();
+        CerrarTodosLosModales();
+        MensajePinSupervisor = string.Empty;
+        MantenimientoTabSeleccionado = 2;
+        MostrarPanelMantenimiento = true;
     }
 
     [RelayCommand]

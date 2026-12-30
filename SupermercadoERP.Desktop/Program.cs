@@ -1,5 +1,6 @@
 using Avalonia;
 using System;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +14,12 @@ sealed class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        var culturaAr = CultureInfo.GetCultureInfo("es-AR");
+        CultureInfo.DefaultThreadCurrentCulture = culturaAr;
+        CultureInfo.DefaultThreadCurrentUICulture = culturaAr;
+        Thread.CurrentThread.CurrentCulture = culturaAr;
+        Thread.CurrentThread.CurrentUICulture = culturaAr;
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             EscribirCrashLog("UnhandledException", e.ExceptionObject as Exception);
         TaskScheduler.UnobservedTaskException += (_, e) =>

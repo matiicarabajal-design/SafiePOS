@@ -47,6 +47,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _esAdmin;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TextoUsuarioPinActual))]
     private string _usuarioLogueado = string.Empty;
 
     [ObservableProperty]
@@ -195,7 +196,15 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _usrPassword = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UsrPuedeTenerPin))]
     private string _usrRolSeleccionado = "CAJERO";
+
+    public bool UsrPuedeTenerPin =>
+        string.Equals(UsrRolSeleccionado, "ADMIN", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(UsrRolSeleccionado, "SUPERVISOR", StringComparison.OrdinalIgnoreCase);
+
+    [ObservableProperty]
+    private string _usrPinSupervisor = string.Empty;
 
     [ObservableProperty]
     private bool _usrActivo = true;
@@ -653,6 +662,7 @@ public partial class MainWindowViewModel : ViewModelBase
         TituloFormUsuario = $"Editando Usuario #{usr.Id}";
         UsrUsername = usr.Username;
         UsrPassword = string.Empty;
+        UsrPinSupervisor = string.Empty;
         UsrRolSeleccionado = usr.Rol.ToUpperInvariant();
         UsrActivo = usr.Activo;
         MensajeUsuario = string.Empty;
@@ -662,6 +672,16 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task GuardarUsuarioAsync()
     {
         MensajeUsuario = string.Empty;
+
+        var pinIngresado = UsrPinSupervisor.Trim();
+        if (UsrPuedeTenerPin && !string.IsNullOrEmpty(pinIngresado))
+        {
+            if (pinIngresado.Length < 4 || pinIngresado.Length > 10 || !pinIngresado.All(char.IsDigit))
+            {
+                MensajeUsuario = "El PIN de supervisor debe tener entre 4 y 10 dígitos numéricos.";
+                return;
+            }
+        }
 
         if (UsuarioEditandoId is null)
         {
@@ -687,9 +707,22 @@ public partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
+            if (UsrPuedeTenerPin && !string.IsNullOrEmpty(pinIngresado) && id.HasValue)
+            {
+                var (okPin, msgPin) = await _api.ConfigurarPinSupervisorParaUsuarioAsync(id.Value, pinIngresado);
+                if (!okPin)
+                {
+                    await CargarUsuariosAsync();
+                    MensajeUsuario = $"Usuario #{id} creado, pero error al asignar PIN: {msgPin}";
+                    return;
+                }
+            }
+
             await CargarUsuariosAsync();
             LimpiarFormUsuario();
-            MensajeUsuario = $"Usuario #{id} creado correctamente.";
+            MensajeUsuario = !string.IsNullOrEmpty(pinIngresado) && UsrPuedeTenerPin
+                ? $"Usuario #{id} creado con PIN de supervisor asignado."
+                : $"Usuario #{id} creado correctamente.";
         }
         else
         {
@@ -721,9 +754,22 @@ public partial class MainWindowViewModel : ViewModelBase
                 }
             }
 
+            if (UsrPuedeTenerPin && !string.IsNullOrEmpty(pinIngresado))
+            {
+                var (okPin, msgPin) = await _api.ConfigurarPinSupervisorParaUsuarioAsync(id, pinIngresado);
+                if (!okPin)
+                {
+                    MensajeUsuario = $"Usuario actualizado, pero error al asignar PIN: {msgPin}";
+                    await CargarUsuariosAsync();
+                    return;
+                }
+            }
+
             await CargarUsuariosAsync();
             LimpiarFormUsuario();
-            MensajeUsuario = $"Usuario #{id} actualizado correctamente.";
+            MensajeUsuario = !string.IsNullOrEmpty(pinIngresado)
+                ? $"Usuario #{id} actualizado con nuevo PIN de supervisor."
+                : $"Usuario #{id} actualizado correctamente.";
         }
     }
 
@@ -733,6 +779,7 @@ public partial class MainWindowViewModel : ViewModelBase
         TituloFormUsuario = "Nuevo Usuario";
         UsrUsername = string.Empty;
         UsrPassword = string.Empty;
+        UsrPinSupervisor = string.Empty;
         UsrRolSeleccionado = "CAJERO";
         UsrActivo = true;
     }

@@ -85,7 +85,7 @@ public class AuthRepository : IAuthRepository
         await conn.OpenAsync();
 
         const string sql = """
-                           SELECT u.id, u.username, r.nombre, u.activo
+                           SELECT u.id, u.username, r.nombre, u.activo, (u.pin_supervisor_hash IS NOT NULL)
                            FROM usuarios u
                            INNER JOIN roles r ON r.id = u.rol_id
                            ORDER BY u.id;
@@ -99,7 +99,8 @@ public class AuthRepository : IAuthRepository
                 reader.GetInt64(0),
                 reader.GetString(1),
                 reader.GetString(2),
-                reader.GetBoolean(3)
+                reader.GetBoolean(3),
+                reader.GetBoolean(4)
             ));
         }
 

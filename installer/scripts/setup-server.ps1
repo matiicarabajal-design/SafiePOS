@@ -37,8 +37,18 @@ $FwRuleName     = "SafiePOS API HTTPS (LAN)"
 
 function New-RandomSecret([int]$Bytes = 36) {
     $buf = New-Object byte[] $Bytes
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($buf)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($buf)
+    } finally {
+        $rng.Dispose()
+    }
     return [Convert]::ToBase64String($buf).Replace("+", "-").Replace("/", "_").TrimEnd("=")
+}
+
+function Write-Utf8NoBom([string]$Path, [string]$Content) {
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $enc)
 }
 
 function Restrict-FileAcl([string]$Path) {
@@ -70,6 +80,7 @@ function Set-PgConfOption([string]$ConfPath, [string]$Key, [string]$Value) {
 
 Write-Host "==> Preparando directorios en $DataDir..."
 New-Item -ItemType Directory -Force -Path $DataDir, $CertsDir, $BackupsDir, $LogsDir | Out-Null
+try { Start-Transcript -Path (Join-Path $LogsDir "setup-server.log") -Append | Out-Null } catch { }
 
 # 1. Detener servicios si ya existían (actualización in-place)
 foreach ($svcName in @($ApiServiceName, $PgServiceName)) {
@@ -90,6 +101,17 @@ if ($esPrimeraVez) {
 
     $tmpPw = Join-Path $DataDir ".pginit.tmp"
     try {
+        New-Item -ItemType Directory -Force -Path $PgDataDir | Out-Null
+        # Asegurar que initdb.exe (que suelta privilegios de Administrador en Windows) pueda escribir en pgdata y leer el archivo temporal
+        $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+        foreach ($targetPath in @($PgDataDir)) {
+            $dirAcl = Get-Acl $targetPath
+            $userRule = New-Object System.Security.AccessControl.FileSystemAccessRule($currentUser, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")
+            $sysDirRule = New-Object System.Security.AccessControl.FileSystemAccessRule("NT AUTHORITY\SYSTEM", "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")
+            $dirAcl.AddAccessRule($userRule)
+            $dirAcl.AddAccessRule($sysDirRule)
+            Set-Acl -Path $targetPath -AclObject $dirAcl
+        }
         Set-Content -Path $tmpPw -Value $pgPassword -NoNewline -Encoding ASCII
         Write-Host "==> Inicializando cluster PostgreSQL en $PgDataDir..."
         & (Join-Path $PgBin "initdb.exe") -D $PgDataDir -U postgres -A scram-sha-256 --pwfile=$tmpPw -E UTF8 --locale=C
@@ -157,9 +179,18 @@ if ($esPrimeraVez) {
 Remove-Item Env:\PGPASSWORD -ErrorAction SilentlyContinue
 
 # 3. Generar certificado TLS HTTPS para LAN (con SAN de hostname + IPs locales)
+$upIfIndexes = @(
+    Get-NetAdapter -ErrorAction SilentlyContinue |
+    Where-Object { $_.Status -eq "Up" } |
+    Select-Object -ExpandProperty ifIndex
+)
 $localIps = @(
     Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -notlike "169.254.*" -and $_.IPAddress -ne "127.0.0.1" -and $_.InterfaceOperationalStatus -eq "Up" } |
+    Where-Object {
+        $_.IPAddress -notlike "169.254.*" -and
+        $_.IPAddress -ne "127.0.0.1" -and
+        ($upIfIndexes.Count -eq 0 -or $upIfIndexes -contains $_.InterfaceIndex)
+    } |
     Select-Object -ExpandProperty IPAddress -Unique
 )
 
@@ -199,7 +230,7 @@ if (-not (Test-Path $CertPfxPath)) {
     # Confiar el certificado en el propio servidor
     Import-Certificate -FilePath $CertCerPath -CertStoreLocation "Cert:\LocalMachine\Root" | Out-Null
 
-    $sha256 = $cert.GetCertHashString("SHA256")
+    $sha256 = $cert.GetCertHashString([System.Security.Cryptography.HashAlgorithmName]::SHA256)
     Set-Content -Path $ThumbPath -Value $sha256 -NoNewline -Encoding ASCII
     Restrict-FileAcl $CertPfxPath
 } else {
@@ -223,17 +254,18 @@ $serverConfig = [ordered]@{
         CertPassword = $certPassword
     }
 }
-$serverConfig | ConvertTo-Json -Depth 4 | Set-Content -Path $ServerJson -Encoding UTF8
+Write-Utf8NoBom $ServerJson ($serverConfig | ConvertTo-Json -Depth 4)
 Restrict-FileAcl $ServerJson
 
 # 5. Registrar servicio de Windows para la API
-$binPath = "`"$ApiExe`" --windows-service"
+$scBinPathArg = '\"' + $ApiExe + '\" --windows-service'
 if (-not (Get-Service -Name $ApiServiceName -ErrorAction SilentlyContinue)) {
     Write-Host "==> Registrando servicio de Windows $ApiServiceName..."
-    & sc.exe create $ApiServiceName binPath= $binPath start= auto depend= $PgServiceName DisplayName= "SafiePOS API Server" | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw "sc create $ApiServiceName falló con código $LASTEXITCODE" }
+    $proc = Start-Process -FilePath "sc.exe" -ArgumentList "create $ApiServiceName binPath= `"$scBinPathArg`" start= auto depend= $PgServiceName DisplayName= `"SafiePOS API Server`"" -NoNewWindow -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "sc create $ApiServiceName falló con código $($proc.ExitCode)" }
 } else {
-    & sc.exe config $ApiServiceName binPath= $binPath start= auto depend= $PgServiceName | Out-Null
+    $proc = Start-Process -FilePath "sc.exe" -ArgumentList "config $ApiServiceName binPath= `"$scBinPathArg`" start= auto depend= $PgServiceName" -NoNewWindow -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { throw "sc config $ApiServiceName falló con código $($proc.ExitCode)" }
 }
 & sc.exe description $ApiServiceName "API HTTPS central de SafiePOS para terminales de caja en red local." | Out-Null
 & sc.exe failure $ApiServiceName reset= 86400 actions= restart/5000/restart/10000/restart/30000 | Out-Null
@@ -264,14 +296,14 @@ if ($ConfigureLocalTerminal) {
         ApiUrl               = "https://127.0.0.1:$HttpsPort"
         ServerCertThumbprint = $sha256
     }
-    $termJson | ConvertTo-Json -Depth 3 | Set-Content -Path (Join-Path $userAppData "terminal.json") -Encoding UTF8
+    Write-Utf8NoBom (Join-Path $userAppData "terminal.json") ($termJson | ConvertTo-Json -Depth 3)
 }
 
 # 8. Guardar resumen de conexión para las Cajas
 $urls = @($localIps | ForEach-Object { "https://$($_):$HttpsPort" })
 if ($urls.Count -eq 0) { $urls = @("https://$($env:COMPUTERNAME):$HttpsPort") }
 
-@"
+$resumen = @"
 ============================================================
 SafiePOS — Datos de conexión para instalar las PCs CAJA
 ============================================================
@@ -289,6 +321,8 @@ Servicios de Windows configurados:
   - $PgServiceName (PostgreSQL solo en 127.0.0.1:$PgPort, NO expuesto a la red)
   - $ApiServiceName (API HTTPS en puerto $HttpsPort)
 ============================================================
-"@ | Set-Content -Path $ResumenPath -Encoding UTF8
+"@
+Write-Utf8NoBom $ResumenPath $resumen
 
 Write-Host "==> Servidor SafiePOS listo. Datos guardados en: $ResumenPath"
+try { Stop-Transcript | Out-Null } catch { }

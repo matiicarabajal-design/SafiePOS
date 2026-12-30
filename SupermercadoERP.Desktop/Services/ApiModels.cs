@@ -22,8 +22,14 @@ public record UsuarioResumenDto(
     long Id,
     string Username,
     string Rol,
-    bool Activo
-);
+    bool Activo,
+    bool TienePinSupervisor = false
+)
+{
+    public string PinTexto => string.Equals(Rol, "CAJERO", StringComparison.OrdinalIgnoreCase)
+        ? "—"
+        : (TienePinSupervisor ? "Sí" : "No");
+}
 
 public record CrearUsuarioRequest(
     string Username,

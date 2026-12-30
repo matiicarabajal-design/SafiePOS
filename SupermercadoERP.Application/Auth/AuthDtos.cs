@@ -31,7 +31,8 @@ public record UsuarioResumenDto(
     long Id,
     string Username,
     string Rol,
-    bool Activo
+    bool Activo,
+    bool TienePinSupervisor = false
 );
 
 public record CrearUsuarioDto(

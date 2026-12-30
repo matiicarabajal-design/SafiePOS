@@ -62,7 +62,7 @@ Filename: "notepad.exe"; Parameters: """{commonappdata}\SupermercadoERP\datos-co
 Filename: "{app}\{#MyAppExeName}"; Description: "Iniciar {#MyAppName} ahora"; Flags: nowait postinstall skipifsilent; Check: DebeInstalarDesktop
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"""; Flags: runhidden waituntilterminated; Check: FileExists(ExpandConstant('{app}\scripts\uninstall-server.ps1'))
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"""; RunOnceId: "UninstallSafiePOSServices"; Flags: runhidden waituntilterminated; Check: FileExists(ExpandConstant('{app}\scripts\uninstall-server.ps1'))
 
 [Code]
 var

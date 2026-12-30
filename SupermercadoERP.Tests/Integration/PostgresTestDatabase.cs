@@ -44,10 +44,15 @@ public sealed class PostgresTestDatabase : IAsyncLifetime
         var pwFile = Path.Combine(root, "pw.txt");
         await File.WriteAllTextAsync(pwFile, "test_pg_pwd_2026");
 
+        AsegurarPostgresEnPath();
+
         Ejecutar("initdb", $"-D \"{_pgDataDir}\" -U postgres -A scram-sha-256 --pwfile=\"{pwFile}\" -E UTF8 --locale=C");
         File.Delete(pwFile);
 
-        var startArgs = $"-D \"{_pgDataDir}\" -l \"{_pgLogFile}\" -o \"-h 127.0.0.1 -p {_port} -k {_pgSocketDir}\" start";
+        var pgOpts = OperatingSystem.IsWindows()
+            ? $"-h 127.0.0.1 -p {_port}"
+            : $"-h 127.0.0.1 -p {_port} -k {_pgSocketDir}";
+        var startArgs = $"-D \"{_pgDataDir}\" -l \"{_pgLogFile}\" -o \"{pgOpts}\" start";
         Ejecutar("pg_ctl", startArgs);
 
         ConnectionString = $"Host=127.0.0.1;Port={_port};Database=supermercado_erp;Username=postgres;Password=test_pg_pwd_2026;MaxPoolSize=60";
@@ -108,11 +113,40 @@ public sealed class PostgresTestDatabase : IAsyncLifetime
         return port;
     }
 
+    private static string? ResolverBinDirPostgres()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var localBin = Path.Combine(repoRoot, "installer", "pgsql", "bin");
+        var exe = OperatingSystem.IsWindows() ? "initdb.exe" : "initdb";
+        return File.Exists(Path.Combine(localBin, exe)) ? localBin : null;
+    }
+
+    private static void AsegurarPostgresEnPath()
+    {
+        var localBin = ResolverBinDirPostgres();
+        if (string.IsNullOrWhiteSpace(localBin)) return;
+
+        var currentPath = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        if (!currentPath.Contains(localBin, StringComparison.OrdinalIgnoreCase))
+        {
+            Environment.SetEnvironmentVariable("PATH", $"{localBin}{Path.PathSeparator}{currentPath}");
+        }
+    }
+
     private static void Ejecutar(string fileName, string arguments, string? pgPassword = null, bool ignorarError = false)
     {
+        var resolvedFile = fileName;
+        var localBin = ResolverBinDirPostgres();
+        if (!string.IsNullOrWhiteSpace(localBin))
+        {
+            var candidate = Path.Combine(localBin, OperatingSystem.IsWindows() ? $"{fileName}.exe" : fileName);
+            if (File.Exists(candidate))
+                resolvedFile = candidate;
+        }
+
         var psi = new ProcessStartInfo
         {
-            FileName = fileName,
+            FileName = resolvedFile,
             Arguments = arguments,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -122,12 +156,19 @@ public sealed class PostgresTestDatabase : IAsyncLifetime
         if (!string.IsNullOrEmpty(pgPassword))
             psi.Environment["PGPASSWORD"] = pgPassword;
 
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"No se pudo iniciar {fileName}.");
-        var stdout = proc.StandardOutput.ReadToEnd();
-        var stderr = proc.StandardError.ReadToEnd();
-        proc.WaitForExit(30_000);
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"No se pudo iniciar {resolvedFile}.");
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(30_000))
+        {
+            try { proc.Kill(entireProcessTree: true); } catch { }
+            throw new TimeoutException($"{resolvedFile} excedió el tiempo máximo de 30s.");
+        }
+
+        var stdout = stdoutTask.Wait(2_000) ? stdoutTask.Result : string.Empty;
+        var stderr = stderrTask.Wait(2_000) ? stderrTask.Result : string.Empty;
 
         if (!ignorarError && proc.ExitCode != 0)
-            throw new InvalidOperationException($"{fileName} falló ({proc.ExitCode}): {stderr}\n{stdout}");
+            throw new InvalidOperationException($"{resolvedFile} falló ({proc.ExitCode}): {stderr}\n{stdout}");
     }
 }

@@ -1,8 +1,15 @@
+using System.Net;
 using System.Net.Security;
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
+using SupermercadoERP.Api.Controllers;
 using SupermercadoERP.Api.Hosting;
+using SupermercadoERP.Api.Services;
 using SupermercadoERP.Application.Cajas;
 using SupermercadoERP.Application.Ventas;
 using SupermercadoERP.Desktop.Services;
@@ -243,5 +250,98 @@ public class MulticajaFase2PostgresTests : IClassFixture<PostgresTestDatabase>
         var u2 = await auth.ObtenerPorIdAsync(uid);
         Assert.NotNull(u2);
         Assert.False(u2!.DebeCambiarPassword);
+    }
+
+    [Fact]
+    public async Task PinSupervisor_IndividualSinDuplicados_YAuditoriaCompletaConCajaEIp()
+    {
+        var auth = new AuthRepository(_db.ConnectionString);
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var pwdHash = BCrypt.Net.BCrypt.HashPassword("ClaveSegura1", workFactor: 4);
+
+        var adminId = (await auth.CrearUsuarioAsync($"adm_{suffix}", pwdHash, "ADMIN", debeCambiarPassword: false))!.Value;
+        var sup1Id = (await auth.CrearUsuarioAsync($"sup1_{suffix}", pwdHash, "SUPERVISOR", debeCambiarPassword: false))!.Value;
+        var sup2Id = (await auth.CrearUsuarioAsync($"sup2_{suffix}", pwdHash, "SUPERVISOR", debeCambiarPassword: false))!.Value;
+        var cajeroId = (await auth.CrearUsuarioAsync($"caj_{suffix}", pwdHash, "CAJERO", debeCambiarPassword: false))!.Value;
+
+        await using var dataSource = NpgsqlDataSource.Create(_db.ConnectionString);
+        var segRepo = new SeguridadRepository(dataSource);
+        var audRepo = new AuditoriaRepository(dataSource);
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = _db.ConnectionString })
+            .Build();
+        var audSvc = new AuditoriaService(cfg);
+        var tokenSvc = new SupervisorTokenService();
+
+        SeguridadController CrearController(long uid, string uname, string rol, string ip = "192.168.1.44")
+        {
+            var ctrl = new SeguridadController(segRepo, audSvc, tokenSvc);
+            var identity = new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, uid.ToString()),
+                new Claim(ClaimTypes.Name, uname),
+                new Claim(ClaimTypes.Role, rol)
+            ], "Test");
+            var httpCtx = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
+            httpCtx.Connection.RemoteIpAddress = IPAddress.Parse(ip);
+            ctrl.ControllerContext = new ControllerContext { HttpContext = httpCtx };
+            return ctrl;
+        }
+
+        // 1. ADMIN configura su propio PIN y asigna PIN a sup1
+        var ctrlAdmin = CrearController(adminId, $"adm_{suffix}", "ADMIN", "192.168.1.10");
+        Assert.IsType<OkObjectResult>(await ctrlAdmin.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("1111")));
+        Assert.IsType<OkObjectResult>(await ctrlAdmin.ConfigurarPinDeUsuario(sup1Id, new SeguridadController.ConfigurarPinRequest("2222")));
+
+        // 2. ADMIN NO puede asignar PIN a un CAJERO
+        Assert.IsType<BadRequestObjectResult>(await ctrlAdmin.ConfigurarPinDeUsuario(cajeroId, new SeguridadController.ConfigurarPinRequest("4444")));
+
+        // 3. sup2 NO puede usar el mismo PIN (2222) que ya pertenece a sup1 -> 409 Conflict
+        var ctrlSup2 = CrearController(sup2Id, $"sup2_{suffix}", "SUPERVISOR", "192.168.1.22");
+        Assert.IsType<ConflictObjectResult>(await ctrlSup2.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("2222")));
+        // Con PIN único sí puede
+        Assert.IsType<OkObjectResult>(await ctrlSup2.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("3333")));
+
+        // 4. ObtenerUsuariosAsync refleja correctamente TienePinSupervisor
+        var lista = await auth.ObtenerUsuariosAsync();
+        Assert.True(lista.Single(u => u.Id == adminId).TienePinSupervisor);
+        Assert.True(lista.Single(u => u.Id == sup1Id).TienePinSupervisor);
+        Assert.True(lista.Single(u => u.Id == sup2Id).TienePinSupervisor);
+        Assert.False(lista.Single(u => u.Id == cajeroId).TienePinSupervisor);
+
+        // 5. Cajero autoriza con PIN de sup1 desde Caja 4 -> audita supervisor, cajero, operación, caja e IP
+        var ctrlCajero = CrearController(cajeroId, $"caj_{suffix}", "CAJERO", "192.168.1.44");
+        var resOk = await ctrlCajero.AutorizarSupervisor(new SeguridadController.ValidarPinRequest(
+            Pin: "2222",
+            Motivo: "Descuento manual 25%",
+            TerminalNombre: "Caja 4",
+            NumeroCaja: 4,
+            CajaId: 77));
+        Assert.IsType<OkObjectResult>(resOk);
+
+        // 6. Cajero intenta PIN inválido -> audita PIN_SUPERVISOR_FALLIDO con cajero, caja e IP
+        var resFail = await ctrlCajero.AutorizarSupervisor(new SeguridadController.ValidarPinRequest(
+            Pin: "9999",
+            Motivo: "Anulación de ítem",
+            TerminalNombre: "Caja 4",
+            NumeroCaja: 4,
+            CajaId: 77));
+        Assert.IsType<UnauthorizedObjectResult>(resFail);
+
+        var eventosOk = await audRepo.ListarAsync(limite: 20, accion: "AUTORIZACION_SUPERVISOR");
+        var evOk = eventosOk.First(e => e.Usuario == $"sup1_{suffix}");
+        Assert.Equal("Caja 4 (Caja #4)", evOk.Terminal);
+        Assert.Equal("caja:77", evOk.EntidadId);
+        Assert.Equal("192.168.1.44", evOk.Ip);
+        Assert.Contains($"sup1_{suffix}", evOk.Detalle);
+        Assert.Contains($"caj_{suffix}", evOk.Detalle);
+        Assert.Contains("Descuento manual 25%", evOk.Detalle);
+
+        var eventosFail = await audRepo.ListarAsync(limite: 20, accion: "PIN_SUPERVISOR_FALLIDO");
+        var evFail = eventosFail.First(e => e.Usuario == $"caj_{suffix}");
+        Assert.Equal("Caja 4 (Caja #4)", evFail.Terminal);
+        Assert.Equal("caja:77", evFail.EntidadId);
+        Assert.Equal("192.168.1.44", evFail.Ip);
+        Assert.Contains("Anulación de ítem", evFail.Detalle);
     }
 }
