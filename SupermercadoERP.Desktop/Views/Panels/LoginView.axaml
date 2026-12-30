@@ -87,10 +87,10 @@
                     </StackPanel>
                 </Button>
 
-                <Border Grid.Row="1" Width="400"
+                <Border Grid.Row="1" MaxWidth="400"
                         Classes="modal-card"
-                        Padding="34,32"
-                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                        Padding="32,30"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Center">
                     <StackPanel Spacing="16">
                         <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                             <Border Classes="modal-icon modal-icon-success">

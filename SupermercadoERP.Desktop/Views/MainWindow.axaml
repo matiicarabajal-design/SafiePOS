@@ -256,7 +256,7 @@
                             <!-- Tabla de Carrito -->
                             <Grid Grid.Row="2" RowDefinitions="Auto,*">
                                 <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,1" Padding="10,8">
-                                    <Grid ColumnDefinitions="*,125,95,78,105,36" ColumnSpacing="8">
+                                    <Grid ColumnDefinitions="*,112,88,70,98,32" ColumnSpacing="6">
                                         <TextBlock Grid.Column="0" Text="PRODUCTO" FontSize="11" FontWeight="Bold" LetterSpacing="0.5" Foreground="{DynamicResource TextMuted}"/>
                                         <TextBlock Grid.Column="1" Text="CANTIDAD" FontSize="11" FontWeight="Bold" LetterSpacing="0.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
                                         <TextBlock Grid.Column="2" Text="P. UNIT." FontSize="11" FontWeight="Bold" LetterSpacing="0.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
@@ -298,7 +298,7 @@
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:CartItemViewModel">
                                                 <Border Classes="table-row" Padding="10,10">
-                                                    <Grid ColumnDefinitions="*,125,95,78,105,36" ColumnSpacing="8">
+                                                    <Grid ColumnDefinitions="*,112,88,70,98,32" ColumnSpacing="6">
                                                         <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
                                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">

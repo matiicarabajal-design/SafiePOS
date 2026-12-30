@@ -41,7 +41,9 @@
                                     <PathIcon Data="{StaticResource IconPosCash}" Width="16" Height="16" Foreground="{DynamicResource AccentPrimary}"/>
                                 </Border>
                             </Grid>
-                            <TextBlock Text="{Binding DashVentasHoyTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                                <TextBlock Text="{Binding DashVentasHoyTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            </Viewbox>
                             <TextBlock Text="{Binding DashCantidadVentasTexto}" FontSize="12" Foreground="{DynamicResource SuccessText}" FontWeight="Medium"/>
                         </StackPanel>
                     </Border>
@@ -54,7 +56,9 @@
                                     <PathIcon Data="{StaticResource IconPosReceipt}" Width="16" Height="16" Foreground="{DynamicResource InfoText}"/>
                                 </Border>
                             </Grid>
-                            <TextBlock Text="{Binding DashTicketPromedioTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" MaxHeight="34">
+                                <TextBlock Text="{Binding DashTicketPromedioTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            </Viewbox>
                             <TextBlock Text="Promedio por venta hoy" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                         </StackPanel>
                     </Border>
