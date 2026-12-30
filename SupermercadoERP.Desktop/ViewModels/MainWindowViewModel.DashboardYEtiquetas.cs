@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -11,8 +12,18 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace SupermercadoERP.Desktop.ViewModels;
 
+public record DashMedioPagoBarra(
+    string MedioPago,
+    decimal Total,
+    int Cantidad,
+    double Porcentaje,
+    string PorcentajeTexto
+);
+
 public partial class MainWindowViewModel
 {
+    public ObservableCollection<DashMedioPagoBarra> DashMediosPagoHoy { get; } = new();
+    public bool HayDashMediosPagoHoy => DashMediosPagoHoy.Count > 0;
     [ObservableProperty] private bool _mostrarPanelDashboard;
     [ObservableProperty] private string _dashVentasHoyTexto = "$ 0,00";
     [ObservableProperty] private string _dashCantidadVentasTexto = "0 tickets hoy";
@@ -21,6 +32,8 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _dashLotesAlertaTexto = "0";
     [ObservableProperty] private string _dashLotesDetalleTexto = "Sin alertas activas";
     [ObservableProperty] private string _dashActualizadoTexto = string.Empty;
+    [ObservableProperty] private string _dashAlertasAntifraudeTexto = "0 eventos";
+    [ObservableProperty] private string _dashAlertasDetalleTexto = "0 ítems quitados · 0 cajón · 0 PINs";
 
     private (string Codigo, string Descripcion, decimal Precio)? _ultimoProductoRecibido;
 
@@ -69,6 +82,32 @@ public partial class MainWindowViewModel
             ? $"{res.LotesVencidos} vencido(s), {res.LotesPorVencer} en próximos {res.DiasAlerta} días"
             : $"{res.LotesPorVencer} lote(s) en los próximos {res.DiasAlerta} días";
         DashActualizadoTexto = $"Actualizado a las {DateTime.Now:HH:mm:ss}";
+
+        var aud = await _api.ObtenerResumenAuditoriaHoyAsync();
+        if (aud is not null)
+        {
+            var total = aud.ItemsQuitados + aud.AperturasCajon + aud.AutorizacionesPin + aud.PinsFallidos;
+            DashAlertasAntifraudeTexto = $"{total} evento(s) hoy";
+            DashAlertasDetalleTexto = $"{aud.ItemsQuitados} ítems quitados · {aud.AperturasCajon} cajón manual · {aud.AutorizacionesPin} PIN ok · {aud.PinsFallidos} PIN fallido";
+        }
+
+        var diario = await _api.ObtenerResumenDiarioAsync(DateTime.Now.ToString("yyyy-MM-dd"));
+        DashMediosPagoHoy.Clear();
+        if (diario is not null && diario.PorMedioPago.Count > 0)
+        {
+            var sumaMedios = diario.PorMedioPago.Sum(x => x.Total);
+            foreach (var mp in diario.PorMedioPago.OrderByDescending(x => x.Total))
+            {
+                var pct = sumaMedios > 0m ? (double)Math.Round((mp.Total / sumaMedios) * 100m, 1) : 0.0;
+                DashMediosPagoHoy.Add(new DashMedioPagoBarra(
+                    mp.MedioPago,
+                    mp.Total,
+                    mp.CantidadPagos,
+                    pct,
+                    $"{pct:0.#}%"));
+            }
+        }
+        OnPropertyChanged(nameof(HayDashMediosPagoHoy));
     }
 
     [RelayCommand]

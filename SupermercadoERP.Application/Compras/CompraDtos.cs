@@ -12,7 +12,9 @@ public record RegistrarCompraDto(
     long UsuarioId,
     string? NumeroComprobante,
     string? Observaciones,
-    List<CompraItemDto> Items
+    List<CompraItemDto> Items,
+    DateOnly? FechaVencimiento = null,
+    bool EsCuentaCorriente = false
 );
 
 public record CompraResumenDto(

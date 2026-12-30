@@ -55,7 +55,7 @@ public sealed class LocalServerManager
         _apiProcess = Process.Start(psi);
 
         // Polling real sobre el socket IPC hasta 15 segundos (adiós sleep fijo)
-        for (int i = 0; i < 60; i++)
+        for (int i = 0; i < 180; i++)
         {
             if (_apiProcess is { HasExited: true })
                 break;
@@ -126,50 +126,84 @@ public sealed class LocalServerManager
         var pgLog = Path.Combine(appData, "pg.log");
 
         var esPrimeraVez = !File.Exists(Path.Combine(_pgDataDir, "PG_VERSION"));
+        var pgKeyFile = Path.Combine(appData, "pg.key");
+        string pgPassword;
+
         if (esPrimeraVez)
         {
-            RunProcess(Path.Combine(pgBin, "initdb.exe"),
-                $"-D \"{_pgDataDir}\" -U postgres -A trust -E UTF8 --locale=C");
+            pgPassword = ObtenerOGenerarSecreto(pgKeyFile, 32);
+            var tempPwFile = Path.Combine(appData, ".pginit.tmp");
+            try
+            {
+                File.WriteAllText(tempPwFile, pgPassword);
+                RunProcess(Path.Combine(pgBin, "initdb.exe"),
+                    $"-D \"{_pgDataDir}\" -U postgres -A scram-sha-256 --pwfile=\"{tempPwFile}\" -E UTF8 --locale=C");
+            }
+            finally
+            {
+                try { if (File.Exists(tempPwFile)) File.Delete(tempPwFile); } catch { }
+            }
+        }
+        else
+        {
+            // Compatibilidad con instalaciones ya inicializadas con pgdata previo sin pg.key
+            pgPassword = File.Exists(pgKeyFile)
+                ? File.ReadAllText(pgKeyFile).Trim()
+                : "postgres";
         }
 
         if (!PostgresEstaCorriendo(pgBin, _pgDataDir))
         {
             RunProcess(Path.Combine(pgBin, "pg_ctl.exe"),
-                $"-D \"{_pgDataDir}\" -l \"{pgLog}\" -o \"-p 5433\" start");
+                $"-D \"{_pgDataDir}\" -l \"{pgLog}\" -o \"-p 5433 -h 127.0.0.1\" start");
             _startedPg = true;
         }
 
         if (esPrimeraVez)
         {
             RunProcess(Path.Combine(pgBin, "createdb.exe"),
-                "-h 127.0.0.1 -p 5433 -U postgres supermercado_erp");
+                "-h 127.0.0.1 -p 5433 -U postgres supermercado_erp", pgPassword);
 
             if (File.Exists(schemaSql))
             {
                 RunProcess(Path.Combine(pgBin, "psql.exe"),
-                    $"-h 127.0.0.1 -p 5433 -U postgres -d supermercado_erp -f \"{schemaSql}\"");
+                    $"-h 127.0.0.1 -p 5433 -U postgres -d supermercado_erp -f \"{schemaSql}\"", pgPassword);
+            }
+
+            var seedSql = Path.Combine(baseDir, "seed_demo.sql");
+            if (File.Exists(seedSql))
+            {
+                RunProcess(Path.Combine(pgBin, "psql.exe"),
+                    $"-h 127.0.0.1 -p 5433 -U postgres -d supermercado_erp -f \"{seedSql}\"", pgPassword);
             }
         }
 
         psi.Environment["ConnectionStrings__DefaultConnection"] =
-            "Host=127.0.0.1;Port=5433;Database=supermercado_erp;Username=postgres;Password=postgres";
-        psi.Environment["Jwt__Key"] = ObtenerOGenerarJwtKey(appData);
+            $"Host=127.0.0.1;Port=5433;Database=supermercado_erp;Username=postgres;Password={pgPassword}";
+        psi.Environment["Jwt__Key"] = ObtenerOGenerarSecreto(Path.Combine(appData, "jwt.key"), 48);
         psi.Environment["Jwt__Issuer"] = "SupermercadoERP";
         psi.Environment["Jwt__Audience"] = "SupermercadoERP";
         psi.Environment["Jwt__ExpiraMinutos"] = "480";
     }
 
-    private static string ObtenerOGenerarJwtKey(string appData)
+    private static string ObtenerOGenerarSecreto(string filePath, int bytes)
     {
-        var keyFile = Path.Combine(appData, "jwt.key");
-        if (File.Exists(keyFile))
+        if (File.Exists(filePath))
         {
-            var existing = File.ReadAllText(keyFile).Trim();
+            var existing = File.ReadAllText(filePath).Trim();
             if (existing.Length >= 32) return existing;
         }
 
-        var generated = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
-        File.WriteAllText(keyFile, generated);
+        var generated = Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes));
+        File.WriteAllText(filePath, generated);
+        if (!OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetUnixFileMode(filePath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+            catch { }
+        }
         return generated;
     }
 
@@ -192,15 +226,19 @@ public sealed class LocalServerManager
         }
     }
 
-    private static int RunProcess(string fileName, string arguments)
+    private static int RunProcess(string fileName, string arguments, string? pgPassword = null)
     {
-        using var proc = Process.Start(new ProcessStartInfo
+        var psi = new ProcessStartInfo
         {
             FileName = fileName,
             Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true
-        });
+        };
+        if (!string.IsNullOrEmpty(pgPassword))
+            psi.Environment["PGPASSWORD"] = pgPassword;
+
+        using var proc = Process.Start(psi);
         proc?.WaitForExit(15000);
         return proc?.ExitCode ?? -1;
     }

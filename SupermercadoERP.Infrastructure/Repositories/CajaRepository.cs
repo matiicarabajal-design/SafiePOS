@@ -296,7 +296,7 @@ public partial class CajaRepository : ICajaRepository
         );
     }
 
-    public async Task<List<CajaResumenDto>> ObtenerHistorialAsync(int limite = 30)
+    public async Task<List<CajaResumenDto>> ObtenerHistorialAsync(int limite = 30, long? usuarioId = null)
     {
         var lista = new List<CajaResumenDto>();
         await using var conn = new NpgsqlConnection(_connectionString);
@@ -307,12 +307,14 @@ public partial class CajaRepository : ICajaRepository
                    c.monto_inicial, c.monto_cierre, c.diferencia, c.abierta_en, c.cerrada_en
             FROM cajas c
             INNER JOIN usuarios u ON u.id = c.usuario_id
+            WHERE (@usuarioId IS NULL OR c.usuario_id = @usuarioId)
             ORDER BY c.id DESC
             LIMIT @limite;
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("limite", Math.Clamp(limite, 1, 200));
+        cmd.Parameters.Add("usuarioId", NpgsqlTypes.NpgsqlDbType.Bigint).Value = (object?)usuarioId ?? DBNull.Value;
 
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())

@@ -2,7 +2,7 @@ namespace SupermercadoERP.Application.Ventas;
 
 public interface IVentaRepository
 {
-    Task<long> RegistrarVentaAsync(RegistrarVentaDto dto);
+    Task<RegistrarVentaResultadoDto> RegistrarVentaAsync(RegistrarVentaDto dto, Func<bool>? autorizarDescuentoAlto = null);
     Task<VentaDetalleDto?> ObtenerPorIdAsync(long id);
     Task<List<VentaResumenDto>> ObtenerRecientesAsync(int limite = 50);
     Task<bool> AnularVentaAsync(long id, long usuarioId, string? motivo = null);

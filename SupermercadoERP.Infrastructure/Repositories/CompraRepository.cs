@@ -54,8 +54,8 @@ public class CompraRepository : ICompraRepository
         var total = dto.Items.Sum(i => i.Cantidad * i.CostoUnitario);
 
         const string sqlCompra = """
-            INSERT INTO compras (sucursal_id, proveedor_id, usuario_id, numero_comprobante, total, observaciones)
-            VALUES (@sucursal_id, @proveedor_id, @usuario_id, @numero_comprobante, @total, @observaciones)
+            INSERT INTO compras (sucursal_id, proveedor_id, usuario_id, numero_comprobante, total, observaciones, fecha_vencimiento, pagada, monto_pagado)
+            VALUES (@sucursal_id, @proveedor_id, @usuario_id, @numero_comprobante, @total, @observaciones, @fecha_vencimiento, @pagada, @monto_pagado)
             RETURNING id;
             """;
 
@@ -66,8 +66,48 @@ public class CompraRepository : ICompraRepository
         cmdCompra.Parameters.AddWithValue("numero_comprobante", (object?)dto.NumeroComprobante?.Trim() ?? DBNull.Value);
         cmdCompra.Parameters.AddWithValue("total", total);
         cmdCompra.Parameters.AddWithValue("observaciones", (object?)dto.Observaciones?.Trim() ?? DBNull.Value);
+        cmdCompra.Parameters.Add("fecha_vencimiento", NpgsqlTypes.NpgsqlDbType.Date).Value =
+            dto.FechaVencimiento.HasValue ? dto.FechaVencimiento.Value.ToDateTime(TimeOnly.MinValue) : DBNull.Value;
+        cmdCompra.Parameters.AddWithValue("pagada", !dto.EsCuentaCorriente);
+        cmdCompra.Parameters.AddWithValue("monto_pagado", dto.EsCuentaCorriente ? 0m : total);
 
         var compraId = Convert.ToInt64(await cmdCompra.ExecuteScalarAsync());
+
+        if (dto.EsCuentaCorriente && total > 0m)
+        {
+            decimal saldoAnt;
+            await using (var cmdSaldo = new NpgsqlCommand(
+                "SELECT COALESCE(saldo_actual, 0) FROM public.proveedores WHERE id = @pid FOR UPDATE;", conn, tx))
+            {
+                cmdSaldo.Parameters.AddWithValue("pid", dto.ProveedorId);
+                saldoAnt = Convert.ToDecimal(await cmdSaldo.ExecuteScalarAsync() ?? 0m);
+            }
+
+            var saldoPost = saldoAnt + total;
+            await using (var cmdUpdProv = new NpgsqlCommand(
+                "UPDATE public.proveedores SET saldo_actual = @s WHERE id = @pid;", conn, tx))
+            {
+                cmdUpdProv.Parameters.AddWithValue("s", saldoPost);
+                cmdUpdProv.Parameters.AddWithValue("pid", dto.ProveedorId);
+                await cmdUpdProv.ExecuteNonQueryAsync();
+            }
+
+            await using var cmdMovProv = new NpgsqlCommand("""
+                INSERT INTO public.movimientos_proveedor
+                    (proveedor_id, compra_id, usuario_id, medio_pago, tipo, monto, saldo_anterior, saldo_posterior, comprobante, observaciones)
+                VALUES
+                    (@pid, @cid, @uid, 'CUENTA_CORRIENTE', 'COMPRA', @monto, @sa, @sp, @comp, @obs);
+                """, conn, tx);
+            cmdMovProv.Parameters.AddWithValue("pid", dto.ProveedorId);
+            cmdMovProv.Parameters.AddWithValue("cid", compraId);
+            cmdMovProv.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdMovProv.Parameters.AddWithValue("monto", total);
+            cmdMovProv.Parameters.AddWithValue("sa", saldoAnt);
+            cmdMovProv.Parameters.AddWithValue("sp", saldoPost);
+            cmdMovProv.Parameters.AddWithValue("comp", (object?)dto.NumeroComprobante?.Trim() ?? DBNull.Value);
+            cmdMovProv.Parameters.AddWithValue("obs", (object?)dto.Observaciones?.Trim() ?? $"Compra #{compraId}");
+            await cmdMovProv.ExecuteNonQueryAsync();
+        }
 
         const string sqlDetalle = """
             INSERT INTO compra_detalles (compra_id, producto_id, cantidad, costo_unitario, subtotal)

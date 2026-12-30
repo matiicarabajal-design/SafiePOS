@@ -33,6 +33,7 @@ public class ClientesController : ControllerBase
         return Ok(clientes);
     }
 
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpGet("resumen")]
     public async Task<IActionResult> ObtenerResumen()
     {
@@ -49,6 +50,7 @@ public class ClientesController : ControllerBase
             : Ok(cliente);
     }
 
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost]
     public async Task<IActionResult> Crear([FromBody] CrearClienteDto dto)
     {
@@ -111,6 +113,7 @@ public class ClientesController : ControllerBase
         return Ok(movs);
     }
 
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("{id:long}/pagos")]
     public async Task<IActionResult> RegistrarPago(long id, [FromBody] RegistrarPagoClienteRequestDto dto)
     {

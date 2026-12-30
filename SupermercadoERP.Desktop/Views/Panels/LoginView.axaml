@@ -1,0 +1,161 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.LoginView"
+             x:DataType="vm:MainWindowViewModel">
+    <Grid IsVisible="{Binding MostrarLogin}" ColumnDefinitions="1.15*,0.85*">
+
+        <!-- Panel Izquierdo: Identidad de marca y estado de terminal -->
+        <Border Grid.Column="0" Padding="48">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#090F1D" Offset="0"/>
+                    <GradientStop Color="#111C31" Offset="0.55"/>
+                    <GradientStop Color="#1B2A44" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+
+            <Grid RowDefinitions="Auto,*,Auto">
+                <!-- Badge superior de estado -->
+                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
+                    <Border Background="#1A10B981" BorderBrush="#4D10B981" BorderThickness="1"
+                            CornerRadius="999" Padding="12,5">
+                        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="#10B981"/>
+                            <TextBlock Text="Sistema listo para operar" FontSize="12" FontWeight="SemiBold" Foreground="#D1FAE5"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#1A94A3B8" BorderBrush="#3394A3B8" BorderThickness="1"
+                            CornerRadius="999" Padding="12,5">
+                        <TextBlock Text="{Binding TerminalLoginTexto}" FontSize="12" Foreground="#CBD5E1"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Identidad central -->
+                <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18">
+                    <Border Width="184" Height="184" CornerRadius="36"
+                            Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
+                            Padding="18" HorizontalAlignment="Center"
+                            BoxShadow="0 20 50 0 #40000000">
+                        <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png"
+                               Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+
+                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                        <TextBlock Text="SafiePOS" FontSize="44" FontWeight="Black"
+                                   Foreground="White" LetterSpacing="0.5"
+                                   HorizontalAlignment="Center"/>
+                        <TextBlock Text="Gestión Integral y Punto de Venta para Supermercados"
+                                   FontSize="15" Foreground="#94A3B8"
+                                   HorizontalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Chips de capacidades -->
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="Caja rápida F2 / F8" FontSize="11.5" Foreground="#CBD5E1"/>
+                        </Border>
+                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="ARCA / AFIP" FontSize="11.5" Foreground="#CBD5E1"/>
+                        </Border>
+                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="Stock FEFO &amp; Lotes" FontSize="11.5" Foreground="#CBD5E1"/>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Footer izquierdo -->
+                <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding VersionSistemaTexto}" FontSize="12" Foreground="#64748B"/>
+                    <TextBlock Grid.Column="1" Text="{Binding FechaHoyLoginTexto}" FontSize="12" Foreground="#64748B"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- Panel Derecho: Formulario de acceso -->
+        <Border Grid.Column="1" Background="{DynamicResource BgCanvas}" Padding="36">
+            <Grid RowDefinitions="Auto,*">
+                <!-- Toggle tema Claro/Oscuro directo en Login -->
+                <Button Grid.Row="0"
+                        Command="{Binding AlternarTemaCommand}"
+                        Classes="nav-pill"
+                        HorizontalAlignment="Right"
+                        ToolTip.Tip="Cambiar tema Claro / Oscuro">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconTheme}" Width="13" Height="13" Foreground="{DynamicResource TextSecondary}"/>
+                        <TextBlock Text="{Binding TextoTema}" FontSize="12" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </Button>
+
+                <Border Grid.Row="1" Width="400"
+                        Classes="modal-card"
+                        Padding="34,32"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Spacing="16">
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <Border Classes="modal-icon modal-icon-success">
+                                <PathIcon Data="{StaticResource IconLock}" Width="17" Height="17" Foreground="{DynamicResource SuccessText}"/>
+                            </Border>
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="Iniciar sesión" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock Text="Ingresá tus credenciales para abrir turno" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Spacing="6" Margin="0,6,0,0">
+                            <TextBlock Text="Usuario" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                            <TextBox Text="{Binding Username}" PlaceholderText="Ej: admin o cajero1" Height="42"
+                                     FontSize="14" Padding="12,0"
+                                     VerticalContentAlignment="Center"/>
+                        </StackPanel>
+
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Contraseña" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBox Grid.Column="0" Text="{Binding Password}"
+                                         PasswordChar="{Binding LoginPasswordChar}"
+                                         PlaceholderText="••••••" Height="42"
+                                         FontSize="14" Padding="12,0"
+                                         VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="1"
+                                        Content="{Binding TextoTogglePassword}"
+                                        Command="{Binding AlternarMostrarPasswordCommand}"
+                                        Classes="btn-secondary"
+                                        Height="42" Padding="13,0"
+                                        FontSize="12"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <Button Content="Ingresar al sistema"
+                                Command="{Binding IniciarSesionCommand}"
+                                IsDefault="True"
+                                Classes="btn-primary"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Height="44"
+                                FontSize="14.5"
+                                Margin="0,8,0,0"/>
+
+                        <Border IsVisible="{Binding MensajeEstado, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                Background="{DynamicResource DangerBg}"
+                                BorderBrush="{DynamicResource DangerBorder}"
+                                BorderThickness="1"
+                                CornerRadius="9" Padding="12,9">
+                            <TextBlock Text="{Binding MensajeEstado}"
+                                       Foreground="{DynamicResource DangerText}" FontSize="12.5"
+                                       TextWrapping="Wrap" HorizontalAlignment="Center"/>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" Margin="0,4,0,0">
+                            <TextBlock Text="Presioná" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <Border Classes="keycap">
+                                <TextBlock Text="Enter" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextSecondary}"/>
+                            </Border>
+                            <TextBlock Text="para ingresar rápidamente" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -92,7 +92,8 @@ public record VentaItemRequest(
 public record VentaPagoRequest(
     short MedioPagoId,
     decimal Monto,
-    string? Referencia
+    string? Referencia,
+    long? TarjetaId = null
 );
 
 public record RegistrarVentaRequest(
@@ -103,7 +104,8 @@ public record RegistrarVentaRequest(
     decimal Descuento,
     List<VentaItemRequest> Items,
     List<VentaPagoRequest> Pagos,
-    long? ClienteId = null
+    long? ClienteId = null,
+    long? ListaPrecioId = null
 );
 
 public record RegistrarVentaResponse(

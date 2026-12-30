@@ -1,10 +1,11 @@
-using System.Threading.Tasks;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using SupermercadoERP.Desktop.Services;
 
 namespace SupermercadoERP.Desktop.ViewModels;
 
@@ -25,6 +26,7 @@ public record TicketEnEsperaDto(
     string DescuentoTexto,
     string TipoDescuento,
     decimal TotalEstimado,
+    long? ClienteId,
     Action RestaurarCliente
 )
 {
@@ -35,6 +37,7 @@ public record TicketEnEsperaDto(
 public partial class MainWindowViewModel
 {
     private int _ultimoNumeroTicketEspera;
+    private bool _restaurandoEstadoPos;
 
     public ObservableCollection<TicketEnEsperaDto> TicketsEnEspera { get; } = new();
 
@@ -50,6 +53,123 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(TextoBotonEnEspera));
     }
 
+    private void GuardarEstadoPosLocal()
+    {
+        if (_restaurandoEstadoPos || !EstaAutenticado)
+            return;
+
+        if (Carrito.Count == 0 && TicketsEnEspera.Count == 0)
+        {
+            PosStatePersistenceService.Limpiar();
+            return;
+        }
+
+        var carritoPersistido = Carrito.Select(i => new PosItemPersistido(
+            i.ProductoId,
+            i.Descripcion,
+            i.PrecioUnitario,
+            i.CostoUnitario,
+            i.IvaPorcentaje,
+            i.Cantidad,
+            i.DescuentoTexto
+        )).ToList();
+
+        var ticketsPersistidos = TicketsEnEspera.Select(t => new TicketEnEsperaPersistido(
+            t.Numero,
+            t.CreadoEn,
+            t.Items.Select(i => new PosItemPersistido(
+                i.ProductoId, i.Descripcion, i.PrecioUnitario, i.CostoUnitario,
+                i.IvaPorcentaje, i.Cantidad, i.DescuentoTexto)).ToList(),
+            t.DescuentoTexto,
+            t.TipoDescuento,
+            t.TotalEstimado,
+            t.ClienteId
+        )).ToList();
+
+        PosStatePersistenceService.Guardar(new PosEstadoPersistido(
+            _ultimoNumeroTicketEspera,
+            carritoPersistido,
+            DescuentoTexto,
+            TipoDescuentoSeleccionado,
+            ClientePosSeleccionado?.Id,
+            ticketsPersistidos
+        ));
+    }
+
+    private void RestaurarEstadoPosLocal()
+    {
+        var estado = PosStatePersistenceService.Cargar();
+        if (estado is null) return;
+
+        _restaurandoEstadoPos = true;
+        try
+        {
+            _ultimoNumeroTicketEspera = Math.Max(_ultimoNumeroTicketEspera, estado.UltimoNumeroTicketEspera);
+
+            TicketsEnEspera.Clear();
+            foreach (var t in estado.TicketsEnEspera ?? new List<TicketEnEsperaPersistido>())
+            {
+                var cliId = t.ClienteId;
+                TicketsEnEspera.Add(new TicketEnEsperaDto(
+                    t.Numero,
+                    t.CreadoEn,
+                    t.Items.Select(i => new TicketEnEsperaItemDto(
+                        i.ProductoId, i.Descripcion, i.PrecioUnitario, i.CostoUnitario,
+                        i.IvaPorcentaje, i.Cantidad, i.DescuentoTexto)).ToList(),
+                    t.DescuentoTexto,
+                    t.TipoDescuento,
+                    t.TotalEstimado,
+                    cliId,
+                    () =>
+                    {
+                        ClientePosSeleccionado = cliId.HasValue
+                            ? ClientesPos.FirstOrDefault(c => c.Id == cliId.Value)
+                            : null;
+                    }
+                ));
+            }
+
+            if (Carrito.Count == 0 && estado.CarritoActivo is { Count: > 0 })
+            {
+                foreach (var item in estado.CarritoActivo)
+                {
+                    Carrito.Add(new CartItemViewModel
+                    {
+                        ProductoId = item.ProductoId,
+                        Descripcion = item.Descripcion,
+                        PrecioUnitario = item.PrecioUnitario,
+                        CostoUnitario = item.CostoUnitario,
+                        IvaPorcentaje = item.IvaPorcentaje,
+                        Cantidad = item.Cantidad,
+                        DescuentoTexto = item.DescuentoTexto
+                    });
+                }
+
+                TipoDescuentoSeleccionado = string.IsNullOrWhiteSpace(estado.TipoDescuento) ? "$" : estado.TipoDescuento;
+                DescuentoTexto = string.IsNullOrWhiteSpace(estado.DescuentoTexto) ? "0" : estado.DescuentoTexto;
+                if (estado.ClienteId.HasValue)
+                    ClientePosSeleccionado = ClientesPos.FirstOrDefault(c => c.Id == estado.ClienteId.Value);
+
+                RecalcularTotal();
+                MostrarToast("Sesión recuperada",
+                    $"Se recuperó el carrito pendiente ({Carrito.Count} ítem(s)) y {TicketsEnEspera.Count} ticket(s) en espera.",
+                    ToastTipo.Info);
+            }
+            else if (TicketsEnEspera.Count > 0)
+            {
+                MostrarToast("Tickets en espera",
+                    $"Se recuperaron {TicketsEnEspera.Count} ticket(s) en espera de la sesión anterior.",
+                    ToastTipo.Info);
+            }
+
+            NotificarTicketsEnEspera();
+        }
+        finally
+        {
+            _restaurandoEstadoPos = false;
+        }
+    }
+
     private TicketEnEsperaDto CrearSnapshotCarritoActual()
     {
         var items = Carrito.Select(i => new TicketEnEsperaItemDto(
@@ -63,7 +183,9 @@ public partial class MainWindowViewModel
         )).ToList();
 
         var clienteActual = ClientePosSeleccionado;
-        Action restaurarCliente = () => ClientePosSeleccionado = clienteActual;
+        var clienteId = clienteActual?.Id;
+        Action restaurarCliente = () => ClientePosSeleccionado = clienteActual
+            ?? (clienteId.HasValue ? ClientesPos.FirstOrDefault(c => c.Id == clienteId.Value) : null);
 
         _ultimoNumeroTicketEspera++;
         return new TicketEnEsperaDto(
@@ -76,6 +198,7 @@ public partial class MainWindowViewModel
                 TryParseDecimal(DescuentoTexto, out var d) && d > 0
                     ? (TipoDescuentoSeleccionado == "%" ? Math.Round(Carrito.Sum(i => i.Subtotal) * (d / 100m), 2) : d)
                     : 0m)),
+            ClienteId: clienteId,
             RestaurarCliente: restaurarCliente
         );
     }
@@ -103,6 +226,7 @@ public partial class MainWindowViewModel
         RecalcularTotal();
 
         NotificarTicketsEnEspera();
+        GuardarEstadoPosLocal();
         MostrarOk($"Ticket #{ticket.Numero} puesto en espera ({ticket.Items.Count} ítem(s) · {ticket.TotalTexto}).");
     }
 
@@ -159,6 +283,7 @@ public partial class MainWindowViewModel
 
         MostrarTicketsEnEspera = false;
         NotificarTicketsEnEspera();
+        GuardarEstadoPosLocal();
         MostrarOk($"Ticket #{ticket.Numero} retomado ({ticket.Items.Count} ítem(s)).");
     }
 
@@ -171,6 +296,7 @@ public partial class MainWindowViewModel
             MostrarTicketsEnEspera = false;
 
         NotificarTicketsEnEspera();
+        GuardarEstadoPosLocal();
         MostrarOk($"Ticket #{ticket.Numero} descartado.");
     }
 
@@ -185,6 +311,7 @@ public partial class MainWindowViewModel
             {
                 Carrito.Clear();
                 RecalcularTotal();
+                GuardarEstadoPosLocal();
                 MostrarToast("Carrito vaciado", "Se limpió el ticket actual.", ToastTipo.Advertencia);
                 return Task.CompletedTask;
             });

@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using SupermercadoERP.Application.Inventario;
 using SupermercadoERP.Application.Ventas;
 
 namespace SupermercadoERP.Infrastructure.Repositories;
@@ -205,7 +206,8 @@ public class VentaRepository : IVentaRepository
         const string sqlItems = """
             SELECT producto_id, cantidad
             FROM venta_detalles
-            WHERE venta_id = @venta_id;
+            WHERE venta_id = @venta_id
+            ORDER BY producto_id ASC;
             """;
 
         await using (var cmdItems = new NpgsqlCommand(sqlItems, conn, tx))
@@ -253,6 +255,8 @@ public class VentaRepository : IVentaRepository
             cmdStock.Parameters.AddWithValue("producto_id", productoId);
             cmdStock.Parameters.AddWithValue("cantidad", cantidad);
             await cmdStock.ExecuteNonQueryAsync();
+
+            await ReponerLoteActivoAsync(conn, tx, productoId, cantidad);
         }
 
         // Si tuvo pago en Cuenta Corriente, revertir deuda en el cliente
@@ -436,7 +440,7 @@ public class VentaRepository : IVentaRepository
         var lineas = new List<(long ProductoId, decimal Cantidad, decimal PrecioUnitario, decimal Monto)>();
         decimal totalDevolucion = 0m;
 
-        foreach (var grupo in dto.Items.GroupBy(i => i.ProductoId))
+        foreach (var grupo in dto.Items.GroupBy(i => i.ProductoId).OrderBy(g => g.Key))
         {
             var productoId = grupo.Key;
             var cantSolicitada = grupo.Sum(x => x.Cantidad);
@@ -584,6 +588,8 @@ public class VentaRepository : IVentaRepository
             cmdStock.Parameters.AddWithValue("producto_id", productoId);
             cmdStock.Parameters.AddWithValue("cantidad", cantidad);
             await cmdStock.ExecuteNonQueryAsync();
+
+            await ReponerLoteActivoAsync(conn, tx, productoId, cantidad);
         }
 
         await tx.CommitAsync();
@@ -661,26 +667,156 @@ public class VentaRepository : IVentaRepository
         return resultado;
     }
 
-    public async Task<long> RegistrarVentaAsync(RegistrarVentaDto dto)
+    public async Task<RegistrarVentaResultadoDto> RegistrarVentaAsync(RegistrarVentaDto dto, Func<bool>? autorizarDescuentoAlto = null)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
 
         // 0. Idempotencia: si este UUID ya fue procesado, devolver la venta existente sin duplicar stock ni pagos
-        const string sqlIdem = "SELECT id FROM ventas WHERE idempotency_key = @idempotency_key;";
+        const string sqlIdem = "SELECT id, subtotal, total FROM ventas WHERE idempotency_key = @idempotency_key;";
         await using (var cmdIdem = new NpgsqlCommand(sqlIdem, conn, tx))
         {
             cmdIdem.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
-            var existingId = await cmdIdem.ExecuteScalarAsync();
-            if (existingId is not null)
+            await using var rIdem = await cmdIdem.ExecuteReaderAsync();
+            if (await rIdem.ReadAsync())
             {
+                var resExistente = new RegistrarVentaResultadoDto(
+                    rIdem.GetInt64(0),
+                    rIdem.GetDecimal(1),
+                    rIdem.GetDecimal(2));
+                await rIdem.CloseAsync();
                 await tx.RollbackAsync();
-                return Convert.ToInt64(existingId);
+                return resExistente;
             }
         }
 
-        // 0. Validar stock disponible con bloqueo de fila
+        // 0.1 Verificar que la caja exista y esté ABIERTA
+        const string sqlCheckCaja = "SELECT estado FROM cajas WHERE id = @caja_id;";
+        await using (var cmdCaja = new NpgsqlCommand(sqlCheckCaja, conn, tx))
+        {
+            cmdCaja.Parameters.AddWithValue("caja_id", dto.CajaId);
+            var estadoCaja = await cmdCaja.ExecuteScalarAsync() as string;
+            if (!string.Equals(estadoCaja, "ABIERTA", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La caja seleccionada no existe o no está abierta.");
+        }
+
+        // 0.2 Resolver lista de precios autoritativa desde la base de datos
+        decimal ajusteListaPorcentaje = 0m;
+        var preciosEspeciales = new Dictionary<long, decimal>();
+
+        if (dto.ListaPrecioId.HasValue && dto.ListaPrecioId.Value > 0)
+        {
+            const string sqlLista = "SELECT ajuste_porcentaje FROM listas_precios WHERE id = @id AND activa = TRUE;";
+            await using (var cmdLista = new NpgsqlCommand(sqlLista, conn, tx))
+            {
+                cmdLista.Parameters.AddWithValue("id", dto.ListaPrecioId.Value);
+                var obj = await cmdLista.ExecuteScalarAsync();
+                if (obj is null)
+                    throw new InvalidOperationException("La lista de precios seleccionada no existe o está inactiva.");
+                ajusteListaPorcentaje = Convert.ToDecimal(obj);
+            }
+
+            const string sqlEspeciales = "SELECT producto_id, precio_especial FROM lista_precio_items WHERE lista_id = @lista_id;";
+            await using (var cmdEsp = new NpgsqlCommand(sqlEspeciales, conn, tx))
+            {
+                cmdEsp.Parameters.AddWithValue("lista_id", dto.ListaPrecioId.Value);
+                await using var rEsp = await cmdEsp.ExecuteReaderAsync();
+                while (await rEsp.ReadAsync())
+                    preciosEspeciales[rEsp.GetInt64(0)] = rEsp.GetDecimal(1);
+            }
+        }
+
+        // 0.3 Cargar precios, costos e IVA autoritativos desde productos (orden determinístico por ProductoId)
+        var productoIdsOrdenados = dto.Items.Select(i => i.ProductoId).Distinct().OrderBy(id => id).ToArray();
+        var catalogo = new Dictionary<long, (string Descripcion, decimal PrecioVenta, decimal CostoUnitario, decimal IvaPorcentaje, bool Activo)>();
+
+        const string sqlProductos = """
+            SELECT id, descripcion, precio_venta,
+                   COALESCE(NULLIF(costo_actual, 0), precio_costo, 0),
+                   COALESCE(iva_porcentaje, 21.00),
+                   activo
+            FROM productos
+            WHERE id = ANY(@ids)
+            ORDER BY id ASC;
+            """;
+
+        await using (var cmdProd = new NpgsqlCommand(sqlProductos, conn, tx))
+        {
+            cmdProd.Parameters.AddWithValue("ids", productoIdsOrdenados);
+            await using var rProd = await cmdProd.ExecuteReaderAsync();
+            while (await rProd.ReadAsync())
+            {
+                catalogo[rProd.GetInt64(0)] = (
+                    rProd.GetString(1),
+                    rProd.GetDecimal(2),
+                    rProd.GetDecimal(3),
+                    rProd.GetDecimal(4),
+                    rProd.GetBoolean(5)
+                );
+            }
+        }
+
+        var itemsAutoritativos = new List<(long ProductoId, decimal Cantidad, decimal PrecioUnitario, decimal CostoUnitario, decimal IvaPorcentaje, decimal Descuento, decimal ImporteBruto, decimal Subtotal)>();
+        foreach (var item in dto.Items)
+        {
+            if (!catalogo.TryGetValue(item.ProductoId, out var prod))
+                throw new InvalidOperationException($"No existe el producto #{item.ProductoId}.");
+            if (!prod.Activo)
+                throw new InvalidOperationException($"El producto '{prod.Descripcion}' está inactivo y no se puede vender.");
+
+            var precioUnit = preciosEspeciales.TryGetValue(item.ProductoId, out var especial)
+                ? especial
+                : ajusteListaPorcentaje == 0m
+                    ? prod.PrecioVenta
+                    : Math.Max(0m, Math.Round(prod.PrecioVenta * (1m + (ajusteListaPorcentaje / 100m)), 2, MidpointRounding.AwayFromZero));
+
+            var importeBruto = Math.Round(item.Cantidad * precioUnit, 2, MidpointRounding.AwayFromZero);
+            var descuentoItem = Math.Round(item.Descuento, 2, MidpointRounding.AwayFromZero);
+            if (descuentoItem < 0m || descuentoItem > importeBruto)
+                throw new InvalidOperationException($"Descuento inválido en '{prod.Descripcion}': debe estar entre $0 y ${importeBruto:N2}.");
+
+            itemsAutoritativos.Add((
+                item.ProductoId,
+                item.Cantidad,
+                precioUnit,
+                prod.CostoUnitario,
+                prod.IvaPorcentaje,
+                descuentoItem,
+                importeBruto,
+                importeBruto - descuentoItem
+            ));
+        }
+
+        var subtotal = itemsAutoritativos.Sum(i => i.Subtotal);
+        var descuentoGeneral = Math.Round(dto.Descuento, 2, MidpointRounding.AwayFromZero);
+        if (descuentoGeneral < 0m || descuentoGeneral > subtotal)
+            throw new InvalidOperationException("El descuento general no puede ser negativo ni superar el subtotal.");
+
+        var total = subtotal - descuentoGeneral;
+
+        // Validar tope de descuento sobre precios autoritativos del servidor
+        if (autorizarDescuentoAlto is not null)
+        {
+            const decimal topePct = 10m;
+            var pctGeneral = subtotal > 0m ? (descuentoGeneral / subtotal) * 100m : 0m;
+            var superaItem = itemsAutoritativos.Any(i => i.ImporteBruto > 0m && (i.Descuento / i.ImporteBruto) * 100m > topePct);
+            if ((pctGeneral > topePct || superaItem) && !autorizarDescuentoAlto())
+                throw new UnauthorizedAccessException("Descuento superior al 10% requiere autorización de supervisor.");
+        }
+
+        var totalPagado = dto.Pagos.Sum(p => p.Monto);
+        if (totalPagado < total)
+            throw new InvalidOperationException($"El monto pagado (${totalPagado:N2}) es menor al total autoritativo de la venta (${total:N2}).");
+
+        // 0.4 Leer configuración operativa (venta sin stock) y validar/bloquear stock en orden ascendente de ProductoId
+        bool permitirVentaSinStock = true;
+        await using (var cmdCfg = new NpgsqlCommand("SELECT permitir_venta_sin_stock FROM public.configuracion_operativa WHERE id = 1;", conn, tx))
+        {
+            var objCfg = await cmdCfg.ExecuteScalarAsync();
+            if (objCfg is bool b) permitirVentaSinStock = b;
+        }
+
         const string sqlCheckStock = """
             SELECT cantidad
             FROM stock
@@ -688,7 +824,8 @@ public class VentaRepository : IVentaRepository
             FOR UPDATE;
             """;
 
-        foreach (var grupo in dto.Items.GroupBy(i => i.ProductoId))
+        var alertasStockNegativo = new List<string>();
+        foreach (var grupo in itemsAutoritativos.GroupBy(i => i.ProductoId).OrderBy(g => g.Key))
         {
             var solicitado = grupo.Sum(i => i.Cantidad);
             await using var cmdCheck = new NpgsqlCommand(sqlCheckStock, conn, tx);
@@ -700,13 +837,21 @@ public class VentaRepository : IVentaRepository
 
             if (disponible < solicitado)
             {
-                throw new InvalidOperationException(
-                    $"Stock insuficiente para producto #{grupo.Key}. Disponible: {disponible:0.###}, solicitado: {solicitado:0.###}.");
+                if (!permitirVentaSinStock)
+                {
+                    throw new InvalidOperationException(
+                        $"Stock insuficiente para producto #{grupo.Key}. Disponible: {disponible:0.###}, solicitado: {solicitado:0.###}.");
+                }
+
+                var descProd = catalogo[grupo.Key].Descripcion;
+                alertasStockNegativo.Add($"{descProd} (#{grupo.Key}): {disponible:0.###} -> {(disponible - solicitado):0.###}");
             }
         }
 
         // 0.5 Validar cliente / límite de crédito si hay pago en Cuenta Corriente
         var montoFiado = dto.Pagos.Where(p => p.MedioPagoId == MedioPagoCuentaCorriente).Sum(p => p.Monto);
+        if (montoFiado > total)
+            throw new InvalidOperationException("El monto en Cuenta Corriente no puede superar el total de la venta.");
         decimal clienteSaldoAnterior = 0m;
 
         if (montoFiado > 0m)
@@ -748,9 +893,6 @@ public class VentaRepository : IVentaRepository
                 throw new InvalidOperationException($"No existe el cliente #{dto.ClienteId.Value}.");
         }
 
-        var subtotal = dto.Items.Sum(i => (i.Cantidad * i.PrecioUnitario) - i.Descuento);
-        var total = subtotal - dto.Descuento;
-
         // 1. Insertar cabecera de venta
         const string sqlVenta = """
             INSERT INTO ventas (sucursal_id, caja_id, usuario_id, idempotency_key, subtotal, descuento, total, cliente_id)
@@ -765,7 +907,7 @@ public class VentaRepository : IVentaRepository
         cmdVenta.Parameters.AddWithValue("usuario_id", dto.UsuarioId);
         cmdVenta.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
         cmdVenta.Parameters.AddWithValue("subtotal", subtotal);
-        cmdVenta.Parameters.AddWithValue("descuento", dto.Descuento);
+        cmdVenta.Parameters.AddWithValue("descuento", descuentoGeneral);
         cmdVenta.Parameters.AddWithValue("total", total);
         cmdVenta.Parameters.Add(new NpgsqlParameter("cliente_id", NpgsqlDbType.Bigint)
         {
@@ -776,9 +918,11 @@ public class VentaRepository : IVentaRepository
         if (ventaIdObj is null)
         {
             await tx.RollbackAsync();
-            await using var cmdExisting = new NpgsqlCommand("SELECT id FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
+            await using var cmdExisting = new NpgsqlCommand("SELECT id, subtotal, total FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
             cmdExisting.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
-            return Convert.ToInt64(await cmdExisting.ExecuteScalarAsync());
+            await using var rExisting = await cmdExisting.ExecuteReaderAsync();
+            await rExisting.ReadAsync();
+            return new RegistrarVentaResultadoDto(rExisting.GetInt64(0), rExisting.GetDecimal(1), rExisting.GetDecimal(2));
         }
         var ventaId = Convert.ToInt64(ventaIdObj);
 
@@ -794,16 +938,15 @@ public class VentaRepository : IVentaRepository
             """;
 
         const string sqlStock = """
-            UPDATE stock
-            SET cantidad = cantidad - @cantidad,
-                actualizado_en = now()
-            WHERE sucursal_id = @sucursal_id AND producto_id = @producto_id;
+            INSERT INTO stock (sucursal_id, producto_id, cantidad, actualizado_en)
+            VALUES (@sucursal_id, @producto_id, -@cantidad, now())
+            ON CONFLICT (sucursal_id, producto_id)
+            DO UPDATE SET cantidad = stock.cantidad - @cantidad,
+                          actualizado_en = now();
             """;
 
-        foreach (var item in dto.Items)
+        foreach (var item in itemsAutoritativos)
         {
-            var itemSubtotal = (item.Cantidad * item.PrecioUnitario) - item.Descuento;
-
             await using var cmdDet = new NpgsqlCommand(sqlDetalle, conn, tx);
             cmdDet.Parameters.AddWithValue("venta_id", ventaId);
             cmdDet.Parameters.AddWithValue("producto_id", item.ProductoId);
@@ -812,7 +955,7 @@ public class VentaRepository : IVentaRepository
             cmdDet.Parameters.AddWithValue("costo_unitario", item.CostoUnitario);
             cmdDet.Parameters.AddWithValue("iva_porcentaje", item.IvaPorcentaje);
             cmdDet.Parameters.AddWithValue("descuento", item.Descuento);
-            cmdDet.Parameters.AddWithValue("subtotal", itemSubtotal);
+            cmdDet.Parameters.AddWithValue("subtotal", item.Subtotal);
             await cmdDet.ExecuteNonQueryAsync();
 
             await using var cmdMov = new NpgsqlCommand(sqlMovimiento, conn, tx);
@@ -829,12 +972,14 @@ public class VentaRepository : IVentaRepository
             cmdStock.Parameters.AddWithValue("producto_id", item.ProductoId);
             cmdStock.Parameters.AddWithValue("cantidad", item.Cantidad);
             await cmdStock.ExecuteNonQueryAsync();
+
+            await DescontarLotesFefoAsync(conn, tx, item.ProductoId, item.Cantidad);
         }
 
         // 3. Insertar pagos
         const string sqlPago = """
-            INSERT INTO pagos (venta_id, medio_pago_id, monto, referencia)
-            VALUES (@venta_id, @medio_pago_id, @monto, @referencia);
+            INSERT INTO pagos (venta_id, medio_pago_id, monto, referencia, tarjeta_id)
+            VALUES (@venta_id, @medio_pago_id, @monto, @referencia, @tarjeta_id);
             """;
 
         foreach (var pago in dto.Pagos)
@@ -844,6 +989,7 @@ public class VentaRepository : IVentaRepository
             cmdPago.Parameters.AddWithValue("medio_pago_id", pago.MedioPagoId);
             cmdPago.Parameters.AddWithValue("monto", pago.Monto);
             cmdPago.Parameters.AddWithValue("referencia", (object?)pago.Referencia ?? DBNull.Value);
+            cmdPago.Parameters.Add("tarjeta_id", NpgsqlTypes.NpgsqlDbType.Bigint).Value = (object?)pago.TarjetaId ?? DBNull.Value;
             await cmdPago.ExecuteNonQueryAsync();
         }
 
@@ -883,7 +1029,79 @@ public class VentaRepository : IVentaRepository
             await cmdCc.ExecuteNonQueryAsync();
         }
 
+        if (alertasStockNegativo.Count > 0)
+        {
+            const string sqlAud = """
+                INSERT INTO public.auditoria_eventos (usuario_id, usuario_nombre, accion, entidad, entidad_id, detalle)
+                VALUES (@uid, COALESCE((SELECT username FROM public.usuarios WHERE id = @uid), 'POS'), 'VENTA_STOCK_NEGATIVO', 'VENTAS', @vid, @det);
+                """;
+            await using var cmdAud = new NpgsqlCommand(sqlAud, conn, tx);
+            cmdAud.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdAud.Parameters.AddWithValue("vid", ventaId.ToString());
+            cmdAud.Parameters.AddWithValue("det", string.Join(" | ", alertasStockNegativo));
+            await cmdAud.ExecuteNonQueryAsync();
+        }
+
         await tx.CommitAsync();
-        return ventaId;
+        return new RegistrarVentaResultadoDto(ventaId, subtotal, total);
+    }
+
+    private static async Task DescontarLotesFefoAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, long productoId, decimal cantidad)
+    {
+        var lotes = new List<LoteDisponibleFefo>();
+        const string sqlLotes = """
+            SELECT id, fecha_vencimiento, cantidad_actual
+            FROM public.lotes_productos
+            WHERE producto_id = @pid AND activo = TRUE AND cantidad_actual > 0
+            ORDER BY fecha_vencimiento ASC, id ASC
+            FOR UPDATE;
+            """;
+
+        await using (var cmd = new NpgsqlCommand(sqlLotes, conn, tx))
+        {
+            cmd.Parameters.AddWithValue("pid", productoId);
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+                lotes.Add(new LoteDisponibleFefo(r.GetInt64(0), DateOnly.FromDateTime(r.GetDateTime(1)), r.GetDecimal(2)));
+        }
+
+        if (lotes.Count == 0) return;
+
+        var consumos = FefoAllocator.DistribuirConsumo(lotes, cantidad);
+        foreach (var c in consumos)
+        {
+            await using var cmdUpd = new NpgsqlCommand("""
+                UPDATE public.lotes_productos
+                SET cantidad_actual = GREATEST(0, cantidad_actual - @cant)
+                WHERE id = @id;
+                """, conn, tx);
+            cmdUpd.Parameters.AddWithValue("cant", c.CantidadConsumida);
+            cmdUpd.Parameters.AddWithValue("id", c.LoteId);
+            await cmdUpd.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task ReponerLoteActivoAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx, long productoId, decimal cantidad)
+    {
+        const string sqlFind = """
+            SELECT id
+            FROM public.lotes_productos
+            WHERE producto_id = @pid AND activo = TRUE
+            ORDER BY fecha_vencimiento DESC, id DESC
+            LIMIT 1
+            FOR UPDATE;
+            """;
+        await using var cmdFind = new NpgsqlCommand(sqlFind, conn, tx);
+        cmdFind.Parameters.AddWithValue("pid", productoId);
+        var loteIdObj = await cmdFind.ExecuteScalarAsync();
+        if (loteIdObj is null || loteIdObj == DBNull.Value) return;
+
+        await using var cmdUpd = new NpgsqlCommand(
+            "UPDATE public.lotes_productos SET cantidad_actual = cantidad_actual + @cant WHERE id = @id;", conn, tx);
+        cmdUpd.Parameters.AddWithValue("cant", cantidad);
+        cmdUpd.Parameters.AddWithValue("id", Convert.ToInt64(loteIdObj));
+        await cmdUpd.ExecuteNonQueryAsync();
     }
 }

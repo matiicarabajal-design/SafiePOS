@@ -14,10 +14,12 @@ namespace SupermercadoERP.Api.Controllers;
 public class ProductosController : ControllerBase
 {
     private readonly IProductoRepository _repository;
+    private readonly ICodigoAlternativoRepository _codigosAlt;
 
-    public ProductosController(IProductoRepository repository)
+    public ProductosController(IProductoRepository repository, ICodigoAlternativoRepository codigosAlt)
     {
         _repository = repository;
+        _codigosAlt = codigosAlt;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -271,5 +273,32 @@ public class ProductosController : ControllerBase
         {
             return BadRequest(new { mensaje = ex.Message });
         }
+    }
+
+    [HttpGet("{id:long}/codigos-alternativos")]
+    public async Task<IActionResult> ListarCodigosAlternativos(long id)
+    {
+        var lista = await _codigosAlt.ListarPorProductoAsync(id);
+        return Ok(lista);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpPost("{id:long}/codigos-alternativos")]
+    public async Task<IActionResult> AgregarCodigoAlternativo(long id, [FromBody] CrearCodigoAlternativoDto dto)
+    {
+        if (string.IsNullOrWhiteSpace(dto.CodigoBarras))
+            return BadRequest(new { mensaje = "El código de barras alternativo es obligatorio." });
+
+        var nuevoId = await _codigosAlt.AgregarAsync(id, dto);
+        return Ok(new { id = nuevoId, mensaje = "Código alternativo agregado correctamente." });
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpDelete("codigos-alternativos/{codigoId:long}")]
+    public async Task<IActionResult> EliminarCodigoAlternativo(long codigoId)
+    {
+        var ok = await _codigosAlt.EliminarAsync(codigoId);
+        if (!ok) return NotFound(new { mensaje = "Código alternativo no encontrado." });
+        return Ok(new { mensaje = "Código alternativo eliminado." });
     }
 }

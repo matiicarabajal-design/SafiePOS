@@ -123,9 +123,13 @@ public partial class ProductoRepository : IProductoRepository
         await conn.OpenAsync();
 
         const string sql = """
-            SELECT id, categoria_id, codigo_barras, descripcion, unidad_medida, precio_venta, activo, GREATEST(costo_actual, precio_costo), iva_porcentaje, stock_minimo
-            FROM productos
-            WHERE codigo_barras = @codigo_barras;
+            SELECT p.id, p.categoria_id, p.codigo_barras, p.descripcion, p.unidad_medida, p.precio_venta, p.activo,
+                   GREATEST(p.costo_actual, p.precio_costo), p.iva_porcentaje, p.stock_minimo
+            FROM productos p
+            LEFT JOIN producto_codigos_alternativos a ON a.producto_id = p.id
+            WHERE LOWER(p.codigo_barras) = LOWER(@codigo_barras)
+               OR LOWER(a.codigo_barras) = LOWER(@codigo_barras)
+            LIMIT 1;
             """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);

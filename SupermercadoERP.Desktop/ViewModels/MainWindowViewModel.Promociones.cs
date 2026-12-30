@@ -209,9 +209,7 @@ public partial class MainWindowViewModel
         {
             var hoy = DateOnly.FromDateTime(DateTime.Today);
             var vigentes = PromocionesActivas.Where(p =>
-                p.Activa &&
-                (!p.VigenteDesde.HasValue || p.VigenteDesde.Value <= hoy) &&
-                (!p.VigenteHasta.HasValue || p.VigenteHasta.Value >= hoy)).ToList();
+                PosCalculationService.EstaPromocionVigente(p.Activa, p.VigenteDesde, p.VigenteHasta, hoy)).ToList();
 
             if (vigentes.Count == 0) return;
 
@@ -227,20 +225,9 @@ public partial class MainWindowViewModel
 
                     if (!coincide) continue;
 
-                    decimal desc = 0m;
-                    if (promo.Tipo == "NXM" && promo.LlevaN is > 1 && promo.PagaM is >= 1 && promo.PagaM < promo.LlevaN)
-                    {
-                        var grupos = Math.Floor(item.Cantidad / promo.LlevaN.Value);
-                        if (grupos > 0)
-                        {
-                            var gratis = grupos * (promo.LlevaN.Value - promo.PagaM.Value);
-                            desc = Math.Round(gratis * item.PrecioUnitario, 2);
-                        }
-                    }
-                    else if (promo.Tipo == "PORCENTAJE_VOLUMEN" && item.Cantidad >= promo.CantidadMinima && promo.DescuentoPorcentaje > 0)
-                    {
-                        desc = Math.Round(item.ImporteBruto * (promo.DescuentoPorcentaje / 100m), 2);
-                    }
+                    var desc = PosCalculationService.CalcularDescuentoPromocion(
+                        promo.Tipo, item.Cantidad, item.PrecioUnitario,
+                        promo.CantidadMinima, promo.LlevaN, promo.PagaM, promo.DescuentoPorcentaje);
 
                     if (desc > mejorDescuento)
                         mejorDescuento = desc;

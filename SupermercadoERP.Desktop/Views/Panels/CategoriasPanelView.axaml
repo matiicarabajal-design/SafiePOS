@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.CategoriasPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelCategorias}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="700" Height="480" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon modal-icon-warn">
+                            <PathIcon Data="{StaticResource IconTag}" Width="18" Height="18" Foreground="{DynamicResource WarnText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Gestión de Categorías" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Rubros y familias para organizar tu catálogo" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelCategoriasCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="*,250" ColumnSpacing="16">
+                    <Border Grid.Column="0" Classes="table-box">
+                        <Grid RowDefinitions="Auto,*">
+                            <Border Grid.Row="0" Classes="table-header">
+                                <Grid ColumnDefinitions="50,*,76" ColumnSpacing="6">
+                                    <TextBlock Grid.Column="0" Text="ID" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="1" Text="Nombre" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="2" Text="" />
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl ItemsSource="{Binding Categorias}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:CategoriaDto">
+                                            <Border Classes="table-row" Padding="10,9">
+                                                <Grid ColumnDefinitions="50,*,76" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="{Binding Id}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Nombre}" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                                        <Button Content="✎"
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditarCategoriaCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                                Padding="6,2" FontSize="11" CornerRadius="4"/>
+                                                        <Button Content="✕"
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EliminarCategoriaCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="{DynamicResource DangerBg}" Foreground="{DynamicResource DangerText}"
+                                                                Padding="6,2" FontSize="11" CornerRadius="4"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="14">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding TituloFormCategoria}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Nueva"
+                                        Command="{Binding NuevaCategoriaCommand}"
+                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                        FontSize="11" Padding="8,4" CornerRadius="4"/>
+                            </Grid>
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Nombre" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox Text="{Binding CatNombre}" Height="32" VerticalContentAlignment="Center"/>
+                            </StackPanel>
+
+                            <Button Content="Guardar Categoría"
+                                    Command="{Binding GuardarCategoriaCommand}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Height="36"
+                                    Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                    FontWeight="SemiBold" CornerRadius="6"
+                                    Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <TextBlock Grid.Row="2" Text="{Binding MensajeCategoria}"
+                           IsVisible="{Binding MensajeCategoria, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

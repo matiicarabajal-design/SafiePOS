@@ -10,18 +10,6 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         KeyDown += OnWindowKeyDown;
-        DataContextChanged += (_, _) =>
-        {
-            if (DataContext is MainWindowViewModel vm)
-            {
-                vm.OnRecepcionGuardada = () =>
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                    {
-                        TxtRecCodigoBarras?.Focus();
-                        TxtRecCodigoBarras?.SelectAll();
-                    });
-            }
-        };
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -35,6 +23,17 @@ public partial class MainWindow : Window
                 txt.SelectAll();
                 e.Handled = true;
             }
+        }
+        else if (e.Key == Key.F3 && DataContext is MainWindowViewModel vmPrecio && vmPrecio.EstaAutenticado)
+        {
+            vmPrecio.AbrirConsultaPrecioCommand.Execute(null);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                var txt = this.FindControl<TextBox>("TxtConsultaPrecio");
+                txt?.Focus();
+                txt?.SelectAll();
+            });
+            e.Handled = true;
         }
         else if (e.Key == Key.F6 && DataContext is MainWindowViewModel vmEspera && vmEspera.EstaAutenticado)
         {
@@ -66,12 +65,46 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnRecCodigoBarrasKeyDown(object? sender, KeyEventArgs e)
+    private void OnBuscarPosKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm || !vm.MostrarSugerenciasPos)
+            return;
+
+        if (e.Key == Key.Down)
+        {
+            vm.MoverSeleccionSugerencia(1);
+            var lst = this.FindControl<ListBox>("LstSugerenciasPos");
+            if (lst is not null && vm.SugerenciaSeleccionadaPos is not null)
+                lst.ScrollIntoView(vm.SugerenciaSeleccionadaPos);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Up)
+        {
+            vm.MoverSeleccionSugerencia(-1);
+            var lst = this.FindControl<ListBox>("LstSugerenciasPos");
+            if (lst is not null && vm.SugerenciaSeleccionadaPos is not null)
+                lst.ScrollIntoView(vm.SugerenciaSeleccionadaPos);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter)
+        {
+            if (vm.ConfirmarSugerenciaSeleccionada())
+            {
+                e.Handled = true;
+            }
+        }
+        else if (e.Key == Key.Escape)
+        {
+            vm.CerrarSugerenciasPos();
+            e.Handled = true;
+        }
+    }
+
+    private void OnConsultaPrecioKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter && DataContext is MainWindowViewModel vm)
         {
-            if (vm.BuscarCodigoRecepcionCommand.CanExecute(null))
-                vm.BuscarCodigoRecepcionCommand.Execute(null);
+            vm.BuscarConsultaPrecioCommand.Execute(null);
             e.Handled = true;
         }
     }

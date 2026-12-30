@@ -1,0 +1,96 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+        x:Class="SupermercadoERP.Desktop.Views.CustomerDisplayWindow"
+        x:DataType="vm:CustomerDisplayViewModel"
+        Title="Visor de Cliente - SafiePOS"
+        Width="920" Height="640"
+        Background="#090F1D"
+        WindowStartupLocation="CenterScreen">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="28" RowSpacing="18">
+        <!-- Encabezado -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <Border Width="40" Height="40" CornerRadius="10" Background="#162033" BorderBrush="#263449" BorderThickness="1" Padding="5">
+                    <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png" Stretch="Uniform"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="1">
+                    <TextBlock Text="{Binding NombreComercio}" FontSize="24" FontWeight="Bold" Foreground="White"/>
+                    <TextBlock Text="Detalle en vivo de su compra" FontSize="12" Foreground="#64748B"/>
+                </StackPanel>
+            </StackPanel>
+            <Border Grid.Column="1" Background="#1A10B981" BorderBrush="#4D10B981" BorderThickness="1"
+                    CornerRadius="999" Padding="14,6" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" Fill="#10B981"/>
+                    <TextBlock Text="CAJA ACTIVA" FontSize="12" FontWeight="Bold" LetterSpacing="0.8" Foreground="#D1FAE5"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Último ítem escaneado -->
+        <Border Grid.Row="1" Background="#131E33" BorderBrush="#10B981" BorderThickness="1.5" CornerRadius="16" Padding="24,16"
+                BoxShadow="0 8 24 0 #33000000">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
+                <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                    <TextBlock Text="ÚLTIMO ARTÍCULO" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.2" Foreground="#34D399"/>
+                    <TextBlock Text="{Binding UltimoProductoNombre}" FontSize="27" FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding UltimoProductoDetalle}" FontFamily="{StaticResource MonoFont}" FontSize="23" FontWeight="Bold" Foreground="#6EE7B7" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Detalle del carrito o bienvenida -->
+        <Border Grid.Row="2" Background="#111827" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="16" Padding="20">
+            <Grid>
+                <!-- Estado vacío / bienvenida -->
+                <StackPanel IsVisible="{Binding !HayItems}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                    <Border Width="64" Height="64" CornerRadius="18" Background="#162033" HorizontalAlignment="Center">
+                        <PathIcon Data="{StaticResource IconCart}" Width="30" Height="30" Foreground="#34D399"/>
+                    </Border>
+                    <TextBlock Text="¡Bienvenido!" FontSize="24" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Center"/>
+                    <TextBlock Text="Sus productos aparecerán aquí a medida que se escanean" FontSize="15" Foreground="#64748B" HorizontalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Lista de ítems -->
+                <ScrollViewer IsVisible="{Binding HayItems}">
+                    <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:CustomerDisplayItem">
+                                <Border BorderBrush="#1E293B" BorderThickness="0,0,0,1" Padding="8,11">
+                                    <Grid ColumnDefinitions="*,Auto,165" ColumnSpacing="14">
+                                        <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="19" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CantidadYPrecio}" FontFamily="{StaticResource MonoFont}" FontSize="16" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="2" Text="{Binding Subtotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="20" FontWeight="Bold" Foreground="#F8FAFC" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Grid>
+        </Border>
+
+        <!-- Pie: Total gigante -->
+        <Border Grid.Row="3" CornerRadius="18" Padding="28,20" BoxShadow="0 12 32 0 #40059669">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#059669" Offset="0"/>
+                    <GradientStop Color="#047857" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="5">
+                    <TextBlock Text="TOTAL A PAGAR" FontSize="16" FontWeight="Bold" LetterSpacing="1.2" Foreground="#D1FAE5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding MensajePie}" FontSize="15" Foreground="#ECFDF5" VerticalAlignment="Center"/>
+                        <Border IsVisible="{Binding TieneDescuento}" Background="#26FFFFFF" CornerRadius="999" Padding="10,3">
+                            <TextBlock Text="{Binding Descuento, StringFormat='Ahorro: -${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Bold" Foreground="#FEF08A"/>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="54" FontWeight="Black" Foreground="White" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

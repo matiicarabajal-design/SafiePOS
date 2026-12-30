@@ -16,72 +16,130 @@
             <FontFamily x:Key="MonoFont">JetBrains Mono, Fira Code, DejaVu Sans Mono, monospace</FontFamily>
 
             <ResourceDictionary.ThemeDictionaries>
-                <!-- Tema Claro: Papel cálido + Tinta + Verde Bosque -->
+                <!-- Tema Claro 24/7: Papel suave anti-fatiga + Emerald comercial -->
                 <ResourceDictionary x:Key="Light">
-                    <SolidColorBrush x:Key="BgCanvas">#F4F3EF</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgCanvas">#F3F5F8</SolidColorBrush>
                     <SolidColorBrush x:Key="BgSurface">#FFFFFF</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgSurfaceAlt">#F8F7F4</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRail">#1B1B19</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRailItem">#262623</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRailItemHover">#34342F</SolidColorBrush>
-                    <SolidColorBrush x:Key="BorderSubtle">#E5E2DC</SolidColorBrush>
-                    <SolidColorBrush x:Key="BorderStrong">#D1CCC2</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextPrimary">#1A1918</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextSecondary">#57534E</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextMuted">#78716C</SolidColorBrush>
-                    <SolidColorBrush x:Key="AccentPrimary">#0F4C3A</SolidColorBrush>
-                    <SolidColorBrush x:Key="AccentPrimaryHover">#14634C</SolidColorBrush>
-                    <SolidColorBrush x:Key="AccentSecondary">#C2410C</SolidColorBrush>
-                    <SolidColorBrush x:Key="BtnSecondaryBg">#E7E5E0</SolidColorBrush>
-                    <SolidColorBrush x:Key="BtnSecondaryHover">#DCD9D2</SolidColorBrush>
-                    <SolidColorBrush x:Key="RowHoverBg">#F3F1EC</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgSurfaceAlt">#F8FAFC</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRail">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRailItem">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRailItemHover">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderSubtle">#E5E9F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderStrong">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextPrimary">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextSecondary">#475569</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextMuted">#64748B</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentPrimary">#059669</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentPrimaryHover">#047857</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentSecondary">#EA580C</SolidColorBrush>
+                    <SolidColorBrush x:Key="BtnSecondaryBg">#E9EEF5</SolidColorBrush>
+                    <SolidColorBrush x:Key="BtnSecondaryHover">#DCE4EE</SolidColorBrush>
+                    <SolidColorBrush x:Key="RowHoverBg">#F4F7FB</SolidColorBrush>
                     <SolidColorBrush x:Key="InfoBg">#EFF6FF</SolidColorBrush>
                     <SolidColorBrush x:Key="InfoText">#1D4ED8</SolidColorBrush>
                     <SolidColorBrush x:Key="SuccessBg">#ECFDF5</SolidColorBrush>
-                    <SolidColorBrush x:Key="SuccessText">#065F46</SolidColorBrush>
-                    <SolidColorBrush x:Key="DangerBg">#FEE2E2</SolidColorBrush>
+                    <SolidColorBrush x:Key="SuccessBorder">#A7F3D0</SolidColorBrush>
+                    <SolidColorBrush x:Key="SuccessText">#047857</SolidColorBrush>
+                    <SolidColorBrush x:Key="DangerBg">#FEF2F2</SolidColorBrush>
+                    <SolidColorBrush x:Key="DangerBorder">#FECACA</SolidColorBrush>
                     <SolidColorBrush x:Key="DangerText">#DC2626</SolidColorBrush>
                     <SolidColorBrush x:Key="WarnBg">#FFFBEB</SolidColorBrush>
                     <SolidColorBrush x:Key="WarnBorder">#FDE68A</SolidColorBrush>
-                    <SolidColorBrush x:Key="WarnText">#92400E</SolidColorBrush>
-                    <SolidColorBrush x:Key="KeycapBg">#E7E5E4</SolidColorBrush>
-                    <SolidColorBrush x:Key="KeycapBorder">#D6D3D1</SolidColorBrush>
-                    <SolidColorBrush x:Key="ModalOverlayBg">#66000000</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarnText">#B45309</SolidColorBrush>
+                    <SolidColorBrush x:Key="KeycapBg">#E2E8F0</SolidColorBrush>
+                    <SolidColorBrush x:Key="KeycapBorder">#CBD5E1</SolidColorBrush>
+                    <SolidColorBrush x:Key="ModalOverlayBg">#7A0F172A</SolidColorBrush>
                     <SolidColorBrush x:Key="DangerSolidBg">#DC2626</SolidColorBrush>
+
+                    <!-- Tokens adaptativos POS -->
+                    <SolidColorBrush x:Key="TotalCardBg">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="TotalCardBorder">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="NavActiveBg">#0F172A</SolidColorBrush>
+                    <SolidColorBrush x:Key="NavActiveFg">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="ProgressTrackBg">#E2E8F0</SolidColorBrush>
+
+                    <!-- Chips de ítems rápidos (Claro suave) -->
+                    <SolidColorBrush x:Key="QuickAmberBg">#FEF3C7</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickAmberBorder">#FDE68A</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickAmberFg">#92400E</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenBg">#DCFCE7</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenBorder">#BBF7D0</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenFg">#166534</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueBg">#DBEAFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueBorder">#BFDBFE</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueFg">#1E40AF</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanBg">#E0F2FE</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanBorder">#BAE6FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanFg">#075985</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedBg">#FEE2E2</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedBorder">#FECACA</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedFg">#991B1B</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleBg">#F3E8FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleBorder">#E9D5FF</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleFg">#6B21A8</SolidColorBrush>
                 </ResourceDictionary>
 
-                <!-- Tema Oscuro: Carbón cálido + Esmeralda -->
+                <!-- Tema Oscuro 24/7: Obsidiana ergonómica + Emerald nítido -->
                 <ResourceDictionary x:Key="Dark">
-                    <SolidColorBrush x:Key="BgCanvas">#141413</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgSurface">#1E1E1C</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgSurfaceAlt">#262623</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRail">#0E0E0D</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRailItem">#1D1D1B</SolidColorBrush>
-                    <SolidColorBrush x:Key="BgRailItemHover">#2C2C28</SolidColorBrush>
-                    <SolidColorBrush x:Key="BorderSubtle">#302F2B</SolidColorBrush>
-                    <SolidColorBrush x:Key="BorderStrong">#42403B</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextPrimary">#F3F1EC</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextSecondary">#A8A29E</SolidColorBrush>
-                    <SolidColorBrush x:Key="TextMuted">#78716C</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgCanvas">#0B1120</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgSurface">#111827</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgSurfaceAlt">#172033</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRail">#060A14</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRailItem">#131C31</SolidColorBrush>
+                    <SolidColorBrush x:Key="BgRailItemHover">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderSubtle">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="BorderStrong">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextPrimary">#F1F5F9</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextSecondary">#94A3B8</SolidColorBrush>
+                    <SolidColorBrush x:Key="TextMuted">#64748B</SolidColorBrush>
                     <SolidColorBrush x:Key="AccentPrimary">#10B981</SolidColorBrush>
                     <SolidColorBrush x:Key="AccentPrimaryHover">#059669</SolidColorBrush>
-                    <SolidColorBrush x:Key="AccentSecondary">#EA580C</SolidColorBrush>
-                    <SolidColorBrush x:Key="BtnSecondaryBg">#2E2D2A</SolidColorBrush>
-                    <SolidColorBrush x:Key="BtnSecondaryHover">#3B3A36</SolidColorBrush>
-                    <SolidColorBrush x:Key="RowHoverBg">#262623</SolidColorBrush>
+                    <SolidColorBrush x:Key="AccentSecondary">#F97316</SolidColorBrush>
+                    <SolidColorBrush x:Key="BtnSecondaryBg">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="BtnSecondaryHover">#283548</SolidColorBrush>
+                    <SolidColorBrush x:Key="RowHoverBg">#1A2438</SolidColorBrush>
                     <SolidColorBrush x:Key="InfoBg">#172554</SolidColorBrush>
                     <SolidColorBrush x:Key="InfoText">#93C5FD</SolidColorBrush>
                     <SolidColorBrush x:Key="SuccessBg">#064E3B</SolidColorBrush>
+                    <SolidColorBrush x:Key="SuccessBorder">#065F46</SolidColorBrush>
                     <SolidColorBrush x:Key="SuccessText">#6EE7B7</SolidColorBrush>
                     <SolidColorBrush x:Key="DangerBg">#450A0A</SolidColorBrush>
+                    <SolidColorBrush x:Key="DangerBorder">#7F1D1D</SolidColorBrush>
                     <SolidColorBrush x:Key="DangerText">#FCA5A5</SolidColorBrush>
-                    <SolidColorBrush x:Key="WarnBg">#291806</SolidColorBrush>
-                    <SolidColorBrush x:Key="WarnBorder">#78350F</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarnBg">#451A03</SolidColorBrush>
+                    <SolidColorBrush x:Key="WarnBorder">#92400E</SolidColorBrush>
                     <SolidColorBrush x:Key="WarnText">#FCD34D</SolidColorBrush>
-                    <SolidColorBrush x:Key="KeycapBg">#2E2D2A</SolidColorBrush>
-                    <SolidColorBrush x:Key="KeycapBorder">#44403C</SolidColorBrush>
-                    <SolidColorBrush x:Key="ModalOverlayBg">#88000000</SolidColorBrush>
-                    <SolidColorBrush x:Key="DangerSolidBg">#B91C1C</SolidColorBrush>
+                    <SolidColorBrush x:Key="KeycapBg">#1E293B</SolidColorBrush>
+                    <SolidColorBrush x:Key="KeycapBorder">#334155</SolidColorBrush>
+                    <SolidColorBrush x:Key="ModalOverlayBg">#A6020617</SolidColorBrush>
+                    <SolidColorBrush x:Key="DangerSolidBg">#DC2626</SolidColorBrush>
+
+                    <!-- Tokens adaptativos POS (Oscuro) -->
+                    <SolidColorBrush x:Key="TotalCardBg">#071923</SolidColorBrush>
+                    <SolidColorBrush x:Key="TotalCardBorder">#10B981</SolidColorBrush>
+                    <SolidColorBrush x:Key="NavActiveBg">#10B981</SolidColorBrush>
+                    <SolidColorBrush x:Key="NavActiveFg">#FFFFFF</SolidColorBrush>
+                    <SolidColorBrush x:Key="ProgressTrackBg">#1E293B</SolidColorBrush>
+
+                    <!-- Chips de ítems rápidos (Oscuro jewel-tone sin encandilar) -->
+                    <SolidColorBrush x:Key="QuickAmberBg">#2E1F09</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickAmberBorder">#78350F</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickAmberFg">#FCD34D</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenBg">#092B1E</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenBorder">#065F46</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickGreenFg">#6EE7B7</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueBg">#102347</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueBorder">#1E40AF</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickBlueFg">#93C5FD</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanBg">#0B2938</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanBorder">#075985</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickCyanFg">#7DD3FC</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedBg">#351015</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedBorder">#7F1D1D</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickRedFg">#FCA5A5</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleBg">#25133B</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleBorder">#6B21A8</SolidColorBrush>
+                    <SolidColorBrush x:Key="QuickPurpleFg">#D8B4FE</SolidColorBrush>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
         </ResourceDictionary>

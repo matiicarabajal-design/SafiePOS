@@ -14,11 +14,13 @@ public class VentasController : ControllerBase
 {
     private readonly IVentaRepository _repository;
     private readonly AfipService _afip;
+    private readonly SupervisorTokenService _supervisorTokens;
 
-    public VentasController(IVentaRepository repository, AfipService afip)
+    public VentasController(IVentaRepository repository, AfipService afip, SupervisorTokenService supervisorTokens)
     {
         _repository = repository;
         _afip = afip;
+        _supervisorTokens = supervisorTokens;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -44,38 +46,39 @@ public class VentasController : ControllerBase
             return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
 
         if (dto.Items.Count == 0)
-            return BadRequest("La venta debe tener al menos un producto.");
+            return BadRequest(new { mensaje = "La venta debe tener al menos un producto." });
 
-        if (dto.Items.Any(i => i.Cantidad <= 0 || i.PrecioUnitario < 0 || i.Descuento < 0 || i.Descuento > (i.Cantidad * i.PrecioUnitario)))
-            return BadRequest("Todos los ítems deben tener cantidad > 0, precio válido y descuento entre 0 y su importe bruto.");
+        if (dto.Items.Any(i => i.Cantidad <= 0 || i.Descuento < 0))
+            return BadRequest(new { mensaje = "Todos los ítems deben tener cantidad > 0 y descuento >= 0." });
 
         if (dto.Descuento < 0)
-            return BadRequest("El descuento general no puede ser negativo.");
+            return BadRequest(new { mensaje = "El descuento general no puede ser negativo." });
 
-        var subtotal = dto.Items.Sum(i => (i.Cantidad * i.PrecioUnitario) - i.Descuento);
-        var total = subtotal - dto.Descuento;
-
-        if (total < 0)
-            return BadRequest("El descuento no puede superar el subtotal.");
-
-        if (dto.Pagos.Any(p => p.Monto <= 0))
-            return BadRequest("Todos los pagos deben tener un monto mayor a cero.");
-
-        var totalPagado = dto.Pagos.Sum(p => p.Monto);
-        if (totalPagado < total)
-            return BadRequest($"El monto pagado ({totalPagado}) es menor al total de la venta ({total}).");
+        if (dto.Pagos.Count == 0 || dto.Pagos.Any(p => p.Monto <= 0))
+            return BadRequest(new { mensaje = "Todos los pagos deben tener un monto mayor a cero." });
 
         var montoFiado = dto.Pagos.Where(p => p.MedioPagoId == 6).Sum(p => p.Monto);
-        if (montoFiado > total)
-            return BadRequest("El monto en Cuenta Corriente no puede superar el total de la venta.");
         if (montoFiado > 0 && (!dto.ClienteId.HasValue || dto.ClienteId <= 0))
-            return BadRequest("Seleccioná un cliente para registrar una venta en Cuenta Corriente.");
+            return BadRequest(new { mensaje = "Seleccioná un cliente para registrar una venta en Cuenta Corriente." });
+
+        var esSupervisorOAdmin = User.IsInRole("ADMIN") || User.IsInRole("SUPERVISOR");
+        Func<bool>? autorizarDescuentoAlto = esSupervisorOAdmin
+            ? null
+            : () =>
+            {
+                var supToken = Request.Headers["X-Supervisor-Token"].FirstOrDefault();
+                return _supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out _);
+            };
 
         var dtoConUsuario = dto with { UsuarioId = usuarioId.Value };
         try
         {
-            var id = await _repository.RegistrarVentaAsync(dtoConUsuario);
-            return StatusCode(StatusCodes.Status201Created, new { id, subtotal, total });
+            var resultado = await _repository.RegistrarVentaAsync(dtoConUsuario, autorizarDescuentoAlto);
+            return StatusCode(StatusCodes.Status201Created, new { id = resultado.Id, subtotal = resultado.Subtotal, total = resultado.Total });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -146,7 +149,30 @@ public class VentasController : ControllerBase
         try
         {
             var res = await _repository.RegistrarDevolucionAsync(dtoFinal);
-            return StatusCode(StatusCodes.Status201Created, res);
+            ResultadoComprobanteFiscal? nc = null;
+            string? advertenciaFiscal = null;
+
+            if (res.TotalReintegrado > 0m)
+            {
+                try
+                {
+                    nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(
+                        id, res.Id, HttpContext.RequestAborted, res.TotalReintegrado);
+                }
+                catch (Exception exFiscal)
+                {
+                    advertenciaFiscal = $"Devolución registrada, pero falló la Nota de Crédito parcial automática: {exFiscal.Message}";
+                }
+            }
+
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                id = res.Id,
+                ventaId = res.VentaId,
+                totalReintegrado = res.TotalReintegrado,
+                notaCredito = nc,
+                advertenciaFiscal
+            });
         }
         catch (InvalidOperationException ex)
         {

@@ -35,13 +35,37 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private async Task AbrirCajonDineroAsync()
     {
-        var (ok, msg) = await EscPosPrinterService.AbrirCajonAsync(_terminal);
+        if (!EsAdmin && !EsSupervisor)
+        {
+            SolicitarAutorizacionSupervisor(
+                "Abrir cajón de dinero sin venta",
+                EjecutarAbrirCajonDineroAsync);
+            return;
+        }
+
+        await EjecutarAbrirCajonDineroAsync();
+    }
+
+    private async Task EjecutarAbrirCajonDineroAsync()
+    {
+        var cfgTerm = TerminalConfigService.CargarOCrear();
+        var (ok, msg) = await EscPosPrinterService.AbrirCajonAsync(cfgTerm);
         EsError = !ok;
         MensajeEstado = ok ? $"Cajón: {msg}" : msg;
+        if (ok)
+        {
+            _ = _api.RegistrarAuditoriaSilenciosaAsync(
+                "ABRIR_CAJON_MANUAL",
+                "POS_CAJON",
+                CajaActual?.Id.ToString(),
+                "Apertura manual de cajón de dinero",
+                cfgTerm.Nombre);
+        }
     }
 
     private async Task<(bool Ok, string Mensaje)> ImprimirVentaAutomaticaAsync(long ventaId)
     {
+        var cfgTerm = TerminalConfigService.CargarOCrear();
         var detalle = await _api.ObtenerVentaPorIdAsync(ventaId);
         if (detalle is null)
             return (false, "No se pudo obtener el detalle de la venta para imprimir.");
@@ -56,15 +80,15 @@ public partial class MainWindowViewModel
 
         var texto = TicketService.ConstruirTextoTermico(
             detalle,
-            _terminal.AnchoTicketChars,
-            _terminal.Nombre,
+            cfgTerm.AnchoTicketChars,
+            cfgTerm.Nombre,
             fiscal,
             comprobante);
 
         return await EscPosPrinterService.ImprimirTicketAsync(
-            _terminal,
+            cfgTerm,
             texto,
-            abrirCajon: _terminal.AbrirCajonAlCobrar,
+            abrirCajon: cfgTerm.AbrirCajonAlCobrar,
             qrUrl: comprobante?.QrUrl);
     }
 
@@ -77,6 +101,7 @@ public partial class MainWindowViewModel
             return;
         }
 
+        var cfgTerm = TerminalConfigService.CargarOCrear();
         var fiscal = await _api.GetConfigFiscalAsync();
         var comprobante = ComprobantesFiscales.FirstOrDefault(c => c.VentaId == VentaSeleccionadaDetalle.Id);
         if (comprobante is null)
@@ -87,13 +112,13 @@ public partial class MainWindowViewModel
 
         var texto = TicketService.ConstruirTextoTermico(
             VentaSeleccionadaDetalle,
-            _terminal.AnchoTicketChars,
-            _terminal.Nombre,
+            cfgTerm.AnchoTicketChars,
+            cfgTerm.Nombre,
             fiscal,
             comprobante);
 
         var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(
-            _terminal, texto, abrirCajon: false, qrUrl: comprobante?.QrUrl);
+            cfgTerm, texto, abrirCajon: false, qrUrl: comprobante?.QrUrl);
 
         MensajeVentas = ok ? $"Ticket ESC/POS: {msg}" : msg;
     }

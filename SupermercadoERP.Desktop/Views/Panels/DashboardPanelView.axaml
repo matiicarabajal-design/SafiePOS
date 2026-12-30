@@ -1,0 +1,185 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.DashboardPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.Column="1"
+            IsVisible="{Binding MostrarPanelDashboard}"
+            Background="{DynamicResource BgCanvas}"
+            Padding="24"
+            ZIndex="45">
+        <ScrollViewer>
+            <StackPanel Spacing="18" MaxWidth="1280" HorizontalAlignment="Stretch">
+                <!-- Encabezado -->
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="3">
+                        <TextBlock Text="Dashboard Ejecutivo" FontSize="23" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="{Binding DashActualizadoTexto}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Command="{Binding CargarDashboardCommand}" Classes="btn-secondary" Height="38" Padding="14,0" CornerRadius="9">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14"/>
+                            <TextBlock Text="Actualizar" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Command="{Binding CerrarPanelDashboardCommand}" Classes="btn-primary" Height="38" Padding="18,0" CornerRadius="9">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <PathIcon Data="{StaticResource IconCart}" Width="15" Height="15" Foreground="White"/>
+                            <TextBlock Text="Ir al POS" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- 4 Tarjetas KPI modernas con badges vectoriales -->
+                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="14">
+                    <Border Grid.Column="0" Classes="kpi-card">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="VENTAS DE HOY" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="{DynamicResource SuccessBg}" CornerRadius="9" Padding="7">
+                                    <PathIcon Data="{StaticResource IconPosCash}" Width="16" Height="16" Foreground="{DynamicResource AccentPrimary}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding DashVentasHoyTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding DashCantidadVentasTexto}" FontSize="12" Foreground="{DynamicResource SuccessText}" FontWeight="Medium"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="1" Classes="kpi-card">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="TICKET PROMEDIO" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="{DynamicResource InfoBg}" CornerRadius="9" Padding="7">
+                                    <PathIcon Data="{StaticResource IconPosReceipt}" Width="16" Height="16" Foreground="{DynamicResource InfoText}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding DashTicketPromedioTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Promedio por venta hoy" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" Classes="kpi-card">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="STOCK BAJO" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="{DynamicResource WarnBg}" CornerRadius="9" Padding="7">
+                                    <PathIcon Data="{StaticResource IconPosBox}" Width="16" Height="16" Foreground="{DynamicResource WarnText}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding DashStockBajoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Productos en mínimo o menos" FontSize="12" Foreground="{DynamicResource WarnText}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="3" Classes="kpi-card">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="LOTES EN ALERTA" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" Background="{DynamicResource DangerBg}" CornerRadius="9" Padding="7">
+                                    <PathIcon Data="{StaticResource IconAlert}" Width="16" Height="16" Foreground="{DynamicResource DangerText}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="{Binding DashLotesAlertaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding DashLotesDetalleTexto}" FontSize="12" Foreground="{DynamicResource DangerText}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Fila intermedia: Ventas por Medio de Pago (Barras) + Control Antifraude -->
+                <Grid ColumnDefinitions="1.35*,1*" ColumnSpacing="14">
+                    <Border Grid.Column="0" Classes="card" Padding="18">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Ventas de hoy por medio de pago" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Distribución en tiempo real de los cobros del día" FontSize="11.5" Foreground="{DynamicResource TextMuted}"/>
+                                </StackPanel>
+                                <PathIcon Grid.Column="1" Data="{StaticResource IconPosChart}" Width="18" Height="18" Foreground="{DynamicResource AccentPrimary}"/>
+                            </Grid>
+
+                            <TextBlock Text="Todavía no hay ventas registradas hoy."
+                                       IsVisible="{Binding !HayDashMediosPagoHoy}"
+                                       FontSize="12.5" Foreground="{DynamicResource TextMuted}" Margin="0,8"/>
+
+                            <ItemsControl ItemsSource="{Binding DashMediosPagoHoy}" IsVisible="{Binding HayDashMediosPagoHoy}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DashMedioPagoBarra">
+                                        <StackPanel Spacing="4" Margin="0,0,0,10">
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                                <TextBlock Grid.Column="0" Text="{Binding MedioPago}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Total, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding PorcentajeTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" MinWidth="44" TextAlignment="Right"/>
+                                            </Grid>
+                                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding Porcentaje}"
+                                                         Height="8" CornerRadius="4"
+                                                         Foreground="{DynamicResource AccentPrimary}"
+                                                         Background="{DynamicResource ProgressTrackBg}"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Spacing="14">
+                        <!-- Control antifraude -->
+                        <Border Classes="card" Padding="18">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="CONTROL ANTIFRAUDE (HOY)" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9"/>
+                                        <TextBlock Text="{Binding DashAlertasAntifraudeTexto}" FontFamily="{StaticResource MonoFont}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Background="{DynamicResource QuickPurpleBg}" CornerRadius="10" Padding="8" VerticalAlignment="Top">
+                                        <PathIcon Data="{StaticResource IconShield}" Width="18" Height="18" Foreground="{DynamicResource QuickPurpleFg}"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="{Binding DashAlertasDetalleTexto}" FontSize="12.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Accesos rápidos -->
+                        <Border Classes="card" Padding="18">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Accesos rápidos de gestión" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                                    <Button Command="{Binding AbrirRecepcionRapidaDesdeDashboardCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13"/>
+                                            <TextBlock Text="Recepción rápida" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding AbrirPanelStockCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconPosBox}" Width="13" Height="13"/>
+                                            <TextBlock Text="Stock e Inventario" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding AbrirPanelReportesCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconPosChart}" Width="13" Height="13"/>
+                                            <TextBlock Text="Rentabilidad y Gastos" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding AbrirPanelFiscalCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconLandmark}" Width="13" Height="13"/>
+                                            <TextBlock Text="Facturación ARCA" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding AbrirPanelMantenimientoCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconPosBackup}" Width="13" Height="13"/>
+                                            <TextBlock Text="Configuración" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>

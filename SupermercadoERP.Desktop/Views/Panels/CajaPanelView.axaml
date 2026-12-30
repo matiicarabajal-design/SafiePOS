@@ -1,0 +1,426 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.CajaPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelCaja}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="1000" Height="640" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon modal-icon-success">
+                            <PathIcon Data="{StaticResource IconCash}" Width="18" Height="18" Foreground="{DynamicResource SuccessText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Gestión de Caja, Movimientos y Arqueo" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Apertura de turno, conteo de billetes, retiros, ingresos y cierre" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelCajaCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <TabControl Grid.Row="1">
+                    <!-- Tab 1: Turno y Cierre -->
+                    <TabItem Header="Turno y Cierre">
+                        <Grid ColumnDefinitions="380,*" ColumnSpacing="18" Margin="0,12,0,0">
+                            <StackPanel Grid.Column="0" Spacing="14">
+                                <Border Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="12">
+                                    <TextBlock Text="{Binding EstadoCajaTexto}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                                </Border>
+
+                                <StackPanel Spacing="10" IsVisible="{Binding !HayCajaAbierta}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Monto inicial ($)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding MontoInicialCajaTexto}"
+                                                 PlaceholderText="Ej: 10000"
+                                                 Height="36" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="Abrir Caja"
+                                            Command="{Binding ConfirmarAbrirCajaCommand}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            VerticalContentAlignment="Center"
+                                            Height="40"
+                                            Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                            FontWeight="SemiBold" CornerRadius="6"/>
+                                </StackPanel>
+
+                                <StackPanel Spacing="10" IsVisible="{Binding HayCajaAbierta}">
+                                    <StackPanel Spacing="4">
+                                        <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,0,0,6">
+                                        <StackPanel Spacing="6">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="Contador de billetes (Arqueo)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="1" Content="Limpiar" Command="{Binding LimpiarContadorBilletesCommand}" Classes="btn-secondary" Padding="8,2" FontSize="11"/>
+                                            </Grid>
+                                            <UniformGrid Columns="4" RowSpacing="6" ColumnSpacing="6">
+                                                <StackPanel Spacing="2"><TextBlock Text="$20.000" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes20000}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$10.000" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes10000}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$2.000" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes2000}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$1.000" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes1000}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$500" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes500}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$200" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes200}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="$100" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding Billetes100}" PlaceholderText="0" Height="30"/></StackPanel>
+                                                <StackPanel Spacing="2"><TextBlock Text="Monedas ($)" FontSize="10.5" Foreground="{DynamicResource TextMuted}"/><TextBox Text="{Binding MonedasOtros}" PlaceholderText="0" Height="30"/></StackPanel>
+                                            </UniformGrid>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="Efectivo contado al cierre ($)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding MontoCierreCajaTexto}"
+                                                 PlaceholderText="Ej: 25000"
+                                                 Height="36" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="Cerrar Caja"
+                                            Command="{Binding ConfirmarCerrarCajaCommand}"
+                                            HorizontalAlignment="Stretch"
+                                            HorizontalContentAlignment="Center"
+                                            VerticalContentAlignment="Center"
+                                            Height="40"
+                                            Background="{DynamicResource DangerSolidBg}" Foreground="White"
+                                            FontWeight="SemiBold" CornerRadius="6"/>
+                                </StackPanel>
+
+                                <Border Background="{DynamicResource SuccessBg}" CornerRadius="8" Padding="12"
+                                        IsVisible="{Binding ResumenCierreTexto, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                    <TextBlock Text="{Binding ResumenCierreTexto}"
+                                               FontSize="12" Foreground="{DynamicResource SuccessText}" TextWrapping="Wrap"/>
+                                </Border>
+                            </StackPanel>
+
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="16">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Resumen en vivo del efectivo" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <Button Grid.Column="1" Content="Actualizar"
+                                                Command="{Binding RefrescarArqueoActualCommand}"
+                                                Height="28" Padding="10,0" FontSize="11"
+                                                Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="5"/>
+                                    </Grid>
+
+                                    <TextBlock Text="Abrí la caja para ver el detalle en vivo de ventas, devoluciones y movimientos."
+                                               IsVisible="{Binding !HayCajaAbierta}"
+                                               FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+
+                                    <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12"
+                                            IsVisible="{Binding MostrarArqueoCiegoCajero}">
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="Arqueo ciego activo" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Text="Por control de caja, el monto esperado está oculto para cajeros. Contá el efectivo del cajón e ingresá el monto real para cerrar." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <StackPanel Spacing="8" IsVisible="{Binding MostrarDetalleArqueoCaja}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Monto inicial:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.MontoInicial, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Ventas en efectivo:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.VentasEfectivo, StringFormat='+${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Devoluciones en efectivo:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.DevolucionesEfectivo, StringFormat='-${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource DangerText}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Cobros Cta. Cte. en efectivo:" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.CobrosCuentaCorrienteEfectivo, StringFormat='+${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Ingresos manuales (refuerzos):" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.IngresosManuales, StringFormat='+${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                                        </Grid>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Egresos manuales (retiros/gastos):" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.EgresosManuales, StringFormat='-${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource DangerText}"/>
+                                        </Grid>
+
+                                        <Border BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,4,0,0">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" Text="EFECTIVO ESPERADO EN CAJA" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.MontoEsperadoEfectivo, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border Background="{DynamicResource BgSurfaceAlt}" CornerRadius="6" Padding="10" Margin="0,6,0,0">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" Text="Total vendido neto (todos los medios):" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ArqueoCajaActual.TotalVentasNeto, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 2: Movimientos manuales -->
+                    <TabItem Header="Movimientos">
+                        <Grid ColumnDefinitions="320,*" ColumnSpacing="16" Margin="0,12,0,0">
+                            <Border Grid.Column="0" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="14">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Registrar movimiento manual" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="Abrí una caja propia para registrar retiros, pagos a proveedores, gastos o refuerzos."
+                                               IsVisible="{Binding !PuedeRegistrarMovimientoCaja}"
+                                               FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+
+                                    <StackPanel Spacing="10" IsVisible="{Binding PuedeRegistrarMovimientoCaja}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Tipo" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding TiposMovimientoCaja}"
+                                                      SelectedItem="{Binding TipoMovimientoCajaSeleccionado}"
+                                                      HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Categoría" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding CategoriasMovimientoCaja}"
+                                                      SelectedItem="{Binding CategoriaMovimientoCajaSeleccionada}"
+                                                      HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Monto ($)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding MontoMovimientoCajaTexto}" PlaceholderText="Ej: 5000" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Descripción" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding DescripcionMovimientoCajaTexto}" PlaceholderText="Ej: Pago panadería / Retiro cambio" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <Button Content="Registrar Movimiento"
+                                                Command="{Binding RegistrarMovimientoCajaCommand}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                Height="38" Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                                FontWeight="SemiBold" CornerRadius="6" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
+                                        <Grid ColumnDefinitions="105,72,88,*,95" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0" Text="Fecha" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Tipo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Categoría" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="Descripción" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="4" Text="Monto" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding MovimientosCajaActual}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:MovimientoCajaDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,7">
+                                                        <Grid ColumnDefinitions="105,72,88,*,95" ColumnSpacing="6">
+                                                            <TextBlock Grid.Column="0" Text="{Binding FechaTexto}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Tipo}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Categoria}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Descripcion}" FontSize="11" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding MontoConSignoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 3: Arqueo e Historial -->
+                    <TabItem Header="Arqueo e Historial">
+                        <Grid ColumnDefinitions="390,*" ColumnSpacing="16" Margin="0,12,0,0">
+                            <Border Grid.Column="0" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="6">
+                                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="Últimos turnos" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                        <Button Grid.Column="1" Content="Actualizar"
+                                                Command="{Binding CargarHistorialCajasCommand}"
+                                                Height="26" Padding="10,0" FontSize="11"
+                                                Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="5"/>
+                                    </Grid>
+
+                                    <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="4" IsVisible="{Binding EsAdmin}">
+                                        <TextBox Grid.Column="0" Text="{Binding ExportCajasDesdeTexto}" PlaceholderText="Desde YYYY-MM-DD" Height="26" FontSize="10" Padding="6,2" VerticalContentAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Text="{Binding ExportCajasHastaTexto}" PlaceholderText="Hasta YYYY-MM-DD" Height="26" FontSize="10" Padding="6,2" VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="2" Content="Exportar CSV"
+                                                Command="{Binding ExportarCierresCajaCsvCommand}"
+                                                Height="26" Padding="8,0" FontSize="10" FontWeight="SemiBold"
+                                                Background="{DynamicResource AccentPrimary}" Foreground="White" CornerRadius="5"/>
+                                    </Grid>
+
+                                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="4,4">
+                                        <Grid ColumnDefinitions="46,84,*,72,48" ColumnSpacing="4">
+                                            <TextBlock Grid.Column="0" Text="ID" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Apertura" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Cajero" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="Estado" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="4" Text=""/>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="3">
+                                        <ItemsControl ItemsSource="{Binding HistorialCajas}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:CajaResumenDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,6">
+                                                        <Grid ColumnDefinitions="46,84,*,72,48" ColumnSpacing="4">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Id, StringFormat='#{0}'}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding AbiertaEnTexto}" FontSize="10" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Usuario}" FontSize="11" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Estado}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <Button Grid.Column="4" Content="Ver"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SeleccionarCajaArqueoCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                                    Padding="6,2" FontSize="10" CornerRadius="4"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="14">
+                                <ScrollViewer>
+                                    <StackPanel Spacing="10" IsVisible="{Binding ArqueoSeleccionado, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding ArqueoSeleccionado.CajaId, StringFormat='Arqueo Caja #{0}'}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ArqueoSeleccionado.Estado}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                        </Grid>
+                                        <TextBlock FontSize="11" Foreground="{DynamicResource TextMuted}">
+                                            <TextBlock.Text>
+                                                <MultiBinding StringFormat="Cajero: {0}  |  Terminal #{1}  |  {2} → {3}">
+                                                    <Binding Path="ArqueoSeleccionado.Usuario"/>
+                                                    <Binding Path="ArqueoSeleccionado.NumeroCaja"/>
+                                                    <Binding Path="ArqueoSeleccionado.AbiertaEnTexto"/>
+                                                    <Binding Path="ArqueoSeleccionado.CerradaEnTexto"/>
+                                                </MultiBinding>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+
+                                        <TextBlock Text="Desglose por medio de pago" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0"/>
+                                        <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8" Background="{DynamicResource BgSurface}">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,95,95,95" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="Medio" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBlock Grid.Column="1" Text="Ventas" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                                    <TextBlock Grid.Column="2" Text="Devoluciones" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                                    <TextBlock Grid.Column="3" Text="Neto" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                                </Grid>
+                                                <ItemsControl ItemsSource="{Binding ArqueoSeleccionado.MediosPago}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="svc:ArqueoMedioPagoDto">
+                                                            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="0,4">
+                                                                <Grid ColumnDefinitions="*,95,95,95" ColumnSpacing="6">
+                                                                    <TextBlock Grid.Column="0" Text="{Binding MedioPago}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Ventas, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Devoluciones, StringFormat='-${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource DangerText}" HorizontalAlignment="Right"/>
+                                                                    <TextBlock Grid.Column="3" Text="{Binding Neto, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Text="Balance de efectivo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0"/>
+                                        <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10" Background="{DynamicResource BgSurface}">
+                                            <StackPanel Spacing="4">
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Inicial:" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ArqueoSeleccionado.MontoInicial, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Ventas efectivo / Devol. efectivo:" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBlock Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding StringFormat="+${0:N2} / -${1:N2}">
+                                                                <Binding Path="ArqueoSeleccionado.VentasEfectivo"/>
+                                                                <Binding Path="ArqueoSeleccionado.DevolucionesEfectivo"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Ingresos / Egresos manuales:" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBlock Grid.Column="1" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}">
+                                                        <TextBlock.Text>
+                                                            <MultiBinding StringFormat="+${0:N2} / -${1:N2}">
+                                                                <Binding Path="ArqueoSeleccionado.IngresosManuales"/>
+                                                                <Binding Path="ArqueoSeleccionado.EgresosManuales"/>
+                                                            </MultiBinding>
+                                                        </TextBlock.Text>
+                                                    </TextBlock>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto">
+                                                    <TextBlock Grid.Column="0" Text="Esperado en efectivo:" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ArqueoSeleccionado.MontoEsperadoEfectivo, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ArqueoSeleccionado.EstaCerrada}">
+                                                    <TextBlock Grid.Column="0" Text="Contado al cierre:" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ArqueoSeleccionado.MontoCierre, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ArqueoSeleccionado.EstaCerrada}">
+                                                    <TextBlock Grid.Column="0" Text="Diferencia:" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding ArqueoSeleccionado.Diferencia, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <TextBlock Text="Movimientos manuales del turno" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,4,0,0"/>
+                                        <TextBlock Text="Sin movimientos manuales en esta caja."
+                                                   IsVisible="{Binding !ArqueoSeleccionado.HayMovimientos}"
+                                                   FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                        <ItemsControl ItemsSource="{Binding ArqueoSeleccionado.Movimientos}" IsVisible="{Binding ArqueoSeleccionado.HayMovimientos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:MovimientoCajaDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,4">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <StackPanel Grid.Column="0">
+                                                                <TextBlock Text="{Binding Descripcion}" FontSize="11" Foreground="{DynamicResource TextPrimary}"/>
+                                                                <TextBlock FontSize="10" Foreground="{DynamicResource TextMuted}">
+                                                                    <TextBlock.Text>
+                                                                        <MultiBinding StringFormat="{}{0} • {1} • {2}">
+                                                                            <Binding Path="FechaTexto"/>
+                                                                            <Binding Path="Categoria"/>
+                                                                            <Binding Path="Usuario"/>
+                                                                        </MultiBinding>
+                                                                    </TextBlock.Text>
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{Binding MontoConSignoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+
+                <TextBlock Grid.Row="2" Text="{Binding MensajeCajaAvanzada}"
+                           IsVisible="{Binding MensajeCajaAvanzada, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

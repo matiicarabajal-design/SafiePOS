@@ -1,0 +1,115 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.UsuariosPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelUsuarios}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="780" Height="510" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon">
+                            <PathIcon Data="{StaticResource IconShield}" Width="18" Height="18" Foreground="{DynamicResource InfoText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Gestión de Usuarios y Roles" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Accesos, permisos por rol (Admin / Encargado / Cajero) y estado" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelUsuariosCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <Grid Grid.Row="1" ColumnDefinitions="*,270" ColumnSpacing="16">
+                    <Border Grid.Column="0" Classes="table-box">
+                        <Grid RowDefinitions="Auto,*">
+                            <Border Grid.Row="0" Classes="table-header">
+                                <Grid ColumnDefinitions="45,*,80,70,60" ColumnSpacing="6">
+                                    <TextBlock Grid.Column="0" Text="ID" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="1" Text="Usuario" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="2" Text="Rol" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="3" Text="Activo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="4" Text="" />
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl ItemsSource="{Binding Usuarios}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:UsuarioResumenDto">
+                                            <Border Classes="table-row" Padding="10,9">
+                                                <Grid ColumnDefinitions="45,*,80,70,60" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="{Binding Id}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Username}" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Rol}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding Activo}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="4" Content="✎"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditarUsuarioCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                            Padding="6,2" FontSize="11" CornerRadius="4" HorizontalAlignment="Right"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="14">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding TituloFormUsuario}" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Nuevo"
+                                        Command="{Binding NuevoUsuarioCommand}"
+                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                        FontSize="11" Padding="8,4" CornerRadius="4"/>
+                            </Grid>
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Username" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox Text="{Binding UsrUsername}" Height="32" VerticalContentAlignment="Center"
+                                         IsReadOnly="{Binding UsuarioEditandoId, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                            </StackPanel>
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Contraseña (opcional al editar)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBox Text="{Binding UsrPassword}" PasswordChar="•" Height="32" VerticalContentAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Rol" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                <ComboBox ItemsSource="{Binding RolesDisponibles}"
+                                          SelectedItem="{Binding UsrRolSeleccionado}"
+                                          HorizontalAlignment="Stretch"/>
+                            </StackPanel>
+
+                            <CheckBox Content="Usuario activo" IsChecked="{Binding UsrActivo}" FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+
+                            <Button Content="Guardar Usuario"
+                                    Command="{Binding GuardarUsuarioCommand}"
+                                    HorizontalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center"
+                                    VerticalContentAlignment="Center"
+                                    Height="36"
+                                    Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                    FontWeight="SemiBold" CornerRadius="6"
+                                    Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <TextBlock Grid.Row="2" Text="{Binding MensajeUsuario}"
+                           IsVisible="{Binding MensajeUsuario, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

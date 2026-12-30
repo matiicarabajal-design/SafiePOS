@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -79,6 +81,24 @@ public static class EscPosPrinterService
         return await EnviarRawAsync(cfg, bytes, preview, "ticket");
     }
 
+    public static async Task<(bool Ok, string Mensaje)> ImprimirPruebaAsync(TerminalConfig cfg)
+    {
+        var ancho = Math.Clamp(cfg.AnchoTicketChars, 24, 64);
+        var sep = new string('-', ancho);
+        var texto =
+            $"SAFIEPOS - PRUEBA DE IMPRESORA\n" +
+            $"{sep}\n" +
+            $"Terminal: {cfg.Nombre}\n" +
+            $"Sucursal: #{cfg.SucursalId} | Caja: #{cfg.NumeroCaja}\n" +
+            $"Modo: {cfg.ImpresoraModo}\n" +
+            $"Destino: {(string.IsNullOrWhiteSpace(cfg.ImpresoraDestino) ? "(archivo local)" : cfg.ImpresoraDestino)}\n" +
+            $"Fecha: {DateTime.Now:dd/MM/yyyy HH:mm:ss}\n" +
+            $"{sep}\n" +
+            $"Impresion ESC/POS funcionando OK.\n";
+
+        return await ImprimirTicketAsync(cfg, texto, abrirCajon: false);
+    }
+
     public static async Task<(bool Ok, string Mensaje)> AbrirCajonAsync(TerminalConfig cfg)
     {
         var bytes = new List<byte>();
@@ -98,7 +118,7 @@ public static class EscPosPrinterService
             if (modo == "TCP")
             {
                 if (string.IsNullOrWhiteSpace(destino))
-                    return (false, "Configurá ImpresoraDestino (ej: 192.168.1.50:9100) en terminal.json.");
+                    return (false, "Configurá el destino TCP (ej: 192.168.1.50:9100).");
 
                 var partes = destino.Split(':');
                 var host = partes[0];
@@ -115,10 +135,20 @@ public static class EscPosPrinterService
             if (modo == "DISPOSITIVO")
             {
                 if (string.IsNullOrWhiteSpace(destino))
-                    return (false, "Configurá ImpresoraDestino (ej: /dev/usb/lp0 o \\\\PC\\Termica) en terminal.json.");
+                    return (false, "Configurá la ruta de dispositivo (ej: /dev/usb/lp0 o \\\\PC\\Termica).");
 
                 await File.WriteAllBytesAsync(destino, payload);
                 return (true, $"Enviado a impresora {destino}.");
+            }
+
+            if (modo == "SISTEMA")
+            {
+                if (string.IsNullOrWhiteSpace(destino))
+                    return (false, "Configurá el nombre exacto de la impresora instalada en el sistema.");
+
+                return OperatingSystem.IsWindows()
+                    ? EnviarRawWindowsSpooler(destino, payload)
+                    : await EnviarRawCupsAsync(destino, payload);
             }
 
             var dir = Path.Combine(
@@ -135,6 +165,115 @@ public static class EscPosPrinterService
         catch (Exception ex)
         {
             return (false, $"Error impresora ({modo}): {ex.Message}");
+        }
+    }
+
+    private static async Task<(bool Ok, string Mensaje)> EnviarRawCupsAsync(string nombreImpresora, byte[] payload)
+    {
+        var psi = new ProcessStartInfo
+        {
+            FileName = "lp",
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-d");
+        psi.ArgumentList.Add(nombreImpresora);
+        psi.ArgumentList.Add("-o");
+        psi.ArgumentList.Add("raw");
+
+        using var proc = Process.Start(psi);
+        if (proc is null)
+            return (false, "No se pudo ejecutar 'lp' (CUPS) en Linux/macOS.");
+
+        await proc.StandardInput.BaseStream.WriteAsync(payload);
+        await proc.StandardInput.BaseStream.FlushAsync();
+        proc.StandardInput.Close();
+
+        var err = await proc.StandardError.ReadToEndAsync();
+        await proc.WaitForExitAsync();
+
+        return proc.ExitCode == 0
+            ? (true, $"Enviado por CUPS (RAW) a '{nombreImpresora}'.")
+            : (false, $"CUPS devolvió error ({proc.ExitCode}): {err.Trim()}");
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DOCINFO_W
+    {
+        [MarshalAs(UnmanagedType.LPWStr)] public string pDocName;
+        [MarshalAs(UnmanagedType.LPWStr)] public string? pOutputFile;
+        [MarshalAs(UnmanagedType.LPWStr)] public string pDataType;
+    }
+
+    [DllImport("winspool.drv", EntryPoint = "OpenPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool ClosePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern bool StartDocPrinter(IntPtr hPrinter, int level, ref DOCINFO_W di);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool EndDocPrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool StartPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool EndPagePrinter(IntPtr hPrinter);
+
+    [DllImport("winspool.drv", SetLastError = true)]
+    private static extern bool WritePrinter(IntPtr hPrinter, IntPtr pBytes, int dwCount, out int dwWritten);
+
+    private static (bool Ok, string Mensaje) EnviarRawWindowsSpooler(string nombreImpresora, byte[] payload)
+    {
+        if (!OpenPrinter(nombreImpresora, out var hPrinter, IntPtr.Zero))
+            return (false, $"No se pudo abrir la impresora Windows '{nombreImpresora}' (Win32={Marshal.GetLastWin32Error()}).");
+
+        try
+        {
+            var di = new DOCINFO_W { pDocName = "SafiePOS Ticket", pOutputFile = null, pDataType = "RAW" };
+            if (!StartDocPrinter(hPrinter, 1, ref di))
+                return (false, $"StartDocPrinter falló (Win32={Marshal.GetLastWin32Error()}).");
+
+            try
+            {
+                if (!StartPagePrinter(hPrinter))
+                    return (false, $"StartPagePrinter falló (Win32={Marshal.GetLastWin32Error()}).");
+
+                try
+                {
+                    var unmanaged = Marshal.AllocCoTaskMem(payload.Length);
+                    try
+                    {
+                        Marshal.Copy(payload, 0, unmanaged, payload.Length);
+                        if (!WritePrinter(hPrinter, unmanaged, payload.Length, out _))
+                            return (false, $"WritePrinter falló (Win32={Marshal.GetLastWin32Error()}).");
+                    }
+                    finally
+                    {
+                        Marshal.FreeCoTaskMem(unmanaged);
+                    }
+                }
+                finally
+                {
+                    EndPagePrinter(hPrinter);
+                }
+            }
+            finally
+            {
+                EndDocPrinter(hPrinter);
+            }
+
+            return (true, $"Enviado por WinSpool (RAW) a '{nombreImpresora}'.");
+        }
+        finally
+        {
+            ClosePrinter(hPrinter);
         }
     }
 }

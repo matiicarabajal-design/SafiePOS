@@ -27,17 +27,23 @@ public static class IpcTransport
             : Path.Combine(Path.GetTempPath(), $"supermercado-erp-{Environment.UserName}.sock");
     }
 
-    public static HttpClient CrearHttpClient(string? apiUrl, TimeSpan? timeout = null)
+    public static HttpClient CrearHttpClient(string? apiUrl, TimeSpan? timeout = null, DelegatingHandler? outerHandler = null)
     {
         if (!EsIpc(apiUrl))
         {
-            var http = new HttpClient { BaseAddress = new Uri(apiUrl!) };
+            HttpMessageHandler baseHandler = new SocketsHttpHandler();
+            if (outerHandler is not null)
+            {
+                outerHandler.InnerHandler = baseHandler;
+                baseHandler = outerHandler;
+            }
+            var http = new HttpClient(baseHandler) { BaseAddress = new Uri(apiUrl!) };
             if (timeout.HasValue) http.Timeout = timeout.Value;
             return http;
         }
 
         var ipcPath = ObtenerRutaIpc();
-        var handler = new SocketsHttpHandler
+        HttpMessageHandler handler = new SocketsHttpHandler
         {
             ConnectCallback = async (_, ct) =>
             {
@@ -67,6 +73,12 @@ public static class IpcTransport
                 }
             }
         };
+
+        if (outerHandler is not null)
+        {
+            outerHandler.InnerHandler = handler;
+            handler = outerHandler;
+        }
 
         var client = new HttpClient(handler)
         {

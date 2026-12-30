@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.FiscalPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelFiscal}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="940" Height="610" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon modal-icon-success">
+                            <PathIcon Data="{StaticResource IconLandmark}" Width="18" Height="18" Foreground="{DynamicResource SuccessText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Facturación Electrónica (ARCA / AFIP)" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Datos fiscales del emisor, certificado digital y comprobantes emitidos" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelFiscalCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <TabControl Grid.Row="1">
+                    <!-- Tab 1: Configuración Emisor -->
+                    <TabItem Header="Configuración Emisor">
+                        <ScrollViewer Margin="0,12,0,0">
+                            <StackPanel Spacing="10" MaxWidth="620" HorizontalAlignment="Left">
+                                <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Razón Social" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalRazonSocial}" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="CUIT (sin guiones)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalCuit}" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,140,180" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Condición frente al IVA" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <ComboBox ItemsSource="{Binding CondicionesIvaEmisor}"
+                                                  SelectedItem="{Binding FiscalCondicionIva}"
+                                                  HorizontalAlignment="Stretch"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Punto de Venta" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalPuntoVentaTexto}" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="2">
+                                        <TextBlock Text="Modo ARCA / AFIP" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <ComboBox ItemsSource="{Binding ModosAfip}"
+                                                  SelectedItem="{Binding FiscalModoAfip}"
+                                                  HorizontalAlignment="Stretch"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Ingresos Brutos" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalIngresosBrutos}" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Domicilio Comercial" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalDomicilio}" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="12" Margin="0,4,0,0">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Certificado Digital (.pfx) — requerido solo en HOMOLOGACION / PRODUCCION" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding FiscalCertificadoPfxPath}" PlaceholderText="Ruta al archivo .pfx (ej: C:\Certificados\afip.pfx)" Height="32" VerticalContentAlignment="Center"/>
+                                        <TextBox Text="{Binding FiscalCertificadoPassword}" PasswordChar="•" PlaceholderText="Contraseña del .pfx (dejar vacío para conservar la actual)" Height="32" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Button Content="Guardar Configuración Fiscal"
+                                        Command="{Binding GuardarConfigFiscalCommand}"
+                                        Height="38" Padding="20,0" HorizontalAlignment="Left"
+                                        VerticalContentAlignment="Center"
+                                        Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                        FontWeight="SemiBold" CornerRadius="6" Margin="0,4,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- Tab 2: Comprobantes Emitidos -->
+                    <TabItem Header="Comprobantes Emitidos">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="0,12,0,0">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                <TextBlock Text="Últimos comprobantes fiscales registrados" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Actualizar"
+                                        Command="{Binding CargarDatosFiscalesCommand}"
+                                        Height="28" Padding="12,0" FontSize="11"
+                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="5"/>
+                            </Grid>
+
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
+                                        <Grid ColumnDefinitions="130,68,90,145,95,95,95" ColumnSpacing="6">
+                                            <TextBlock Grid.Column="0" Text="Comprobante" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Venta" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Fecha" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="CAE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="4" Text="Vto. CAE" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="5" Text="Modo" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="6" Text="Total" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding ComprobantesFiscales}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:ComprobanteFiscalDto">
+                                                    <Border Classes="table-row">
+                                                        <Grid ColumnDefinitions="130,68,90,145,95,95,95" ColumnSpacing="6">
+                                                            <TextBlock Grid.Column="0" Text="{Binding NumeroFormateado}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding VentaId, StringFormat='#{0}'}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding FechaEmision}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Cae}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding CaeVencimiento}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                            <Border Grid.Column="5" Classes="badge badge-info">
+                                                                <TextBlock Text="{Binding Modo}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}"/>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="6" Text="{Binding ImporteTotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+                                            <TabItem Header="Contingencia ARCA">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Cola de contingencia ante caída de internet o ARCA" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="Las ventas que fallen al facturar se encolan y se reintentan automáticamente cada 5 minutos." FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Actualizar" Command="{Binding CargarContingenciaFiscalCommand}" Height="32" Padding="12,0" CornerRadius="6"/>
+                                    <Button Grid.Column="2" Content="Reintentar pendientes ahora" Command="{Binding ReintentarContingenciaFiscalCommand}" Height="32" Padding="14,0" FontWeight="SemiBold" CornerRadius="8"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
+                                        <Grid ColumnDefinitions="75,105,95,65,130,*" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="Venta" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Total" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="2" Text="Estado" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="Int." FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="4" Text="Último intento" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="5" Text="Último error" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding ContingenciaFiscalItems}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:ContingenciaFiscalItemDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,6">
+                                                        <Grid ColumnDefinitions="75,105,95,65,130,*" ColumnSpacing="8">
+                                                            <TextBlock Grid.Column="0" Text="{Binding VentaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding TotalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <Border Grid.Column="2" Background="{Binding EstadoFondoHex}" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Estado}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding EstadoTextoHex}"/>
+                                                            </Border>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Intentos}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding ActualizadoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="5" Text="{Binding UltimoError}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Grid.Row="2" Text="{Binding MensajeContingenciaFiscal}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+
+                <TextBlock Grid.Row="2" Text="{Binding MensajeFiscal}"
+                           IsVisible="{Binding MensajeFiscal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

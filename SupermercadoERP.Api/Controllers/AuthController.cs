@@ -1,9 +1,11 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
+using SupermercadoERP.Api.Services;
 using SupermercadoERP.Application.Auth;
 
 namespace SupermercadoERP.Api.Controllers;
@@ -12,25 +14,45 @@ namespace SupermercadoERP.Api.Controllers;
 [Route("api/v1/[controller]")]
 public class AuthController : ControllerBase
 {
+    private const int MaxIntentosLogin = 5;
+    private static readonly TimeSpan DuracionBloqueoLogin = TimeSpan.FromMinutes(15);
+
     private readonly IAuthRepository _repository;
     private readonly IConfiguration _config;
+    private readonly AuditoriaService _auditoria;
 
-    public AuthController(IAuthRepository repository, IConfiguration config)
+    public AuthController(IAuthRepository repository, IConfiguration config, AuditoriaService auditoria)
     {
         _repository = repository;
         _config = config;
+        _auditoria = auditoria;
     }
 
     [AllowAnonymous]
     [HttpPost("login")]
+    [EnableRateLimiting("auth-strict")]
     public async Task<IActionResult> Login([FromBody] LoginRequestDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.Username) || string.IsNullOrWhiteSpace(dto.Password))
-            return BadRequest("Usuario y contraseña son obligatorios.");
+            return BadRequest(new { mensaje = "Usuario y contraseña son obligatorios." });
 
-        var usuario = await _repository.ObtenerPorUsernameAsync(dto.Username.Trim());
+        var username = dto.Username.Trim();
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var usuario = await _repository.ObtenerPorUsernameAsync(username);
         if (usuario is null || !usuario.Activo)
+        {
+            await _auditoria.RegistrarAsync(null, username, "LOGIN_FALLIDO", "USUARIOS", detalle: "Usuario inexistente o inactivo", ipOrigen: ip);
             return Unauthorized(new { mensaje = "Credenciales inválidas." });
+        }
+
+        if (usuario.BloqueadoHasta.HasValue && usuario.BloqueadoHasta.Value > DateTimeOffset.UtcNow)
+        {
+            var minutosRestantes = Math.Max(1, (int)Math.Ceiling((usuario.BloqueadoHasta.Value - DateTimeOffset.UtcNow).TotalMinutes));
+            await _auditoria.RegistrarAsync(usuario.Id, usuario.Username, "LOGIN_BLOQUEADO", "USUARIOS", usuario.Id.ToString(),
+                $"Intento sobre cuenta bloqueada ({minutosRestantes} min restantes)", ipOrigen: ip);
+            return StatusCode(StatusCodes.Status423Locked,
+                new { mensaje = $"Cuenta bloqueada temporalmente por múltiples intentos fallidos. Reintentá en {minutosRestantes} min o pedí desbloqueo a un administrador." });
+        }
 
         bool passwordValida;
         try
@@ -43,7 +65,24 @@ public class AuthController : ControllerBase
         }
 
         if (!passwordValida)
+        {
+            var (intentos, bloqueadoHasta) = await _repository.RegistrarIntentoFallidoAsync(usuario.Id, MaxIntentosLogin, DuracionBloqueoLogin);
+            await _auditoria.RegistrarAsync(usuario.Id, usuario.Username, "LOGIN_FALLIDO", "USUARIOS", usuario.Id.ToString(),
+                $"Contraseña incorrecta (intento {intentos}/{MaxIntentosLogin})", ipOrigen: ip);
+
+            if (bloqueadoHasta.HasValue && bloqueadoHasta.Value > DateTimeOffset.UtcNow)
+            {
+                return StatusCode(StatusCodes.Status423Locked,
+                    new { mensaje = "Cuenta bloqueada temporalmente por múltiples intentos fallidos. Esperá 15 minutos o pedí desbloqueo a un administrador." });
+            }
+
             return Unauthorized(new { mensaje = "Credenciales inválidas." });
+        }
+
+        if (usuario.IntentosFallidos > 0 || usuario.BloqueadoHasta.HasValue)
+            await _repository.ResetearIntentosFallidosAsync(usuario.Id);
+
+        await _auditoria.RegistrarAsync(usuario.Id, usuario.Username, "LOGIN_EXITOSO", "USUARIOS", usuario.Id.ToString(), ipOrigen: ip);
 
         var keyString = _config["Jwt:Key"]!;
         var issuer = _config["Jwt:Issuer"];

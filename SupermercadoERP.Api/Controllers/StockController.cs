@@ -29,6 +29,7 @@ public class StockController : ControllerBase
         return Ok(stock);
     }
 
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpGet("movimientos/producto/{productoId:long}")]
     public async Task<IActionResult> ObtenerMovimientos(long productoId)
     {

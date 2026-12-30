@@ -15,7 +15,12 @@ using SupermercadoERP.Desktop.Services;
 namespace SupermercadoERP.Desktop.ViewModels;
 
 public record MedioPagoOpcion(short Id, string Nombre);
-public record PagoPosItem(short MedioPagoId, string MedioPagoNombre, decimal Monto);
+public record PagoPosItem(short MedioPagoId, string MedioPagoNombre, decimal Monto, long? TarjetaId = null, string? TarjetaNombre = null)
+{
+    public string EtiquetaDisplay => string.IsNullOrWhiteSpace(TarjetaNombre)
+        ? MedioPagoNombre
+        : $"{MedioPagoNombre} ({TarjetaNombre})";
+}
 public record CompraItemPos(long ProductoId, string Descripcion, decimal Cantidad, decimal CostoUnitario)
 {
     public decimal Subtotal => Cantidad * CostoUnitario;
@@ -38,6 +43,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _estaAutenticado;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PuedeGestionOperativa))]
     private bool _esAdmin;
 
     [ObservableProperty]
@@ -53,7 +59,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(TextoTema))]
     private bool _esModoOscuro;
 
-    public string TextoTema => EsModoOscuro ? "☀ Modo Claro" : "☾ Modo Oscuro";
+    public string TextoTema => EsModoOscuro ? "Claro" : "Oscuro";
 
     // --- Login ---
     [ObservableProperty]
@@ -72,6 +78,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _mostrarSugerenciasPos;
 
     public ObservableCollection<CartItemViewModel> Carrito { get; } = new();
+    public bool CarritoEstaVacio => Carrito.Count == 0;
 
     public ObservableCollection<MedioPagoOpcion> MediosPago { get; } = new()
     {
@@ -93,6 +100,8 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _descuentoTexto = "0";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarAdvertenciaTopeDniArca))]
+    [NotifyPropertyChangedFor(nameof(TextoAdvertenciaTopeDniArca))]
     private decimal _totalVenta;
 
     public ObservableCollection<PagoPosItem> PagosCombinados { get; } = new();
@@ -131,6 +140,8 @@ public partial class MainWindowViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HayCajaAbierta))]
     [NotifyPropertyChangedFor(nameof(EstadoCajaTexto))]
     [NotifyPropertyChangedFor(nameof(BotonCajaTexto))]
+    [NotifyPropertyChangedFor(nameof(MostrarArqueoCiegoCajero))]
+    [NotifyPropertyChangedFor(nameof(MostrarDetalleArqueoCaja))]
     private CajaDto? _cajaActual;
 
     public bool HayCajaAbierta => CajaActual is not null && string.Equals(CajaActual.Estado, "ABIERTA", StringComparison.OrdinalIgnoreCase);
@@ -341,20 +352,39 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _mensajeProveedor = string.Empty;
 
     public MainWindowViewModel()
+        : this(TerminalConfigService.CargarOCrear())
     {
-        _terminal = TerminalConfigService.CargarOCrear();
-        _api = new ApiService(_terminal.ApiUrl);
+    }
+
+    public MainWindowViewModel(TerminalConfig terminal, ApiService? apiService = null)
+    {
+        _terminal = terminal;
+        _api = apiService ?? new ApiService(_terminal.ApiUrl);
+        _api.SesionExpirada += () =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                CerrarSesion();
+                MostrarError("Tu sesión expiró. Volvé a iniciar sesión.");
+            });
+        };
+        _api.ErrorDeRedOApi += msg =>
+        {
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => MostrarError(msg));
+        };
         _ = VerificarSetupInicialAsync();
         _medioPagoSeleccionado = MediosPago[0];
         Carrito.CollectionChanged += (_, e) =>
         {
             if (e.NewItems is not null)
                 foreach (CartItemViewModel it in e.NewItems)
-                    it.OnChanged = RecalcularTotal;
+                    it.OnChanged = () => { RecalcularTotal(); GuardarEstadoPosLocal(); };
             if (e.OldItems is not null)
                 foreach (CartItemViewModel it in e.OldItems)
                     it.OnChanged = null;
             RecalcularTotal();
+            OnPropertyChanged(nameof(CarritoEstaVacio));
+            GuardarEstadoPosLocal();
         };
         PagosCombinados.CollectionChanged += (_, _) =>
         {
@@ -379,11 +409,6 @@ public partial class MainWindowViewModel : ViewModelBase
     private void ActualizarSugerenciasPos(string texto)
     {
         SugerenciasPos.Clear();
-        Clientes.Clear();
-        ClientesPos.Clear();
-        MovimientosCliente.Clear();
-        ClienteSeleccionado = null;
-        ClientePosSeleccionado = null;
         var q = (texto ?? string.Empty).Trim();
         if (q.Length < 2)
         {
@@ -402,10 +427,17 @@ public partial class MainWindowViewModel : ViewModelBase
             SugerenciasPos.Add(prod);
 
         MostrarSugerenciasPos = SugerenciasPos.Count > 0;
+        SugerenciaSeleccionadaPos = SugerenciasPos.Count > 0 ? SugerenciasPos[0] : null;
     }
 
     partial void OnMedioPagoSeleccionadoChanged(MedioPagoOpcion value)
     {
+        OnPropertyChanged(nameof(EsMedioEfectivo));
+        OnPropertyChanged(nameof(EsMedioDebito));
+        OnPropertyChanged(nameof(EsMedioCredito));
+        OnPropertyChanged(nameof(EsMedioQr));
+        OnPropertyChanged(nameof(EsMedioCtaCte));
+        ActualizarTarjetasParaMedioActual();
         OnPropertyChanged(nameof(MostrarSelectorClientePos));
         _ = CargarClientesPosSiNecesarioAsync();
         OnPropertyChanged(nameof(EsEfectivo));
@@ -432,6 +464,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void CerrarModales()
     {
+        MostrarModalConsultaPrecio = false;
         CerrarTodosLosModales();
     }
 
@@ -464,7 +497,7 @@ public partial class MainWindowViewModel : ViewModelBase
         var res = await _api.LoginAsync(Username.Trim(), Password);
         if (res is null)
         {
-            MostrarError("Credenciales inválidas o API sin conexión.");
+            MostrarError(_api.UltimoErrorLogin ?? "Credenciales inválidas o API sin conexión.");
             return;
         }
 
@@ -476,6 +509,9 @@ public partial class MainWindowViewModel : ViewModelBase
 
         await ActualizarEstadoCajaAsync();
         await CargarProductosAsync();
+        await CargarTarjetasPosAsync();
+        await CargarConfiguracionOperativaAsync();
+        RestaurarEstadoPosLocal();
 
         if (EsAdmin)
         {
@@ -950,6 +986,7 @@ public partial class MainWindowViewModel : ViewModelBase
         StockMotivoTexto = string.Empty;
         await CargarProductosAsync();
         StockProductoSeleccionado = Productos.FirstOrDefault();
+        await CargarInventarioAbiertoAsync();
         MostrarPanelStock = true;
     }
 
@@ -1039,7 +1076,9 @@ public partial class MainWindowViewModel : ViewModelBase
         await CargarComprasRecientesAsync();
 
         CompraProveedorSeleccionado = Proveedores.FirstOrDefault();
+        ProveedorCuentaSeleccionado = Proveedores.FirstOrDefault();
         CompraProductoSeleccionado = Productos.FirstOrDefault();
+        await CargarCuentaProveedorAsync();
         MostrarPanelCompras = true;
     }
 
@@ -1257,6 +1296,7 @@ public partial class MainWindowViewModel : ViewModelBase
             FechaReporteTexto = DateTime.Now.ToString("yyyy-MM-dd");
 
         await CargarReportesAsync();
+        await CargarGastosYResultadoNetoAsync();
         MostrarPanelReportes = true;
     }
 
@@ -1416,6 +1456,21 @@ public partial class MainWindowViewModel : ViewModelBase
             prod = await _api.BuscarProductoPorCodigoAsync(texto);
         }
 
+        decimal multiplicadorBulto = 1m;
+        if (prod is null)
+        {
+            var bulto = await _api.BuscarBultoPorCodigoAsync(escaneo.CodigoBusqueda);
+            if (bulto is not null)
+            {
+                prod = Productos.FirstOrDefault(p => p.Id == bulto.ProductoId);
+                if (prod is not null)
+                {
+                    multiplicadorBulto = bulto.UnidadesPorBulto;
+                    MostrarOk($"Bulto detectado: {bulto.NombreBulto} (x{bulto.UnidadesPorBulto:0.###} u.)");
+                }
+            }
+        }
+
         if (prod is null)
         {
             if (SugerenciasPos.Count == 1)
@@ -1440,7 +1495,7 @@ public partial class MainWindowViewModel : ViewModelBase
             if (cantidad <= 0) cantidad = 0.001m;
         }
 
-        AgregarProductoAlCarrito(prod, cantidad);
+        AgregarProductoAlCarrito(prod, cantidad * multiplicadorBulto);
     }
 
     [RelayCommand]
@@ -1511,14 +1566,14 @@ public partial class MainWindowViewModel : ViewModelBase
     private void QuitarItem(CartItemViewModel? item)
     {
         if (item is null) return;
-        SolicitarAutorizacionSupervisor(
-            $"Quitar '{item.Descripcion}' del carrito",
-            () =>
-            {
-                Carrito.Remove(item);
-                RecalcularTotal();
-                return Task.CompletedTask;
-            });
+        Carrito.Remove(item);
+        RecalcularTotal();
+        _ = _api.RegistrarAuditoriaSilenciosaAsync(
+            "QUITAR_ITEM_CARRITO",
+            "POS_CARRITO",
+            item.ProductoId.ToString(),
+            $"Quitó '{item.Descripcion}' x{item.Cantidad:0.###} (${item.ImporteBruto:N2}) sin PIN",
+            _terminal.Nombre);
     }
 
     [RelayCommand]
@@ -1548,7 +1603,12 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        PagosCombinados.Add(new PagoPosItem(MedioPagoSeleccionado.Id, MedioPagoSeleccionado.Nombre, monto));
+        PagosCombinados.Add(new PagoPosItem(
+            MedioPagoSeleccionado.Id,
+            MedioPagoSeleccionado.Nombre,
+            monto,
+            TarjetaPosSeleccionada?.Id,
+            TarjetaPosSeleccionada?.Nombre));
         MontoPagoTexto = string.Empty;
     }
 
@@ -1559,9 +1619,13 @@ public partial class MainWindowViewModel : ViewModelBase
             PagosCombinados.Remove(pago);
     }
 
+    [ObservableProperty]
+    private bool _estaCobrando;
+
     [RelayCommand]
     private async Task CobrarAsync()
     {
+        if (EstaCobrando) return;
         LimpiarMensaje();
         if (Carrito.Count == 0)
         {
@@ -1629,6 +1693,24 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task EjecutarCobroApiAsync(decimal descuentoInput)
     {
+        if (EstaCobrando) return;
+        EstaCobrando = true;
+        try
+        {
+            await EjecutarCobroApiCoreAsync(descuentoInput);
+        }
+        catch (Exception ex)
+        {
+            MostrarError($"Error de conexión al registrar la venta: {ex.Message}");
+        }
+        finally
+        {
+            EstaCobrando = false;
+        }
+    }
+
+    private async Task EjecutarCobroApiCoreAsync(decimal descuentoInput)
+    {
         var items = new List<VentaItemRequest>();
         foreach (var i in Carrito)
         {
@@ -1672,14 +1754,16 @@ public partial class MainWindowViewModel : ViewModelBase
             }
 
             pagos = PagosCombinados
-                .Select(p => new VentaPagoRequest(p.MedioPagoId, p.Monto, null))
+                .Select(p => new VentaPagoRequest(p.MedioPagoId, p.Monto, null, p.TarjetaId))
                 .ToList();
-            resumenMedio = string.Join(" + ", PagosCombinados.Select(p => p.MedioPagoNombre).Distinct());
+            resumenMedio = string.Join(" + ", PagosCombinados.Select(p => p.EtiquetaDisplay).Distinct());
         }
         else
         {
-            pagos = new() { new VentaPagoRequest(MedioPagoSeleccionado.Id, total, null) };
-            resumenMedio = MedioPagoSeleccionado.Nombre;
+            pagos = new() { new VentaPagoRequest(MedioPagoSeleccionado.Id, total, null, TarjetaPosSeleccionada?.Id) };
+            resumenMedio = TarjetaPosSeleccionada is not null
+                ? $"{MedioPagoSeleccionado.Nombre} ({TarjetaPosSeleccionada.Nombre})"
+                : MedioPagoSeleccionado.Nombre;
         }
 
         var montoFiadoPos = pagos.Where(p => p.MedioPagoId == 6).Sum(p => p.Monto);
@@ -1697,7 +1781,8 @@ public partial class MainWindowViewModel : ViewModelBase
             Descuento: descuento,
             Items: items,
             Pagos: pagos,
-            ClienteId: montoFiadoPos > 0m ? ClientePosSeleccionado!.Id : null
+            ClienteId: montoFiadoPos > 0m ? ClientePosSeleccionado!.Id : null,
+            ListaPrecioId: ListaPrecioPosSeleccionada is { Id: > 0 } ? ListaPrecioPosSeleccionada.Id : null
         );
 
         var (ok, data, error) = await _api.RegistrarVentaAsync(request);
@@ -1707,25 +1792,40 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        var vueltoCobrado = Vuelto;
         _ventaIdempotencyKey = null;
         UltimaVentaId = data.Id;
+        MpOrdenActualRef = string.Empty;
+        MpEstadoPosTexto = string.Empty;
         Carrito.Clear();
         PagosCombinados.Clear();
         DescuentoTexto = "0";
         MontoPagoTexto = string.Empty;
         MontoRecibidoTexto = string.Empty;
         ClientePosSeleccionado = null;
+        GuardarEstadoPosLocal();
+        _visorClienteVm.MostrarGraciasPorCompra(data.Total, vueltoCobrado);
         if (EsAdmin || EsSupervisor) _ = ActualizarContadorStockBajoAsync();
+
+        string sufijoFiscal = string.Empty;
+        if (FacturarAutomaticoAlCobrar)
+        {
+            var (okFact, factData, msgFact) = await _api.EmitirFacturaVentaAsync(data.Id);
+            sufijoFiscal = okFact && factData is not null
+                ? $" · Fact. {factData.Letra} {factData.PuntoVenta:D4}-{factData.NumeroComprobante:D8} (CAE {factData.Cae})"
+                : $" · ARCA: {msgFact}";
+        }
+
         if (ImprimirTicketAlCobrar)
         {
             var (okImp, msgImp) = await ImprimirVentaAutomaticaAsync(data.Id);
             MostrarOk(okImp
-                ? $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}) · Ticket enviado."
-                : $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}) · Aviso impresora: {msgImp}");
+                ? $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}){sufijoFiscal} · Ticket enviado."
+                : $"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}){sufijoFiscal} · Aviso impresora: {msgImp}");
         }
         else
         {
-            MostrarOk($"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}).");
+            MostrarOk($"Venta #{data.Id} registrada por ${data.Total:N2} ({resumenMedio}){sufijoFiscal}.");
         }
     }
 
@@ -1781,13 +1881,40 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(Vuelto));
         OnPropertyChanged(nameof(RestantePorPagar));
         OnPropertyChanged(nameof(MostrarDescuentoPorcentaje));
+        ActualizarVisorCliente();
     }
 
     private static bool TryParseDecimal(string? texto, out decimal valor)
     {
+        valor = 0m;
+        var s = (texto ?? string.Empty).Trim().Replace("$", "").Replace(" ", "");
+        if (string.IsNullOrEmpty(s)) return false;
+
+        var lastDot = s.LastIndexOf('.');
+        var lastComma = s.LastIndexOf(',');
+
+        if (lastDot >= 0 && lastComma >= 0)
+        {
+            // El separador más a la derecha es el decimal; el otro es separador de miles
+            if (lastComma > lastDot)
+                s = s.Replace(".", "").Replace(',', '.');
+            else
+                s = s.Replace(",", "");
+        }
+        else if (lastComma >= 0)
+        {
+            s = s.Count(c => c == ',') > 1
+                ? s.Replace(",", "")
+                : s.Replace(',', '.');
+        }
+        else if (lastDot >= 0 && s.Count(c => c == '.') > 1)
+        {
+            s = s.Replace(".", "");
+        }
+
         return decimal.TryParse(
-            (texto ?? string.Empty).Replace(',', '.'),
-            NumberStyles.Any,
+            s,
+            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture,
             out valor);
     }

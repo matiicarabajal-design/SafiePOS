@@ -44,6 +44,8 @@ public partial class MainWindowViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HayArqueoCajaActual))]
+    [NotifyPropertyChangedFor(nameof(MostrarDetalleArqueoCaja))]
+    [NotifyPropertyChangedFor(nameof(MostrarArqueoCiegoCajero))]
     private ArqueoCajaDto? _arqueoCajaActual;
 
     [ObservableProperty]
@@ -82,9 +84,16 @@ public partial class MainWindowViewModel
 
         if (HayCajaAbierta && CajaActual is not null)
         {
-            await CargarArqueoActualAsync(CajaActual.Id);
-            if (ArqueoCajaActual is not null)
-                ArqueoSeleccionado = ArqueoCajaActual;
+            if (!MostrarArqueoCiegoCajero)
+            {
+                await CargarArqueoActualAsync(CajaActual.Id);
+                if (ArqueoCajaActual is not null)
+                    ArqueoSeleccionado = ArqueoCajaActual;
+            }
+            else
+            {
+                ArqueoCajaActual = null;
+            }
         }
         else
         {
@@ -178,6 +187,22 @@ public partial class MainWindowViewModel
             Descripcion: descripcion
         );
 
+        var esCajero = !EsAdmin && !EsSupervisor;
+        var esEgreso = string.Equals(req.Tipo, "EGRESO", StringComparison.OrdinalIgnoreCase);
+        if (esCajero && esEgreso)
+        {
+            SolicitarAutorizacionSupervisor(
+                $"Egreso de caja por ${req.Monto:N2} ({req.Categoria}: {req.Descripcion})",
+                () => EjecutarRegistrarMovimientoCajaAsync(req));
+            return;
+        }
+
+        await EjecutarRegistrarMovimientoCajaAsync(req);
+    }
+
+    private async Task EjecutarRegistrarMovimientoCajaAsync(CrearMovimientoCajaRequest req)
+    {
+        if (CajaActual is null) return;
         var (ok, id, error) = await _api.RegistrarMovimientoCajaAsync(CajaActual.Id, req);
         if (!ok)
         {

@@ -19,7 +19,8 @@ public partial class ApiService
 
     public ApiService(string baseUrl = IpcTransport.LocalUri)
     {
-        _http = IpcTransport.CrearHttpClient(baseUrl);
+        var authHandler = new SesionInterceptingHandler(this);
+        _http = IpcTransport.CrearHttpClient(baseUrl, outerHandler: authHandler);
     }
 
     public async Task<LoginResponse?> LoginAsync(string username, string password)
@@ -40,7 +41,7 @@ public partial class ApiService
         {
             UltimoErrorLogin = response.StatusCode == System.Net.HttpStatusCode.Unauthorized
                 ? "Usuario o contraseña incorrectos."
-                : $"Error de autenticación (HTTP {(int)response.StatusCode}).";
+                : await ExtraerMensajeErrorAsync(response);
             return null;
         }
 
@@ -51,6 +52,7 @@ public partial class ApiService
             UsuarioId = data.UsuarioId;
             Username = data.Username;
             Rol = data.Rol;
+            _sesionExpiradaNotificada = false;
             _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", data.Token);
         }
 
@@ -58,73 +60,29 @@ public partial class ApiService
     }
 
     // --- Usuarios ---
-    public async Task<List<UsuarioResumenDto>> ObtenerUsuariosAsync()
-    {
-        var response = await _http.GetAsync("/api/v1/auth/usuarios");
-        if (!response.IsSuccessStatusCode)
-            return new List<UsuarioResumenDto>();
-
-        return await response.Content.ReadFromJsonAsync<List<UsuarioResumenDto>>() ?? new List<UsuarioResumenDto>();
-    }
+    public Task<List<UsuarioResumenDto>> ObtenerUsuariosAsync()
+        => GetListAsync<UsuarioResumenDto>("/api/v1/auth/usuarios");
 
     public async Task<(bool Ok, long? Id, string? Error)> CrearUsuarioAsync(CrearUsuarioRequest request)
     {
-        var response = await _http.PostAsJsonAsync("/api/v1/auth/usuarios", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
-
-        var data = await response.Content.ReadFromJsonAsync<CrearUsuarioResponse>();
-        return (true, data?.Id, null);
+        var (ok, data, error) = await PostAsync<CrearUsuarioRequest, CrearUsuarioResponse>("/api/v1/auth/usuarios", request);
+        return (ok, data?.Id, error);
     }
 
-    public async Task<(bool Ok, string? Error)> ActualizarUsuarioAsync(long id, ActualizarUsuarioRequest request)
-    {
-        var response = await _http.PutAsJsonAsync($"/api/v1/auth/usuarios/{id}", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
+    public Task<(bool Ok, string? Error)> ActualizarUsuarioAsync(long id, ActualizarUsuarioRequest request)
+        => PutAsync($"/api/v1/auth/usuarios/{id}", request);
 
-        return (true, null);
-    }
-
-    public async Task<(bool Ok, string? Error)> CambiarPasswordUsuarioAsync(long id, string nuevaPassword)
-    {
-        var response = await _http.PutAsJsonAsync($"/api/v1/auth/usuarios/{id}/password", nuevaPassword);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
-
-        return (true, null);
-    }
+    public Task<(bool Ok, string? Error)> CambiarPasswordUsuarioAsync(long id, string nuevaPassword)
+        => PutAsync($"/api/v1/auth/usuarios/{id}/password", nuevaPassword);
 
     // --- Categorías ---
-    public async Task<List<CategoriaDto>> ObtenerCategoriasAsync()
-    {
-        var response = await _http.GetAsync("/api/v1/categorias");
-        if (!response.IsSuccessStatusCode)
-            return new List<CategoriaDto>();
-
-        return await response.Content.ReadFromJsonAsync<List<CategoriaDto>>() ?? new List<CategoriaDto>();
-    }
+    public Task<List<CategoriaDto>> ObtenerCategoriasAsync()
+        => GetListAsync<CategoriaDto>("/api/v1/categorias");
 
     public async Task<(bool Ok, long? Id, string? Error)> CrearCategoriaAsync(CrearCategoriaRequest request)
     {
-        var response = await _http.PostAsJsonAsync("/api/v1/categorias", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
-
-        var data = await response.Content.ReadFromJsonAsync<CrearCategoriaResponse>();
-        return (true, data?.Id, null);
+        var (ok, data, error) = await PostAsync<CrearCategoriaRequest, CrearCategoriaResponse>("/api/v1/categorias", request);
+        return (ok, data?.Id, error);
     }
 
     public async Task<(bool Ok, string? Error)> ActualizarCategoriaAsync(long id, ActualizarCategoriaRequest request)
@@ -288,27 +246,11 @@ public partial class ApiService
     }
 
     // --- Ventas ---
-    public async Task<(bool Ok, RegistrarVentaResponse? Data, string? Error)> RegistrarVentaAsync(RegistrarVentaRequest request)
-    {
-        var response = await _http.PostAsJsonAsync("/api/v1/ventas", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
-        }
+    public Task<(bool Ok, RegistrarVentaResponse? Data, string? Error)> RegistrarVentaAsync(RegistrarVentaRequest request)
+        => PostAsync<RegistrarVentaRequest, RegistrarVentaResponse>("/api/v1/ventas", request);
 
-        var data = await response.Content.ReadFromJsonAsync<RegistrarVentaResponse>();
-        return (true, data, null);
-    }
-
-    public async Task<List<VentaResumenDto>> ObtenerVentasRecientesAsync(int limite = 50)
-    {
-        var response = await _http.GetAsync($"/api/v1/ventas?limite={limite}");
-        if (!response.IsSuccessStatusCode)
-            return new List<VentaResumenDto>();
-
-        return await response.Content.ReadFromJsonAsync<List<VentaResumenDto>>() ?? new List<VentaResumenDto>();
-    }
+    public Task<List<VentaResumenDto>> ObtenerVentasRecientesAsync(int limite = 50)
+        => GetListAsync<VentaResumenDto>($"/api/v1/ventas?limite={limite}");
 
     public async Task<VentaDetalleDto?> ObtenerVentaPorIdAsync(long id)
     {
@@ -928,75 +870,146 @@ public partial class ApiService
         return (true, "PIN de supervisor configurado correctamente.");
     }
 
+    public void LimpiarSupervisorToken()
+    {
+        _http.DefaultRequestHeaders.Remove("X-Supervisor-Token");
+    }
+
     public async Task<(bool Autorizado, string Mensaje)> AutorizarSupervisorAsync(string pin, string motivo)
     {
+        LimpiarSupervisorToken();
         var response = await _http.PostAsJsonAsync("/api/v1/seguridad/autorizar-supervisor", new { pin, motivo });
+        if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            return (false, "Demasiados intentos fallidos. Esperá 1 minuto antes de volver a intentar.");
+        }
         if (!response.IsSuccessStatusCode)
         {
             var err = await response.Content.ReadAsStringAsync();
             return (false, string.IsNullOrWhiteSpace(err) ? "PIN de supervisor inválido." : err);
         }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            if (doc.RootElement.TryGetProperty("token", out var tokProp))
+            {
+                var token = tokProp.GetString();
+                if (!string.IsNullOrWhiteSpace(token))
+                    _http.DefaultRequestHeaders.Add("X-Supervisor-Token", token);
+            }
+        }
+        catch { }
+
         return (true, "Autorizado por supervisor.");
     }
 
     // --- Recepción Rápida de Mercadería ---
-    public async Task<ProductoRecepcionDto?> BuscarProductoRecepcionAsync(string codigo)
-    {
-        var response = await _http.GetAsync($"/api/v1/recepcion/buscar?codigo={Uri.EscapeDataString(codigo)}");
-        if (!response.IsSuccessStatusCode)
-            return null;
-        return await response.Content.ReadFromJsonAsync<ProductoRecepcionDto>();
-    }
+    public Task<ProductoRecepcionDto?> BuscarProductoRecepcionAsync(string codigo, long sucursalId = 1)
+        => GetOrDefaultAsync<ProductoRecepcionDto>($"/api/v1/recepcion/buscar?codigo={Uri.EscapeDataString(codigo)}&sucursalId={sucursalId}");
 
     public async Task<string?> GenerarCodigoInternoAsync()
     {
-        var response = await _http.GetAsync("/api/v1/recepcion/generar-codigo");
-        if (!response.IsSuccessStatusCode)
-            return null;
-        var data = await response.Content.ReadFromJsonAsync<GenerarCodigoResponse>();
+        var data = await GetOrDefaultAsync<GenerarCodigoResponse>("/api/v1/recepcion/generar-codigo");
         return data?.CodigoBarras;
     }
 
     public async Task<(bool Ok, string Mensaje)> RegistrarRecepcionRapidaAsync(RecepcionRapidaRequest request)
     {
-        var response = await _http.PostAsJsonAsync("/api/v1/recepcion/registrar", request);
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "Error al registrar recepción.") : err);
-        }
-        var data = await response.Content.ReadFromJsonAsync<RecepcionRapidaResponse>();
-        return (true, data?.Mensaje ?? "Recepción registrada correctamente.");
+        var (ok, data, error) = await PostAsync<RecepcionRapidaRequest, RecepcionRapidaResponse>("/api/v1/recepcion/registrar", request);
+        return ok
+            ? (true, data?.Mensaje ?? "Recepción registrada correctamente.")
+            : (false, error ?? "Error al registrar recepción.");
     }
 
     // --- Alertas configurables de vencimiento ---
     public async Task<int> ObtenerDiasAlertaVencimientoAsync()
     {
-        var response = await _http.GetAsync("/api/v1/lotes/alerta-config");
-        if (!response.IsSuccessStatusCode)
-            return 30;
-        var data = await response.Content.ReadFromJsonAsync<AlertaVencimientoConfigDto>();
+        var data = await GetOrDefaultAsync<AlertaVencimientoConfigDto>("/api/v1/lotes/alerta-config");
         return data?.DiasAlerta ?? 30;
     }
 
     public async Task<(bool Ok, string Mensaje)> GuardarDiasAlertaVencimientoAsync(int diasAlerta)
     {
-        var response = await _http.PutAsJsonAsync("/api/v1/lotes/alerta-config", new { diasAlerta });
-        if (!response.IsSuccessStatusCode)
-        {
-            var err = await response.Content.ReadAsStringAsync();
-            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "No se pudo guardar la alerta.") : err);
-        }
-        var data = await response.Content.ReadFromJsonAsync<AlertaVencimientoConfigDto>();
-        return (true, data?.Mensaje ?? $"Alerta configurada en {diasAlerta} días.");
+        var (ok, error) = await PutAsync("/api/v1/lotes/alerta-config", new { diasAlerta });
+        return ok
+            ? (true, $"Alerta configurada en {diasAlerta} días.")
+            : (false, error ?? "No se pudo guardar la alerta.");
     }
 
     // --- Dashboard Admin ---
-    public async Task<DashboardResumenDto?> ObtenerDashboardResumenAsync()
+    public Task<DashboardResumenDto?> ObtenerDashboardResumenAsync(long sucursalId = 1)
+        => GetOrDefaultAsync<DashboardResumenDto>($"/api/v1/dashboard/resumen?sucursalId={sucursalId}");
+
+    public async Task RegistrarAuditoriaSilenciosaAsync(
+        string accion,
+        string entidad,
+        string? entidadId = null,
+        string? detalle = null,
+        string? terminalNombre = null)
     {
-        var response = await _http.GetAsync("/api/v1/dashboard/resumen");
-        if (!response.IsSuccessStatusCode)
+        try
+        {
+            await _http.PostAsJsonAsync("api/v1/auditoria", new
+            {
+                accion,
+                entidad,
+                entidadId,
+                detalle,
+                terminalNombre
+            });
+        }
+        catch
+        {
+            // Auditoría silenciosa: nunca debe bloquear la operación del POS
+        }
+    }
+
+    public async Task<(bool Ok, string Mensaje)> RestaurarBackupAsync(string nombre)
+    {
+        try
+        {
+            var resp = await _http.PostAsync($"/api/v1/mantenimiento/backups/{Uri.EscapeDataString(nombre)}/restaurar", null);
+            var body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    if (doc.RootElement.TryGetProperty("error", out var err))
+                        return (false, err.GetString() ?? body);
+                }
+                catch { }
+                return (false, string.IsNullOrWhiteSpace(body) ? $"Error HTTP {(int)resp.StatusCode}" : body);
+            }
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("mensaje", out var msg))
+                    return (true, msg.GetString() ?? "Backup restaurado.");
+            }
+            catch { }
+            return (true, "Backup restaurado correctamente.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    public async Task<ResumenAuditoriaHoyDto?> ObtenerResumenAuditoriaHoyAsync()
+    {
+        try
+        {
+            var resp = await _http.GetAsync("/api/v1/auditoria/resumen-hoy");
+            if (!resp.IsSuccessStatusCode) return null;
+            return await resp.Content.ReadFromJsonAsync<ResumenAuditoriaHoyDto>();
+        }
+        catch
+        {
             return null;
-        return await response.Content.ReadFromJsonAsync<DashboardResumenDto>();
+        }
     }
 }
+
+public record ResumenAuditoriaHoyDto(long ItemsQuitados, long AperturasCajon, long AutorizacionesPin, long PinsFallidos);

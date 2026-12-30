@@ -15,7 +15,9 @@ public record UsuarioAuthDto(
     string Username,
     string PasswordHash,
     string Rol,
-    bool Activo
+    bool Activo,
+    int IntentosFallidos = 0,
+    DateTimeOffset? BloqueadoHasta = null
 );
 
 public record UsuarioResumenDto(

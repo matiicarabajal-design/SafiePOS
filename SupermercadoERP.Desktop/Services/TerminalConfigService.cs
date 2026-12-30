@@ -13,7 +13,9 @@ public record TerminalConfig(
     string ImpresoraDestino = "",
     int AnchoTicketChars = 42,
     bool AbrirCajonAlCobrar = true,
-    bool ImprimirTicketAlCobrar = true
+    bool ImprimirTicketAlCobrar = true,
+    string BalanzaPuerto = "",
+    int BalanzaBaudRate = 9600
 );
 
 public static class TerminalConfigService

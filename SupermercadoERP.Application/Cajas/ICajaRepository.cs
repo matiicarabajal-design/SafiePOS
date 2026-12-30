@@ -12,6 +12,6 @@ public interface ICajaRepository
     Task<long> RegistrarMovimientoAsync(RegistrarMovimientoCajaDto dto);
     Task<List<MovimientoCajaDto>> ObtenerMovimientosAsync(long cajaId);
     Task<ArqueoCajaDto?> ObtenerArqueoAsync(long cajaId);
-    Task<List<CajaResumenDto>> ObtenerHistorialAsync(int limite = 30);
+    Task<List<CajaResumenDto>> ObtenerHistorialAsync(int limite = 30, long? usuarioId = null);
     Task<List<CierreCajaExportCsvDto>> ObtenerCierresParaExportarAsync(DateOnly? desde = null, DateOnly? hasta = null, int limite = 200);
 }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Npgsql;
+using SupermercadoERP.Api.Migrations;
 
 namespace SupermercadoERP.Api.Services;
 
@@ -9,6 +10,7 @@ public class BackupService
 {
     private readonly IConfiguration _config;
     private readonly string _carpetaBackups;
+    private readonly SemaphoreSlim _opLock = new(1, 1);
 
     public BackupService(IConfiguration config)
     {
@@ -34,6 +36,19 @@ public class BackupService
     }
 
     public async Task<(bool Ok, string Archivo, string Mensaje)> EjecutarBackupAsync(int retenerUltimos = 14)
+    {
+        await _opLock.WaitAsync();
+        try
+        {
+            return await EjecutarBackupCoreAsync(retenerUltimos);
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    private async Task<(bool Ok, string Archivo, string Mensaje)> EjecutarBackupCoreAsync(int retenerUltimos)
     {
         var connStr = _config.GetConnectionString("DefaultConnection")
             ?? throw new InvalidOperationException("Falta DefaultConnection.");
@@ -76,7 +91,8 @@ public class BackupService
 
             RotarBackups(retenerUltimos);
             var tamanoKb = new FileInfo(rutaSalida).Length / 1024.0;
-            return (true, nombre, $"Backup generado ({tamanoKb:N1} KB) en {rutaSalida}");
+            var notaExterna = await ReplicarEnCarpetaExternaAsync(connStr, rutaSalida, nombre, retenerUltimos);
+            return (true, nombre, $"Backup generado ({tamanoKb:N1} KB) en {rutaSalida}{notaExterna}");
         }
         catch (Exception ex)
         {
@@ -102,6 +118,46 @@ public class BackupService
             : (false, "No se detectó la cabecera estándar de PostgreSQL dump.");
     }
 
+    private static async Task<string> ReplicarEnCarpetaExternaAsync(
+        string connStr, string rutaOrigen, string nombreArchivo, int retenerUltimos)
+    {
+        try
+        {
+            string? carpetaExterna = null;
+            await using (var conn = new NpgsqlConnection(connStr))
+            {
+                await conn.OpenAsync();
+                await using var cmd = new NpgsqlCommand(
+                    "SELECT backup_carpeta_externa FROM public.configuracion_operativa WHERE id = 1;", conn);
+                var obj = await cmd.ExecuteScalarAsync();
+                if (obj is string s && !string.IsNullOrWhiteSpace(s))
+                    carpetaExterna = s.Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(carpetaExterna))
+                return string.Empty;
+
+            Directory.CreateDirectory(carpetaExterna);
+            var destino = Path.Combine(carpetaExterna, nombreArchivo);
+            File.Copy(rutaOrigen, destino, overwrite: true);
+
+            var viejos = Directory.GetFiles(carpetaExterna, "backup_*.sql")
+                .Select(f => new FileInfo(f))
+                .OrderByDescending(fi => fi.CreationTimeUtc)
+                .Skip(Math.Max(1, retenerUltimos));
+            foreach (var v in viejos)
+            {
+                try { v.Delete(); } catch { }
+            }
+
+            return $" · Copiado a carpeta externa ({carpetaExterna})";
+        }
+        catch (Exception ex)
+        {
+            return $" · Aviso copia externa: {ex.Message}";
+        }
+    }
+
     private void RotarBackups(int retenerUltimos)
     {
         var archivos = Directory.GetFiles(_carpetaBackups, "backup_*.sql")
@@ -113,6 +169,153 @@ public class BackupService
         {
             try { viejo.Delete(); } catch { }
         }
+    }
+
+    public async Task<(bool Ok, string Mensaje)> RestaurarBackupAsync(string nombreArchivo)
+    {
+        await _opLock.WaitAsync();
+        try
+        {
+            var seguro = Path.GetFileName(nombreArchivo);
+            var ruta = Path.Combine(_carpetaBackups, seguro);
+            var (valido, detalle) = VerificarBackup(seguro);
+            if (!valido)
+                return (false, $"No se puede restaurar: {detalle}");
+
+            // 1. Respaldo preventivo automático antes de sobrescribir
+            var (okPrev, archPrev, msgPrev) = await EjecutarBackupCoreAsync(retenerUltimos: 20);
+            if (!okPrev)
+                return (false, $"Se canceló la restauración porque falló el respaldo preventivo: {msgPrev}");
+
+            var rutaPrev = Path.Combine(_carpetaBackups, archPrev);
+            var connStr = _config.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException("Falta DefaultConnection.");
+            var csb = new NpgsqlConnectionStringBuilder(connStr);
+
+            // 2. Cerrar otras conexiones activas y preparar esquema limpio
+            try
+            {
+                await PrepararEsquemaParaRestauracionAsync(connStr);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Error preparando la base para restaurar (respaldo preventivo: {archPrev}): {ex.Message}");
+            }
+
+            // 3. Ejecutar psql con el archivo .sql solicitado
+            var (okPsql, errPsql) = await EjecutarPsqlArchivoAsync(csb, ruta);
+            if (!okPsql)
+            {
+                // Rollback automático al respaldo preventivo para no dejar la base vacía/corrupta
+                string notaRollback;
+                try
+                {
+                    await PrepararEsquemaParaRestauracionAsync(connStr);
+                    var (okRb, errRb) = await EjecutarPsqlArchivoAsync(csb, rutaPrev);
+                    notaRollback = okRb
+                        ? $"Se revirtió automáticamente al respaldo preventivo ({archPrev})."
+                        : $"ATENCIÓN: también falló la reversión automática ({errRb}). Respaldo preventivo disponible en: {archPrev}.";
+                }
+                catch (Exception exRb)
+                {
+                    notaRollback = $"ATENCIÓN: error al revertir automáticamente ({exRb.Message}). Respaldo preventivo: {archPrev}.";
+                }
+
+                NpgsqlConnection.ClearAllPools();
+                return (false, $"Falló la restauración de '{seguro}': {errPsql}. {notaRollback}");
+            }
+
+            // 4. Limpiar pools y correr migraciones pendientes (por si se restauró un backup de una versión anterior)
+            NpgsqlConnection.ClearAllPools();
+            try
+            {
+                await DatabaseMigrator.RunAsync(connStr);
+            }
+            catch (Exception exMig)
+            {
+                return (false, $"Backup '{seguro}' restaurado, pero falló la actualización de migraciones: {exMig.Message}. Respaldo preventivo: {archPrev}.");
+            }
+
+            return (true, $"Backup '{seguro}' restaurado y migrado correctamente. Respaldo preventivo previo: {archPrev}.");
+        }
+        finally
+        {
+            _opLock.Release();
+        }
+    }
+
+    private static async Task PrepararEsquemaParaRestauracionAsync(string connStr)
+    {
+        NpgsqlConnection.ClearAllPools();
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync();
+
+        // Terminar otras sesiones conectadas a la misma BD para evitar bloqueos al recrear el esquema
+        const string sqlTerminate = """
+            SELECT pg_terminate_backend(pid)
+            FROM pg_stat_activity
+            WHERE datname = current_database()
+              AND pid <> pg_backend_pid();
+            """;
+        await using (var cmdTerm = new NpgsqlCommand(sqlTerminate, conn))
+            await cmdTerm.ExecuteNonQueryAsync();
+
+        await using var cmdDrop = new NpgsqlCommand("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;", conn);
+        await cmdDrop.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<(bool Ok, string Error)> EjecutarPsqlArchivoAsync(NpgsqlConnectionStringBuilder csb, string rutaSql)
+    {
+        var psql = ResolverPsql();
+        var psi = new ProcessStartInfo
+        {
+            FileName = psql,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        psi.ArgumentList.Add("-h"); psi.ArgumentList.Add(csb.Host ?? "localhost");
+        psi.ArgumentList.Add("-p"); psi.ArgumentList.Add(csb.Port.ToString());
+        psi.ArgumentList.Add("-U"); psi.ArgumentList.Add(csb.Username ?? "postgres");
+        psi.ArgumentList.Add("-d"); psi.ArgumentList.Add(csb.Database ?? "supermercado_erp");
+        psi.ArgumentList.Add("-v"); psi.ArgumentList.Add("ON_ERROR_STOP=1");
+        psi.ArgumentList.Add("-f"); psi.ArgumentList.Add(rutaSql);
+
+        if (!string.IsNullOrEmpty(csb.Password))
+            psi.Environment["PGPASSWORD"] = csb.Password;
+
+        try
+        {
+            using var proc = Process.Start(psi);
+            if (proc is null)
+                return (false, "No se pudo iniciar psql.");
+
+            var err = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            return proc.ExitCode == 0
+                ? (true, "")
+                : (false, $"psql falló ({proc.ExitCode}): {err.Trim()}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Error al ejecutar psql ({psql}): {ex.Message}");
+        }
+    }
+
+    private static string ResolverPsql()
+    {
+        string[] candidatos =
+        [
+            Path.Combine(AppContext.BaseDirectory, "pgsql", "bin", "psql.exe"),
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "pgsql", "bin", "psql.exe"))
+        ];
+        foreach (var ruta in candidatos)
+        {
+            if (File.Exists(ruta)) return ruta;
+        }
+        return OperatingSystem.IsWindows() ? "psql.exe" : "psql";
     }
 
     private static string ResolverPgDump()

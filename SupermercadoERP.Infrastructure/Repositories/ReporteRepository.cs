@@ -138,4 +138,204 @@ public class ReporteRepository : IReporteRepository
 
         return lista;
     }
+
+    public async Task<RentabilidadResumenDto> ObtenerRentabilidadAsync(DateOnly desde, DateOnly hasta)
+    {
+        var desdeDt = desde.ToDateTime(TimeOnly.MinValue);
+        var hastaExcl = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue);
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        var productos = new List<RentabilidadProductoDto>();
+        decimal totalVentas = 0m;
+        decimal totalCostos = 0m;
+
+        const string sqlProd = """
+            SELECT p.id,
+                   p.descripcion,
+                   COALESCE(c.nombre, 'Sin categoría') AS categoria,
+                   SUM(vd.cantidad) AS cantidad_vendida,
+                   SUM(vd.subtotal) AS venta_total,
+                   SUM(vd.cantidad * vd.costo_unitario) AS costo_total
+            FROM venta_detalles vd
+            INNER JOIN ventas v ON v.id = vd.venta_id
+            INNER JOIN productos p ON p.id = vd.producto_id
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE v.anulada_por IS NULL
+              AND v.creado_en >= @desde
+              AND v.creado_en < @hasta
+            GROUP BY p.id, p.descripcion, c.nombre
+            ORDER BY (SUM(vd.subtotal) - SUM(vd.cantidad * vd.costo_unitario)) DESC;
+            """;
+
+        await using (var cmd = new NpgsqlCommand(sqlProd, conn))
+        {
+            cmd.Parameters.AddWithValue("desde", desdeDt);
+            cmd.Parameters.AddWithValue("hasta", hastaExcl);
+
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var venta = r.GetDecimal(4);
+                var costo = r.GetDecimal(5);
+                var ganancia = venta - costo;
+                var margen = venta > 0m ? Math.Round((ganancia / venta) * 100m, 2) : 0m;
+
+                totalVentas += venta;
+                totalCostos += costo;
+
+                productos.Add(new RentabilidadProductoDto(
+                    r.GetInt64(0),
+                    r.GetString(1),
+                    r.GetString(2),
+                    r.GetDecimal(3),
+                    venta,
+                    costo,
+                    ganancia,
+                    margen
+                ));
+            }
+        }
+
+        var categorias = new List<RentabilidadCategoriaDto>();
+        const string sqlCat = """
+            SELECT COALESCE(c.nombre, 'Sin categoría') AS categoria,
+                   SUM(vd.subtotal) AS venta_total,
+                   SUM(vd.cantidad * vd.costo_unitario) AS costo_total
+            FROM venta_detalles vd
+            INNER JOIN ventas v ON v.id = vd.venta_id
+            INNER JOIN productos p ON p.id = vd.producto_id
+            LEFT JOIN categorias c ON c.id = p.categoria_id
+            WHERE v.anulada_por IS NULL
+              AND v.creado_en >= @desde
+              AND v.creado_en < @hasta
+            GROUP BY COALESCE(c.nombre, 'Sin categoría')
+            ORDER BY (SUM(vd.subtotal) - SUM(vd.cantidad * vd.costo_unitario)) DESC;
+            """;
+
+        await using (var cmd = new NpgsqlCommand(sqlCat, conn))
+        {
+            cmd.Parameters.AddWithValue("desde", desdeDt);
+            cmd.Parameters.AddWithValue("hasta", hastaExcl);
+
+            await using var r = await cmd.ExecuteReaderAsync();
+            while (await r.ReadAsync())
+            {
+                var venta = r.GetDecimal(1);
+                var costo = r.GetDecimal(2);
+                var ganancia = venta - costo;
+                var margen = venta > 0m ? Math.Round((ganancia / venta) * 100m, 2) : 0m;
+
+                categorias.Add(new RentabilidadCategoriaDto(
+                    r.GetString(0),
+                    venta,
+                    costo,
+                    ganancia,
+                    margen
+                ));
+            }
+        }
+
+        var gananciaTotal = totalVentas - totalCostos;
+        var margenGlobal = totalVentas > 0m ? Math.Round((gananciaTotal / totalVentas) * 100m, 2) : 0m;
+
+        return new RentabilidadResumenDto(
+            desde,
+            hasta,
+            totalVentas,
+            totalCostos,
+            gananciaTotal,
+            margenGlobal,
+            productos,
+            categorias
+        );
+    }
+
+    public async Task<List<LibroIvaVentaItemDto>> ObtenerLibroIvaVentasAsync(DateOnly desde, DateOnly hasta)
+    {
+        var desdeDt = desde.ToDateTime(TimeOnly.MinValue);
+        var hastaExcl = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var lista = new List<LibroIvaVentaItemDto>();
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT v.creado_en,
+                   v.id,
+                   COALESCE(c.nombre, 'Consumidor Final') AS cliente,
+                   ROUND(SUM(vd.subtotal / (1 + (COALESCE(vd.iva_porcentaje, 21) / 100.0))), 2) AS neto_gravado,
+                   ROUND(SUM(vd.subtotal - (vd.subtotal / (1 + (COALESCE(vd.iva_porcentaje, 21) / 100.0)))), 2) AS iva_total,
+                   v.total
+            FROM ventas v
+            INNER JOIN venta_detalles vd ON vd.venta_id = v.id
+            LEFT JOIN clientes c ON c.id = v.cliente_id
+            WHERE v.anulada_por IS NULL
+              AND v.creado_en >= @desde
+              AND v.creado_en < @hasta
+            GROUP BY v.id, v.creado_en, c.nombre, v.total
+            ORDER BY v.creado_en ASC, v.id ASC;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("desde", desdeDt);
+        cmd.Parameters.AddWithValue("hasta", hastaExcl);
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            lista.Add(new LibroIvaVentaItemDto(
+                r.GetDateTime(0),
+                r.GetInt64(1),
+                r.GetString(2),
+                r.GetDecimal(3),
+                r.GetDecimal(4),
+                r.GetDecimal(5)
+            ));
+        }
+
+        return lista;
+    }
+
+    public async Task<List<LibroIvaCompraItemDto>> ObtenerLibroIvaComprasAsync(DateOnly desde, DateOnly hasta)
+    {
+        var desdeDt = desde.ToDateTime(TimeOnly.MinValue);
+        var hastaExcl = hasta.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var lista = new List<LibroIvaCompraItemDto>();
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT c.creado_en,
+                   c.id,
+                   p.razon_social,
+                   COALESCE(c.numero_comprobante, '') AS comprobante,
+                   c.total
+            FROM compras c
+            INNER JOIN proveedores p ON p.id = c.proveedor_id
+            WHERE c.creado_en >= @desde
+              AND c.creado_en < @hasta
+            ORDER BY c.creado_en ASC, c.id ASC;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("desde", desdeDt);
+        cmd.Parameters.AddWithValue("hasta", hastaExcl);
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            lista.Add(new LibroIvaCompraItemDto(
+                r.GetDateTime(0),
+                r.GetInt64(1),
+                r.GetString(2),
+                r.GetString(3),
+                r.GetDecimal(4)
+            ));
+        }
+
+        return lista;
+    }
 }

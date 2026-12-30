@@ -1,0 +1,384 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.ReportesPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelReportes}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="1070" Height="640" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,*" RowSpacing="12">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon modal-icon-success">
+                            <PathIcon Data="{StaticResource IconChart}" Width="18" Height="18" Foreground="{DynamicResource SuccessText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Reportes, Rentabilidad y Reposición" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Ventas diarias, stock bajo, vencimientos, gastos operativos y ganancia neta" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelReportesCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <TabControl Grid.Row="1" SelectedIndex="{Binding ReportesTabIndex}">
+                    <!-- Tab 1: Resumen diario -->
+                    <TabItem Header="Resumen Diario">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12" Margin="0,10,0,0">
+                            <Grid Grid.Row="0" ColumnDefinitions="Auto,160,Auto,Auto,*" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0" Text="Fecha (YYYY-MM-DD):" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1" Text="{Binding FechaReporteTexto}" Height="32" VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="2" Content="Consultar"
+                                        Command="{Binding CargarReportesCommand}"
+                                        Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                        Height="32" Padding="14,0" CornerRadius="6"
+                                        FontSize="12" FontWeight="SemiBold"
+                                        VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="3" Content="Exportar CSV"
+                                        Command="{Binding ExportarReportesCsvCommand}"
+                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                        Height="32" Padding="14,0" CornerRadius="6"
+                                        FontSize="12" FontWeight="SemiBold"
+                                        VerticalContentAlignment="Center"/>
+                            </Grid>
+
+                            <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16">
+                                <Border Grid.Column="0" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="16" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                                    <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
+                                        <TextBlock Grid.Row="0" Text="Resumen de Ventas Diarias" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+
+                                        <Border Grid.Row="1" Background="{DynamicResource BgSurface}" CornerRadius="8" Padding="12" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                                <StackPanel Grid.Column="0" Spacing="2">
+                                                    <TextBlock Text="TOTAL VENDIDO" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                                    <TextBlock Text="{Binding ResumenDiario.TotalVendido, StringFormat='${0:N2}', FallbackValue='$0.00'}"
+                                                               FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="18" FontWeight="Bold" Foreground="{DynamicResource SuccessText}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                    <TextBlock Text="COMPLETADAS" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                                    <TextBlock Text="{Binding ResumenDiario.CantidadVentas, FallbackValue='0'}"
+                                                               FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Spacing="2">
+                                                    <TextBlock Text="ANULADAS" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                                    <TextBlock Text="{Binding ResumenDiario.CantidadAnuladas, FallbackValue='0'}"
+                                                               FontSize="18" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <TextBlock Grid.Row="2" Text="Desglose por Medio de Pago" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+
+                                        <ScrollViewer Grid.Row="3">
+                                            <ItemsControl ItemsSource="{Binding ResumenDiario.PorMedioPago}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="svc:VentaPorMedioPagoDto">
+                                                        <Border Classes="table-row" Padding="8,9">
+                                                            <Grid ColumnDefinitions="*,70,110">
+                                                                <TextBlock Grid.Column="0" Text="{Binding MedioPago}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding CantidadPagos, StringFormat='{}{0} op.'}" FontSize="11" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding Total, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Column="1" Background="{DynamicResource WarnBg}" CornerRadius="8" Padding="16" BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1">
+                                    <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8">
+                                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Alertas de Stock Bajo" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Ir a Reposición →"
+                                                    Command="{Binding IrAPestanaReposicionCommand}"
+                                                    Height="28" Padding="10,0" FontSize="11" FontWeight="SemiBold"
+                                                    Background="{DynamicResource AccentPrimary}" Foreground="White" CornerRadius="5"/>
+                                        </Grid>
+
+                                        <Border Grid.Row="1" BorderBrush="{DynamicResource WarnBorder}" BorderThickness="0,0,0,1" Padding="4,4">
+                                            <Grid ColumnDefinitions="*,70,70" ColumnSpacing="6">
+                                                <TextBlock Grid.Column="0" Text="Producto" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"/>
+                                                <TextBlock Grid.Column="1" Text="Actual" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" HorizontalAlignment="Right"/>
+                                                <TextBlock Grid.Column="2" Text="Mínimo" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" HorizontalAlignment="Right"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <ScrollViewer Grid.Row="2">
+                                            <ItemsControl ItemsSource="{Binding StockBajo}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="svc:StockBajoDto">
+                                                        <Border BorderBrush="{DynamicResource WarnBorder}" BorderThickness="0,0,0,1" Padding="4,7">
+                                                            <Grid ColumnDefinitions="*,70,70" ColumnSpacing="6">
+                                                                <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding CantidadActual, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerText}" HorizontalAlignment="Right"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding StockMinimo, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Grid.Row="2" Text="{Binding MensajeReportes}"
+                                       IsVisible="{Binding MensajeReportes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       FontSize="12" Foreground="{DynamicResource DangerText}"/>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab 2: Faltantes y Reposición -->
+                    <TabItem Header="Faltantes y Reposición">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="10">
+                                <Grid ColumnDefinitions="230,Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+                                    <ComboBox Grid.Column="0"
+                                              ItemsSource="{Binding FiltrosProveedorReposicion}"
+                                              SelectedItem="{Binding FiltroProveedorReposicionSeleccionado}"
+                                              HorizontalAlignment="Stretch">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:FiltroProveedorReposicion">
+                                                <TextBlock Text="{Binding Etiqueta}" TextTrimming="CharacterEllipsis"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+
+                                    <CheckBox Grid.Column="1" Content="Incluir stock = 0 sin mínimo"
+                                              IsChecked="{Binding IncluirSinMinimoReposicion}"
+                                              FontSize="11" VerticalAlignment="Center"/>
+
+                                    <Button Grid.Column="2" Content="Actualizar"
+                                            Command="{Binding CargarStockBajoReposicionCommand}"
+                                            Height="32" Padding="12,0" FontSize="12"
+                                            Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="6"/>
+
+                                    <Button Grid.Column="4" Content="Exportar Pedido CSV"
+                                            Command="{Binding ExportarPedidoReposicionCsvCommand}"
+                                            Height="32" Padding="12,0" FontSize="12" FontWeight="SemiBold"
+                                            Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="6"/>
+
+                                    <Button Grid.Column="5" Content="Cargar en Compras"
+                                            Command="{Binding CargarReposicionEnComprasCommand}"
+                                            Height="32" Padding="14,0" FontSize="12" FontWeight="SemiBold"
+                                            Background="{DynamicResource AccentPrimary}" Foreground="White" CornerRadius="6"/>
+                                </Grid>
+                            </Border>
+
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
+                                        <Grid ColumnDefinitions="*,70,70,70,92,165,86" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="Producto" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Actual" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="2" Text="Mínimo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="Faltante" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="Últ. Costo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="5" Text="Proveedor habitual" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="6" Text="A pedir" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding ItemsReposicion}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:FaltanteReposicionItemViewModel">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,6">
+                                                        <Grid ColumnDefinitions="*,70,70,70,92,165,86" ColumnSpacing="8">
+                                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Descripcion}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding CodigoBarras}" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{Binding CantidadActual, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerText}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding StockMinimo, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Faltante, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding UltimoCosto, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="5" Text="{Binding UltimoProveedorNombre}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBox Grid.Column="6" Text="{Binding CantidadPedirTexto}" Height="28" FontSize="12" Padding="6,2" HorizontalContentAlignment="Right" VerticalContentAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Grid.Row="2" Text="{Binding MensajeReposicion}"
+                                       IsVisible="{Binding MensajeReposicion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+                        </Grid>
+                    </TabItem>
+                                            <TabItem Header="Rentabilidad e IVA" IsVisible="{Binding EsAdmin}">
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="12">
+                                <Grid ColumnDefinitions="130,130,Auto,*,Auto,Auto" ColumnSpacing="8">
+                                    <StackPanel Grid.Column="0" Spacing="3">
+                                        <TextBlock Text="Desde" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding RentabilidadDesdeTexto}" PlaceholderText="AAAA-MM-DD" Height="32"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <TextBlock Text="Hasta" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding RentabilidadHastaTexto}" PlaceholderText="AAAA-MM-DD" Height="32"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="2" Content="Calcular rentabilidad"
+                                            Command="{Binding CargarRentabilidadCommand}"
+                                            VerticalAlignment="Bottom" Height="32" Padding="14,0" FontWeight="SemiBold" CornerRadius="8"/>
+                                    <Button Grid.Column="4" Content="Libro IVA Ventas (CSV)"
+                                            Command="{Binding ExportarLibroIvaVentasCsvCommand}"
+                                            VerticalAlignment="Bottom" Height="32" Padding="12,0" CornerRadius="6"/>
+                                    <Button Grid.Column="5" Content="Libro IVA Compras (CSV)"
+                                            Command="{Binding ExportarLibroIvaComprasCsvCommand}"
+                                            VerticalAlignment="Bottom" Height="32" Padding="12,0" CornerRadius="6"/>
+                                </Grid>
+                            </Border>
+
+                            <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+                                <Border Grid.Column="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Ventas del período" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBlock Text="{Binding RentabilidadTotalVentasTexto}" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Costo de mercadería" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBlock Text="{Binding RentabilidadTotalCostosTexto}" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Ganancia bruta" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBlock Text="{Binding RentabilidadGananciaTotalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Grid.Column="3" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Margen global" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBlock Text="{Binding RentabilidadMargenGlobalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Border Grid.Row="2" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
+                                        <Grid ColumnDefinitions="2*,120,75,110,110,110,80" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="Producto" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Categoría" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Cant." FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="Ventas" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="4" Text="Costo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="5" Text="Ganancia" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="6" Text="Margen" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding RentabilidadProductos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:RentabilidadProductoDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,5">
+                                                        <Grid ColumnDefinitions="2*,120,75,110,110,110,80" ColumnSpacing="8">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Categoria}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding CantidadVendida, StringFormat='{}{0:0.###}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding VentaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding CostoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="5" Text="{Binding GananciaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="6" Text="{Binding MargenTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <TextBlock Grid.Row="3" Text="{Binding MensajeRentabilidad}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- Tab: Gastos Operativos y Resultado Neto Real -->
+                    <TabItem Header="Gastos y Resultado Neto">
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                            <Grid Grid.Row="0" ColumnDefinitions="130,130,Auto,*" ColumnSpacing="8">
+                                <TextBox Grid.Column="0" Text="{Binding GastoDesdeTexto}" PlaceholderText="Desde AAAA-MM-DD" Height="32" VerticalContentAlignment="Center"/>
+                                <TextBox Grid.Column="1" Text="{Binding GastoHastaTexto}" PlaceholderText="Hasta AAAA-MM-DD" Height="32" VerticalContentAlignment="Center"/>
+                                <Button Grid.Column="2" Content="Calcular resultado" Command="{Binding CargarGastosYResultadoNetoCommand}"
+                                        Background="{DynamicResource AccentPrimary}" Foreground="White" Height="32" Padding="14,0" FontWeight="SemiBold" CornerRadius="6"/>
+                            </Grid>
+
+                            <Grid Grid.Row="1" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="8">
+                                <Border Grid.Column="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel><TextBlock Text="Ventas" FontSize="11" Foreground="{DynamicResource TextSecondary}"/><TextBlock Text="{Binding NetoVentasTexto}" FontFamily="{StaticResource MonoFont}" FontSize="15" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="1" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel><TextBlock Text="Ganancia Bruta" FontSize="11" Foreground="{DynamicResource TextSecondary}"/><TextBlock Text="{Binding NetoGananciaBrutaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="15" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="2" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel><TextBlock Text="Gastos Operativos" FontSize="11" Foreground="{DynamicResource TextSecondary}"/><TextBlock Text="{Binding NetoGastosTexto}" FontFamily="{StaticResource MonoFont}" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="3" Background="{DynamicResource SuccessBg}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel><TextBlock Text="Resultado Neto Real" FontSize="11" Foreground="{DynamicResource SuccessText}"/><TextBlock Text="{Binding NetoResultadoFinalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource SuccessText}"/></StackPanel>
+                                </Border>
+                                <Border Grid.Column="4" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
+                                    <StackPanel><TextBlock Text="Margen Neto" FontSize="11" Foreground="{DynamicResource TextSecondary}"/><TextBlock Text="{Binding NetoMargenTexto}" FontFamily="{StaticResource MonoFont}" FontSize="15" FontWeight="Bold"/></StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <Grid Grid.Row="2" ColumnDefinitions="*,290" ColumnSpacing="12">
+                                <Border Grid.Column="0" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
+                                    <ScrollViewer>
+                                        <ItemsControl ItemsSource="{Binding GastosOperativos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:GastoOperativoDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,6">
+                                                        <Grid ColumnDefinitions="85,115,*,95,Auto" ColumnSpacing="6">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Fecha}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Categoria}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Descripcion}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Monto, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <Button Grid.Column="4" Content="✕"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EliminarGastoOperativoCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Classes="btn-danger" Padding="6,2" FontSize="10"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Border>
+
+                                <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Nuevo gasto operativo" FontSize="13.5" FontWeight="SemiBold"/>
+                                        <ComboBox ItemsSource="{Binding CategoriasGasto}" SelectedItem="{Binding GastoCategoriaSeleccionada}" HorizontalAlignment="Stretch"/>
+                                        <TextBox Text="{Binding GastoDescripcionTexto}" PlaceholderText="Ej: Factura de luz / Alquiler local" Height="32" VerticalContentAlignment="Center"/>
+                                        <TextBox Text="{Binding GastoMontoTexto}" PlaceholderText="Monto ($)" Height="32" VerticalContentAlignment="Center"/>
+                                        <ComboBox ItemsSource="{Binding MediosPagoGasto}" SelectedItem="{Binding GastoMedioPagoSeleccionado}" HorizontalAlignment="Stretch"/>
+                                        <Button Content="Registrar gasto" Command="{Binding CrearGastoOperativoCommand}"
+                                                Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                                Height="34" FontWeight="SemiBold" CornerRadius="6"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Grid.Row="3" Text="{Binding MensajeGastos}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

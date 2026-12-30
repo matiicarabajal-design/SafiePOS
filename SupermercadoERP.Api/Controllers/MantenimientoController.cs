@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
 using SupermercadoERP.Api.Services;
+using SupermercadoERP.Application.Mantenimiento;
 
 namespace SupermercadoERP.Api.Controllers;
 
@@ -10,16 +10,14 @@ namespace SupermercadoERP.Api.Controllers;
 [Authorize(Roles = "ADMIN")]
 public class MantenimientoController : ControllerBase
 {
-    private readonly IConfiguration _config;
+    private readonly ISistemaRepository _sistema;
     private readonly BackupService _backups;
 
-    public MantenimientoController(IConfiguration config, BackupService backups)
+    public MantenimientoController(ISistemaRepository sistema, BackupService backups)
     {
-        _config = config;
+        _sistema = sistema;
         _backups = backups;
     }
-
-    private string ConnStr => _config.GetConnectionString("DefaultConnection")!;
 
     [HttpGet("backups")]
     public IActionResult ListarBackups() => Ok(new
@@ -32,7 +30,7 @@ public class MantenimientoController : ControllerBase
     public async Task<IActionResult> CrearBackup()
     {
         var (ok, archivo, msg) = await _backups.EjecutarBackupAsync();
-        if (!ok) return BadRequest(new { error = msg });
+        if (!ok) return BadRequest(new { mensaje = msg });
         return Ok(new { archivo, mensaje = msg });
     }
 
@@ -43,33 +41,27 @@ public class MantenimientoController : ControllerBase
         return Ok(new { valido, detalle });
     }
 
+    [HttpPost("backups/{nombre}/restaurar")]
+    public async Task<IActionResult> RestaurarBackup(string nombre)
+    {
+        var (ok, mensaje) = await _backups.RestaurarBackupAsync(nombre);
+        if (!ok) return BadRequest(new { mensaje });
+        return Ok(new { mensaje });
+    }
+
     [HttpGet("diagnostico")]
     public async Task<IActionResult> Diagnostico()
     {
-        string pgVersion = "desconocida";
-        long totalVentas = 0, totalProductos = 0;
-
-        await using (var conn = new NpgsqlConnection(ConnStr))
-        {
-            await conn.OpenAsync();
-            await using (var cmd = new NpgsqlCommand("SELECT version();", conn))
-                pgVersion = (await cmd.ExecuteScalarAsync())?.ToString() ?? "desconocida";
-
-            await using (var cmd = new NpgsqlCommand("SELECT COUNT(*) FROM public.ventas;", conn))
-                totalVentas = Convert.ToInt64(await cmd.ExecuteScalarAsync());
-
-            await using (var cmd = new NpgsqlCommand("SELECT COUNT(*) FROM public.productos;", conn))
-                totalProductos = Convert.ToInt64(await cmd.ExecuteScalarAsync());
-        }
+        var db = await _sistema.ObtenerDiagnosticoDbAsync();
 
         return Ok(new
         {
             fechaServidor = DateTimeOffset.Now,
             sistemaOperativo = Environment.OSVersion.ToString(),
             dotnetVersion = Environment.Version.ToString(),
-            postgresVersion = pgVersion,
-            totalVentas,
-            totalProductos,
+            postgresVersion = db.PostgresVersion,
+            totalVentas = db.TotalVentas,
+            totalProductos = db.TotalProductos,
             carpetaBackups = _backups.CarpetaBackups,
             cantidadBackups = _backups.ListarBackups().Count,
             carpetaLogs = FileLogService.CarpetaLogs,

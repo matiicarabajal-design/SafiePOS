@@ -110,7 +110,7 @@ public static class TicketService
     {
         var carpeta = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SupermercadoERP",
+            "SafiePOS",
             "tickets");
         Directory.CreateDirectory(carpeta);
 
@@ -204,6 +204,146 @@ public static class TicketService
         sb.AppendLine("</body>");
         sb.AppendLine("</html>");
 
+        return sb.ToString();
+    }
+
+    public static string GenerarYAbrirFacturaA4(
+        VentaDetalleDto venta,
+        ConfiguracionFiscalDto? fiscal = null,
+        ComprobanteFiscalDto? comprobante = null,
+        string nombreComercio = "SUPERMERCADO ERP")
+    {
+        var carpeta = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "SafiePOS",
+            "facturas_a4");
+        Directory.CreateDirectory(carpeta);
+
+        var prefijo = comprobante is not null ? $"comp_{comprobante.Letra}_{comprobante.NumeroComprobante}" : $"venta_{venta.Id}";
+        var archivo = Path.Combine(carpeta, $"{prefijo}.html");
+        var html = ConstruirHtmlFacturaA4(venta, fiscal, comprobante, nombreComercio);
+        File.WriteAllText(archivo, html, Encoding.UTF8);
+
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            Process.Start(new ProcessStartInfo { FileName = archivo, UseShellExecute = true });
+        }
+        else
+        {
+            Process.Start(new ProcessStartInfo { FileName = "xdg-open", Arguments = archivo, UseShellExecute = false });
+        }
+
+        return archivo;
+    }
+
+    public static string ConstruirHtmlFacturaA4(
+        VentaDetalleDto venta,
+        ConfiguracionFiscalDto? fiscal,
+        ComprobanteFiscalDto? comprobante,
+        string nombreComercio = "SUPERMERCADO ERP")
+    {
+        var cultura = new CultureInfo("es-AR");
+        var razon = WebUtility.HtmlEncode(!string.IsNullOrWhiteSpace(fiscal?.RazonSocial) ? fiscal.RazonSocial : nombreComercio);
+        var cuit = WebUtility.HtmlEncode(fiscal?.Cuit ?? "-");
+        var condIva = WebUtility.HtmlEncode(fiscal?.CondicionIva ?? "CONSUMIDOR FINAL");
+        var domicilio = WebUtility.HtmlEncode(fiscal?.DomicilioComercial ?? "-");
+        var iibb = WebUtility.HtmlEncode(fiscal?.IngresosBrutos ?? "-");
+        var inicioAct = WebUtility.HtmlEncode(fiscal?.InicioActividades ?? "-");
+
+        var letra = comprobante?.Letra ?? "X";
+        var codAfip = comprobante is not null ? $"COD. {comprobante.TipoComprobanteAfip:D3}" : "NO FISCAL";
+        var esNc = comprobante?.TipoComprobanteAfip is 3 or 8 or 13;
+        var tituloComp = comprobante is null
+            ? "COMPROBANTE DE VENTA"
+            : (esNc ? "NOTA DE CRÉDITO" : "FACTURA");
+        var numeroComp = comprobante is not null
+            ? $"{comprobante.PuntoVenta:D4}-{comprobante.NumeroComprobante:D8}"
+            : $"0000-{venta.Id:D8}";
+        var fechaStr = comprobante?.FechaEmision ?? venta.CreadoEn.ToLocalTime().ToString("dd/MM/yyyy");
+        var clienteNombre = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(venta.ClienteNombre) ? "Consumidor Final" : venta.ClienteNombre);
+
+        // Si es Factura/NC A, desglosar neto e IVA 21% estimado en el resumen
+        var esLetraA = string.Equals(letra, "A", StringComparison.OrdinalIgnoreCase);
+        var netoA = esLetraA ? Math.Round(venta.Total / 1.21m, 2, MidpointRounding.AwayFromZero) : venta.Subtotal;
+        var ivaA = esLetraA ? Math.Round(venta.Total - netoA, 2, MidpointRounding.AwayFromZero) : 0m;
+
+        var sb = new StringBuilder();
+        sb.AppendLine("<!DOCTYPE html>");
+        sb.AppendLine("<html lang=\"es\">");
+        sb.AppendLine("<head>");
+        sb.AppendLine("<meta charset=\"utf-8\" />");
+        sb.AppendLine($"<title>{tituloComp} {letra} {numeroComp}</title>");
+        sb.AppendLine("<style>");
+        sb.AppendLine("@page { size: A4; margin: 12mm; }");
+        sb.AppendLine("body { font-family: 'Segoe UI', Arial, sans-serif; color: #111; margin: 0; padding: 16px; background: #fff; font-size: 13px; }");
+        sb.AppendLine(".sheet { max-width: 820px; margin: 0 auto; border: 1.5px solid #1e293b; padding: 20px; }");
+        sb.AppendLine(".header { display: grid; grid-template-columns: 1fr 90px 1fr; border-bottom: 1.5px solid #1e293b; padding-bottom: 14px; gap: 12px; }");
+        sb.AppendLine(".letra-box { border: 2px solid #1e293b; text-align: center; padding: 6px; align-self: start; }");
+        sb.AppendLine(".letra { font-size: 36px; font-weight: 800; line-height: 1; }");
+        sb.AppendLine(".cod { font-size: 10px; font-weight: 700; margin-top: 4px; }");
+        sb.AppendLine(".emisor h1 { margin: 0 0 6px 0; font-size: 20px; }");
+        sb.AppendLine(".meta { text-align: right; }");
+        sb.AppendLine(".meta h2 { margin: 0 0 6px 0; font-size: 18px; }");
+        sb.AppendLine(".receptor { padding: 10px 0; border-bottom: 1px solid #cbd5e1; display: flex; justify-content: space-between; }");
+        sb.AppendLine("table { width: 100%; border-collapse: collapse; margin-top: 14px; }");
+        sb.AppendLine("th { background: #f1f5f9; border-bottom: 1.5px solid #1e293b; padding: 8px; text-align: left; font-size: 12px; }");
+        sb.AppendLine("td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; }");
+        sb.AppendLine(".right { text-align: right; }");
+        sb.AppendLine(".totales { margin-top: 16px; margin-left: auto; width: 320px; border-top: 1.5px solid #1e293b; padding-top: 8px; }");
+        sb.AppendLine(".tot-row { display: flex; justify-content: space-between; padding: 3px 0; }");
+        sb.AppendLine(".tot-final { font-size: 17px; font-weight: 800; border-top: 1px solid #94a3b8; margin-top: 4px; padding-top: 6px; }");
+        sb.AppendLine(".fiscal-footer { margin-top: 22px; border-top: 1.5px solid #1e293b; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; }");
+        sb.AppendLine(".cae-box { font-family: monospace; font-size: 13px; }");
+        sb.AppendLine(".btn-print { margin-top: 16px; text-align: center; }");
+        sb.AppendLine(".btn-print button { padding: 10px 24px; font-size: 14px; font-weight: 600; background: #059669; color: #fff; border: none; border-radius: 6px; cursor: pointer; }");
+        sb.AppendLine("@media print { .no-print { display: none; } body { padding: 0; } .sheet { border: none; } }");
+        sb.AppendLine("</style>");
+        sb.AppendLine("</head>");
+        sb.AppendLine("<body>");
+        sb.AppendLine("<div class=\"sheet\">");
+
+        sb.AppendLine("<div class=\"header\">");
+        sb.AppendLine($"<div class=\"emisor\"><h1>{razon}</h1><div>Domicilio: {domicilio}</div><div>Condición IVA: <strong>{condIva}</strong></div></div>");
+        sb.AppendLine($"<div class=\"letra-box\"><div class=\"letra\">{WebUtility.HtmlEncode(letra)}</div><div class=\"cod\">{WebUtility.HtmlEncode(codAfip)}</div></div>");
+        sb.AppendLine($"<div class=\"meta\"><h2>{tituloComp}</h2><div><strong>N° {WebUtility.HtmlEncode(numeroComp)}</strong></div><div>Fecha: {WebUtility.HtmlEncode(fechaStr)}</div><div>CUIT: {cuit}</div><div>IIBB: {iibb} · Inicio Act.: {inicioAct}</div></div>");
+        sb.AppendLine("</div>");
+
+        sb.AppendLine($"<div class=\"receptor\"><div><strong>Cliente:</strong> {clienteNombre}</div><div><strong>Venta:</strong> #{venta.Id} · <strong>Caja:</strong> #{venta.CajaId}</div></div>");
+
+        sb.AppendLine("<table><thead><tr><th>Descripción</th><th class=\"right\">Cant.</th><th class=\"right\">Precio Unit.</th><th class=\"right\">Desc.</th><th class=\"right\">Subtotal</th></tr></thead><tbody>");
+        foreach (var item in venta.Items)
+        {
+            sb.AppendLine($"<tr><td>{WebUtility.HtmlEncode(item.Descripcion)}</td><td class=\"right\">{item.Cantidad:0.###}</td><td class=\"right\">{item.PrecioUnitario.ToString("C2", cultura)}</td><td class=\"right\">{item.Descuento.ToString("C2", cultura)}</td><td class=\"right\"><strong>{item.Subtotal.ToString("C2", cultura)}</strong></td></tr>");
+        }
+        sb.AppendLine("</tbody></table>");
+
+        sb.AppendLine("<div class=\"totales\">");
+        if (esLetraA)
+        {
+            sb.AppendLine($"<div class=\"tot-row\"><span>Importe Neto Gravado</span><span>{netoA.ToString("C2", cultura)}</span></div>");
+            sb.AppendLine($"<div class=\"tot-row\"><span>IVA 21%</span><span>{ivaA.ToString("C2", cultura)}</span></div>");
+        }
+        else
+        {
+            sb.AppendLine($"<div class=\"tot-row\"><span>Subtotal</span><span>{venta.Subtotal.ToString("C2", cultura)}</span></div>");
+        }
+        if (venta.Descuento > 0m)
+            sb.AppendLine($"<div class=\"tot-row\"><span>Descuento</span><span>-{venta.Descuento.ToString("C2", cultura)}</span></div>");
+        sb.AppendLine($"<div class=\"tot-row tot-final\"><span>TOTAL</span><span>{venta.Total.ToString("C2", cultura)}</span></div>");
+        sb.AppendLine("</div>");
+
+        if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
+        {
+            var qrSafe = WebUtility.HtmlEncode(comprobante.QrUrl ?? string.Empty);
+            sb.AppendLine("<div class=\"fiscal-footer\">");
+            sb.AppendLine($"<div style=\"font-size:11px; color:#475569;\"><strong>Comprobante Autorizado ARCA / AFIP</strong><br/>Modo: {WebUtility.HtmlEncode(comprobante.Modo)}<br/>Verificación QR: <a href=\"{qrSafe}\">{qrSafe}</a></div>");
+            sb.AppendLine($"<div class=\"cae-box\"><div><strong>CAE N°:</strong> {WebUtility.HtmlEncode(comprobante.Cae)}</div><div><strong>Vto. CAE:</strong> {WebUtility.HtmlEncode(comprobante.CaeVencimiento ?? "-")}</div></div>");
+            sb.AppendLine("</div>");
+        }
+
+        sb.AppendLine("</div>");
+        sb.AppendLine("<div class=\"btn-print no-print\"><button onclick=\"window.print()\">Imprimir / Guardar como PDF A4</button></div>");
+        sb.AppendLine("</body></html>");
         return sb.ToString();
     }
 }

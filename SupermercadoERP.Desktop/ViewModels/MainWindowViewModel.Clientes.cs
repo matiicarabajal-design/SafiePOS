@@ -111,6 +111,7 @@ public partial class MainWindowViewModel
 
     // --- Selección de cliente en el POS ---
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarAdvertenciaTopeDniArca))]
     private ClienteDto? _clientePosSeleccionado;
 
     public bool MostrarSelectorClientePos =>

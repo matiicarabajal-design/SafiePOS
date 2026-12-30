@@ -18,7 +18,8 @@ public class AuthRepository : IAuthRepository
         await conn.OpenAsync();
 
         const string sql = """
-                           SELECT u.id, u.username, u.password_hash, r.nombre, u.activo
+                           SELECT u.id, u.username, u.password_hash, r.nombre, u.activo,
+                                  COALESCE(u.intentos_fallidos, 0), u.bloqueado_hasta
                            FROM usuarios u
                            INNER JOIN roles r ON r.id = u.rol_id
                            WHERE u.username = @username;
@@ -36,7 +37,9 @@ public class AuthRepository : IAuthRepository
             reader.GetString(1),
             reader.GetString(2),
             reader.GetString(3),
-            reader.GetBoolean(4)
+            reader.GetBoolean(4),
+            reader.GetInt32(5),
+            reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6)
         );
     }
 
@@ -140,5 +143,54 @@ public class AuthRepository : IAuthRepository
         cmd.Parameters.AddWithValue("hash", nuevoHash);
 
         return await cmd.ExecuteNonQueryAsync() > 0;
+    }
+
+    public async Task<(int IntentosFallidos, DateTimeOffset? BloqueadoHasta)> RegistrarIntentoFallidoAsync(
+        long usuarioId, int maxIntentos, TimeSpan duracionBloqueo)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+                           UPDATE usuarios
+                           SET intentos_fallidos = COALESCE(intentos_fallidos, 0) + 1,
+                               bloqueado_hasta = CASE
+                                   WHEN COALESCE(intentos_fallidos, 0) + 1 >= @max_intentos
+                                   THEN now() + @duracion
+                                   ELSE bloqueado_hasta
+                               END
+                           WHERE id = @id
+                           RETURNING intentos_fallidos, bloqueado_hasta;
+                           """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", usuarioId);
+        cmd.Parameters.AddWithValue("max_intentos", Math.Max(1, maxIntentos));
+        cmd.Parameters.AddWithValue("duracion", duracionBloqueo);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return (0, null);
+
+        return (
+            reader.GetInt32(0),
+            reader.IsDBNull(1) ? null : reader.GetFieldValue<DateTimeOffset>(1)
+        );
+    }
+
+    public async Task ResetearIntentosFallidosAsync(long usuarioId)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+                           UPDATE usuarios
+                           SET intentos_fallidos = 0, bloqueado_hasta = NULL
+                           WHERE id = @id;
+                           """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", usuarioId);
+        await cmd.ExecuteNonQueryAsync();
     }
 }

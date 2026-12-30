@@ -49,6 +49,7 @@ public partial class MainWindowViewModel
         MensajeMantenimiento = string.Empty;
 
         var lista = await _api.ObtenerBackupsAsync();
+        await CargarConfiguracionOperativaAsync();
         if (lista is not null)
         {
             CarpetaBackupsTexto = lista.Carpeta;
@@ -89,5 +90,44 @@ public partial class MainWindowViewModel
         MensajeMantenimiento = valido
             ? $"OK ({backup.Nombre}): {detalle}"
             : $"FALLO ({backup.Nombre}): {detalle}";
+    }
+
+    [ObservableProperty] private BackupArchivoDto? _backupPendienteRestaurar;
+    [ObservableProperty] private bool _mostrarConfirmacionRestaurarBackup;
+    [ObservableProperty] private string _textoConfirmacionRestaurarBackup = string.Empty;
+
+    [RelayCommand]
+    private void SolicitarRestaurarBackup(BackupArchivoDto? backup)
+    {
+        if (backup is null || !EsAdmin) return;
+        BackupPendienteRestaurar = backup;
+        TextoConfirmacionRestaurarBackup = $"¿Restaurar '{backup.Nombre}'? Se generará un respaldo preventivo automático antes de sobrescribir la base actual.";
+        MostrarConfirmacionRestaurarBackup = true;
+    }
+
+    [RelayCommand]
+    private void CancelarRestaurarBackup()
+    {
+        BackupPendienteRestaurar = null;
+        MostrarConfirmacionRestaurarBackup = false;
+        TextoConfirmacionRestaurarBackup = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmarRestaurarBackupAsync()
+    {
+        if (BackupPendienteRestaurar is null || !EsAdmin) return;
+        var nombre = BackupPendienteRestaurar.Nombre;
+        MostrarConfirmacionRestaurarBackup = false;
+        BackupPendienteRestaurar = null;
+        MensajeMantenimiento = $"Restaurando '{nombre}' (creando respaldo preventivo primero)...";
+
+        var (ok, mensaje) = await _api.RestaurarBackupAsync(nombre);
+        MensajeMantenimiento = ok ? mensaje : $"Error al restaurar: {mensaje}";
+        if (ok)
+        {
+            await CargarMantenimientoAsync();
+            await CargarDashboardAsync();
+        }
     }
 }

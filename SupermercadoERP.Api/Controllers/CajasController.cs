@@ -1,3 +1,4 @@
+using SupermercadoERP.Api.Services;
 using System.Globalization;
 using System.Text;
 using System.IdentityModel.Tokens.Jwt;
@@ -5,6 +6,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SupermercadoERP.Application.Cajas;
+using SupermercadoERP.Application.Configuracion;
 
 namespace SupermercadoERP.Api.Controllers;
 
@@ -14,10 +16,17 @@ namespace SupermercadoERP.Api.Controllers;
 public class CajasController : ControllerBase
 {
     private readonly ICajaRepository _repository;
+    private readonly SupervisorTokenService _supervisorTokens;
+    private readonly IConfiguracionOperativaRepository _configOperativa;
 
-    public CajasController(ICajaRepository repository)
+    public CajasController(
+        ICajaRepository repository,
+        SupervisorTokenService supervisorTokens,
+        IConfiguracionOperativaRepository configOperativa)
     {
         _repository = repository;
+        _supervisorTokens = supervisorTokens;
+        _configOperativa = configOperativa;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -41,7 +50,17 @@ public class CajasController : ControllerBase
     [HttpGet("historial")]
     public async Task<IActionResult> ObtenerHistorial([FromQuery] int limite = 30)
     {
-        var lista = await _repository.ObtenerHistorialAsync(limite);
+        var esAdmin = User.IsInRole("ADMIN");
+        long? filtroUsuarioId = null;
+        if (!esAdmin)
+        {
+            var usuarioId = ObtenerUsuarioIdDesdeToken();
+            if (usuarioId is null)
+                return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+            filtroUsuarioId = usuarioId.Value;
+        }
+
+        var lista = await _repository.ObtenerHistorialAsync(limite, filtroUsuarioId);
         return Ok(lista);
     }
 
@@ -113,12 +132,24 @@ public class CajasController : ControllerBase
         if (caja is null)
             return NotFound(new { mensaje = $"No existe una caja con ID {id}." });
 
-        var esAdmin = User.IsInRole("ADMIN");
-        if (!esAdmin && caja.UsuarioId != usuarioId.Value)
+        var esSupervisorOAdmin = User.IsInRole("ADMIN") || User.IsInRole("SUPERVISOR");
+        if (!esSupervisorOAdmin && caja.UsuarioId != usuarioId.Value)
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
-                mensaje = "Solo el cajero de esta caja o un ADMIN puede consultar su arqueo."
+                mensaje = "Solo el cajero de esta caja o un ADMIN/SUPERVISOR puede consultar su arqueo."
             });
+
+        if (!esSupervisorOAdmin && string.Equals(caja.Estado, "ABIERTA", StringComparison.OrdinalIgnoreCase))
+        {
+            var cfg = await _configOperativa.ObtenerAsync();
+            if (cfg.ArqueoCiegoCajero)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    mensaje = "Arqueo ciego activo: cerrá el turno ingresando el efectivo contado para ver el resumen."
+                });
+            }
+        }
 
         var arqueo = await _repository.ObtenerArqueoAsync(id);
         return arqueo is null ? NotFound() : Ok(arqueo);
@@ -181,11 +212,22 @@ public class CajasController : ControllerBase
             return NotFound(new { mensaje = $"No existe una caja con ID {id}." });
 
         var esAdmin = User.IsInRole("ADMIN");
-        if (!esAdmin && caja.UsuarioId != usuarioId.Value)
+        var esSupervisor = User.IsInRole("SUPERVISOR");
+        if (!esAdmin && !esSupervisor && caja.UsuarioId != usuarioId.Value)
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
-                mensaje = "Solo el cajero de esta caja o un ADMIN puede registrar movimientos."
+                mensaje = "Solo el cajero de esta caja o un ADMIN/SUPERVISOR puede registrar movimientos."
             });
+
+        if (tipo == "EGRESO" && !esAdmin && !esSupervisor)
+        {
+            var supToken = Request.Headers["X-Supervisor-Token"].FirstOrDefault();
+            if (!_supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out _))
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    mensaje = "Los egresos de caja requieren autorización de supervisor."
+                });
+        }
 
         try
         {

@@ -67,6 +67,44 @@ public partial class MainWindowViewModel
         ProductosTabIndex = 8;
     }
 
+    [ObservableProperty] private string _recNumeroLote = string.Empty;
+    [ObservableProperty] private string _recFechaVencimientoTexto = string.Empty;
+    [ObservableProperty] private bool _estaBuscandoOpenFoodFacts;
+
+    [RelayCommand]
+    private async Task BuscarEnOpenFoodFactsAsync()
+    {
+        var cod = (RecCodigoBarras ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cod))
+        {
+            MensajeRecepcionRapida = "Ingresá o escaneá un código de barras antes de consultar Open Food Facts.";
+            return;
+        }
+
+        EstaBuscandoOpenFoodFacts = true;
+        MensajeRecepcionRapida = "Consultando Open Food Facts...";
+        try
+        {
+            var info = await OpenFoodFactsService.BuscarPorCodigoAsync(cod);
+            if (info is null)
+            {
+                MensajeRecepcionRapida = $"No se encontró '{cod}' en Open Food Facts (o sin conexión). Podés cargarlo manualmente.";
+                return;
+            }
+
+            RecDescripcion = info.Descripcion;
+            if (!string.IsNullOrWhiteSpace(info.Marca))
+                RecMarca = info.Marca;
+
+            MensajeRecepcionRapida = $"Autocompletado desde Open Food Facts: {info.Descripcion}";
+            MostrarToast("Open Food Facts", $"Encontrado: {info.Descripcion}", ToastTipo.Exito);
+        }
+        finally
+        {
+            EstaBuscandoOpenFoodFacts = false;
+        }
+    }
+
     [RelayCommand]
     private void IrARecepcionNuevoProducto()
     {
@@ -79,6 +117,8 @@ public partial class MainWindowViewModel
         RecStockMinimoTexto = "0";
         RecCantidadTexto = "1";
         RecCostoUnitarioTexto = string.Empty;
+        RecNumeroLote = string.Empty;
+        RecFechaVencimientoTexto = string.Empty;
         RecStockActualTexto = "Nuevo producto";
         MensajeRecepcionRapida = string.Empty;
         RecalcularPrecioRecepcion();
@@ -232,6 +272,37 @@ public partial class MainWindowViewModel
             OnRecepcionGuardada?.Invoke();
             await CargarProductosAsync();
             await ActualizarContadorStockBajoAsync();
+
+            var vtoTxt = (RecFechaVencimientoTexto ?? string.Empty).Trim();
+            if (!string.IsNullOrWhiteSpace(vtoTxt))
+            {
+                var formatos = new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd", "dd-MM-yyyy" };
+                if (DateOnly.TryParseExact(vtoTxt, formatos, CultureInfo.InvariantCulture, DateTimeStyles.None, out var fechaVto))
+                {
+                    var prodGuardado = Productos.FirstOrDefault(p => string.Equals(p.CodigoBarras, cod, StringComparison.OrdinalIgnoreCase));
+                    if (prodGuardado is not null)
+                    {
+                        var numLote = string.IsNullOrWhiteSpace(RecNumeroLote)
+                            ? $"LOTE-{DateTime.Now:yyyyMMdd}"
+                            : RecNumeroLote.Trim();
+                        var (okLote, errLote) = await _api.CrearLoteAsync(new CrearLoteRequest(
+                            prodGuardado.Id,
+                            numLote,
+                            fechaVto,
+                            Math.Max(0m, cant),
+                            "Alta desde Recepción rápida"
+                        ));
+                        if (okLote)
+                            MensajeRecepcionRapida += $" | Lote {numLote} (vto. {fechaVto:dd/MM/yyyy}) registrado.";
+                        else
+                            MensajeRecepcionRapida += $" | Aviso lote: {errLote}";
+                    }
+                }
+                else
+                {
+                    MensajeRecepcionRapida += " | Formato de vencimiento inválido (usá dd/MM/aaaa).";
+                }
+            }
             RecCodigoBarras = string.Empty;
             RecDescripcion = string.Empty;
             RecMarca = string.Empty;
@@ -239,6 +310,8 @@ public partial class MainWindowViewModel
             RecStockMinimoTexto = "0";
             RecCantidadTexto = "1";
             RecCostoUnitarioTexto = string.Empty;
+        RecNumeroLote = string.Empty;
+        RecFechaVencimientoTexto = string.Empty;
             RecStockActualTexto = "Nuevo producto";
             RecalcularPrecioRecepcion();
         }

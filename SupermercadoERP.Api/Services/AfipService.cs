@@ -49,16 +49,18 @@ public class AfipService
 {
     private readonly IConfiguration _config;
     private readonly IHttpClientFactory _httpFactory;
+    private readonly SecretProtector _secrets;
 
     private const string WsaaHomoUrl = "https://wsaahomo.afip.gov.ar/ws/services/LoginCms";
     private const string WsaaProdUrl = "https://wsaa.afip.gov.ar/ws/services/LoginCms";
     private const string WsfeHomoUrl = "https://wswhomo.afip.gov.ar/wsfev1/service.asmx";
     private const string WsfeProdUrl = "https://servicios1.afip.gov.ar/wsfev1/service.asmx";
 
-    public AfipService(IConfiguration config, IHttpClientFactory httpFactory)
+    public AfipService(IConfiguration config, IHttpClientFactory httpFactory, SecretProtector secrets)
     {
         _config = config;
         _httpFactory = httpFactory;
+        _secrets = secrets;
     }
 
     private string ConnStr => _config.GetConnectionString("DefaultConnection")
@@ -86,6 +88,37 @@ public class AfipService
         "NO_ALCANZADO" or "IVA_NO_ALCANZADO" => 15,
         _ => 5
     };
+
+    public static string? ValidarIdentificacionReceptor(
+        decimal importeTotal, short docTipo, long docNro, decimal topeSinDni)
+    {
+        if (topeSinDni > 0m && importeTotal > topeSinDni && (docTipo == 99 || docNro <= 0))
+            return $"Por normativa ARCA, las facturas superiores a ${topeSinDni:N2} requieren identificar al cliente con DNI o CUIT.";
+        return null;
+    }
+
+    public static (decimal Neto, decimal Iva, decimal Exento, decimal Tributos, decimal Total) CalcularImportesProporcionalesNc(
+        decimal origNeto, decimal origIva, decimal origExento, decimal origTrib, decimal origTotal, decimal montoParcial)
+    {
+        if (origTotal <= 0m || montoParcial <= 0m || montoParcial >= origTotal)
+            return (origNeto, origIva, origExento, origTrib, origTotal);
+
+        var ratio = montoParcial / origTotal;
+        var total = Math.Round(montoParcial, 2, MidpointRounding.AwayFromZero);
+        var neto = Math.Round(origNeto * ratio, 2, MidpointRounding.AwayFromZero);
+        var iva = Math.Round(origIva * ratio, 2, MidpointRounding.AwayFromZero);
+        var exento = Math.Round(origExento * ratio, 2, MidpointRounding.AwayFromZero);
+        var trib = Math.Round(origTrib * ratio, 2, MidpointRounding.AwayFromZero);
+
+        var diff = Math.Round(total - (neto + iva + exento + trib), 2, MidpointRounding.AwayFromZero);
+        if (diff != 0m)
+        {
+            if (neto > 0m || exento == 0m) neto += diff;
+            else exento += diff;
+        }
+
+        return (neto, iva, exento, trib, total);
+    }
 
     public static string GenerarQrUrlAfip(
         long cuitEmisor, int puntoVenta, short tipoCmp, long nroCmp,
@@ -190,7 +223,7 @@ public class AfipService
             puntoVenta = r.GetInt32(2);
             modoAfip = r.GetString(3);
             pfxPath = r.IsDBNull(4) ? null : r.GetString(4);
-            pfxPass = r.IsDBNull(5) ? null : r.GetString(5);
+            pfxPass = r.IsDBNull(5) ? null : _secrets.Unprotect(r.GetString(5));
             wsaaToken = r.IsDBNull(6) ? null : r.GetString(6);
             wsaaSign = r.IsDBNull(7) ? null : r.GetString(7);
             wsaaExp = r.IsDBNull(8) ? null : r.GetDateTime(8);
@@ -231,15 +264,28 @@ public class AfipService
             }
         }
 
-        // 4. Desglose de IVA por alícuota desde venta_items + productos
+        // 3.1 Validar tope ARCA de Consumidor Final sin DNI/CUIT
+        decimal topeSinDni = 344488m;
+        await using (var cmdTope = new NpgsqlCommand("SELECT tope_consumidor_final_sin_dni FROM public.configuracion_operativa WHERE id = 1;", conn))
+        {
+            var tObj = await cmdTope.ExecuteScalarAsync(ct);
+            if (tObj is not null && tObj != DBNull.Value)
+                topeSinDni = Convert.ToDecimal(tObj);
+        }
+
+        var errorId = ValidarIdentificacionReceptor(totalVenta, docTipo, docNro, topeSinDni);
+        if (errorId is not null)
+            throw new InvalidOperationException(errorId);
+
+        // 4. Desglose de IVA por alícuota desde venta_detalles + productos
         decimal impNeto = 0m, impIva = 0m, impExento = 0m, impTributos = 0m;
         var alicuotas = new Dictionary<int, (decimal BaseImp, decimal Importe)>();
 
         await using (var cmd = new NpgsqlCommand(@"
-            SELECT vi.subtotal, COALESCE(p.iva_porcentaje, 21.00), COALESCE(p.impuesto_interno_porcentaje, 0.00)
-            FROM public.venta_items vi
-            JOIN public.productos p ON p.id = vi.producto_id
-            WHERE vi.venta_id = @vid;", conn))
+            SELECT vd.subtotal, COALESCE(vd.iva_porcentaje, p.iva_porcentaje, 21.00), COALESCE(p.impuesto_interno_porcentaje, 0.00)
+            FROM public.venta_detalles vd
+            JOIN public.productos p ON p.id = vd.producto_id
+            WHERE vd.venta_id = @vid;", conn))
         {
             cmd.Parameters.AddWithValue("vid", ventaId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -305,7 +351,7 @@ public class AfipService
     }
 
     public async Task<ResultadoComprobanteFiscal?> EmitirNotaCreditoSiCorrespondeAsync(
-        long ventaId, long? devolucionId = null, CancellationToken ct = default)
+        long ventaId, long? devolucionId = null, CancellationToken ct = default, decimal? montoParcial = null)
     {
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync(ct);
@@ -318,24 +364,32 @@ public class AfipService
         var tieneFactura = await chk.ExecuteScalarAsync(ct);
         if (tieneFactura is null) return null;
 
-        return await EmitirNotaCreditoVentaAsync(ventaId, devolucionId, ct);
+        return await EmitirNotaCreditoVentaAsync(ventaId, devolucionId, ct, montoParcial);
     }
 
     public async Task<ResultadoComprobanteFiscal> EmitirNotaCreditoVentaAsync(
-        long ventaId, long? devolucionId = null, CancellationToken ct = default)
+        long ventaId, long? devolucionId = null, CancellationToken ct = default, decimal? montoParcial = null)
     {
         await using var conn = new NpgsqlConnection(ConnStr);
         await conn.OpenAsync(ct);
 
-        // 1. Verificar si ya existe una NC aprobada para esta venta/devolución
-        await using (var chk = new NpgsqlCommand(@"
-            SELECT id, tipo_comprobante_afip, letra, punto_venta, numero_comprobante, cae, cae_vencimiento,
-                   importe_neto, importe_iva, importe_exento, importe_tributos, importe_total, qr_url, modo, resultado, observaciones
-            FROM public.comprobantes_fiscales
-            WHERE venta_id = @vid AND comprobante_asociado_id IS NOT NULL AND resultado = 'APROBADO'
-            ORDER BY id DESC LIMIT 1;", conn))
+        // 1. Verificar si ya existe una NC aprobada para esta venta (o para esta devolución puntual)
+        var sqlChkNc = devolucionId.HasValue
+            ? @"SELECT id, tipo_comprobante_afip, letra, punto_venta, numero_comprobante, cae, cae_vencimiento,
+                       importe_neto, importe_iva, importe_exento, importe_tributos, importe_total, qr_url, modo, resultado, observaciones
+                FROM public.comprobantes_fiscales
+                WHERE venta_id = @vid AND devolucion_id = @did AND comprobante_asociado_id IS NOT NULL AND resultado = 'APROBADO'
+                ORDER BY id DESC LIMIT 1;"
+            : @"SELECT id, tipo_comprobante_afip, letra, punto_venta, numero_comprobante, cae, cae_vencimiento,
+                       importe_neto, importe_iva, importe_exento, importe_tributos, importe_total, qr_url, modo, resultado, observaciones
+                FROM public.comprobantes_fiscales
+                WHERE venta_id = @vid AND devolucion_id IS NULL AND comprobante_asociado_id IS NOT NULL AND resultado = 'APROBADO'
+                ORDER BY id DESC LIMIT 1;";
+
+        await using (var chk = new NpgsqlCommand(sqlChkNc, conn))
         {
             chk.Parameters.AddWithValue("vid", ventaId);
+            if (devolucionId.HasValue) chk.Parameters.AddWithValue("did", devolucionId.Value);
             var yaEmitida = await LeerComprobanteAsync(chk, ct);
             if (yaEmitida is not null) return yaEmitida;
         }
@@ -391,7 +445,7 @@ public class AfipService
             condEmisor = r.GetString(1);
             modoAfip = r.GetString(2);
             pfxPath = r.IsDBNull(3) ? null : r.GetString(3);
-            pfxPass = r.IsDBNull(4) ? null : r.GetString(4);
+            pfxPass = r.IsDBNull(4) ? null : _secrets.Unprotect(r.GetString(4));
             wsaaToken = r.IsDBNull(5) ? null : r.GetString(5);
             wsaaSign = r.IsDBNull(6) ? null : r.GetString(6);
             wsaaExp = r.IsDBNull(7) ? null : r.GetDateTime(7);
@@ -399,6 +453,14 @@ public class AfipService
 
         if (!long.TryParse(cuitStr, out var cuitEmisor))
             throw new InvalidOperationException("CUIT del emisor inválido en configuración fiscal.");
+
+        // Si es devolución parcial, prorratear neto/IVA/exento/tributos exactamente sobre montoParcial
+        var esParcial = montoParcial.HasValue && montoParcial.Value > 0m && montoParcial.Value < impTotal;
+        if (esParcial)
+        {
+            (impNeto, impIva, impExento, impTrib, impTotal) = CalcularImportesProporcionalesNc(
+                impNeto, impIva, impExento, impTrib, impTotal, montoParcial!.Value);
+        }
 
         // Respetar el mismo modo que la factura original si era SIMULADO
         var modoEfectivo = origModo == "SIMULADO" ? "SIMULADO" : modoAfip;
@@ -415,7 +477,7 @@ public class AfipService
             pfxPath, pfxPass, wsaaToken, wsaaSign, wsaaExp,
             docTipo, docNro, condReceptor, fechaHoy,
             impTotal, impNeto, impIva, impExento, impTrib, alicuotas,
-            estadoVentaFinal: "ANULADA_NC", ct);
+            estadoVentaFinal: esParcial ? "FACTURADA" : "ANULADA_NC", ct);
     }
 
     private async Task<ResultadoComprobanteFiscal> EjecutarEmisionBlindadaAsync(

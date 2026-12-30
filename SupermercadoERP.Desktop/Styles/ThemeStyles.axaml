@@ -1,19 +1,20 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Botones del Rail lateral -->
-    <Style Selector="Button.btn-rail">
-        <Setter Property="Background" Value="{DynamicResource BgRailItem}"/>
-        <Setter Property="Foreground" Value="#F3F1EC"/>
-        <Setter Property="HorizontalAlignment" Value="Stretch"/>
-        <Setter Property="HorizontalContentAlignment" Value="Left"/>
-        <Setter Property="FontSize" Value="12"/>
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Padding" Value="10,8"/>
+    <!-- Botones globales base con transiciones suaves -->
+    <Style Selector="Button">
+        <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14"/>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.14"/>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.12"/>
+            </Transitions>
+        </Setter>
     </Style>
-    <Style Selector="Button.btn-rail:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource BgRailItemHover}"/>
+    <Style Selector="Button:disabled">
+        <Setter Property="Opacity" Value="0.5"/>
     </Style>
 
     <!-- Botones semánticos globales -->
@@ -21,18 +22,24 @@
         <Setter Property="Background" Value="{DynamicResource AccentPrimary}"/>
         <Setter Property="Foreground" Value="White"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="CornerRadius" Value="9"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.btn-primary:pointerover /template/ ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentPrimaryHover}"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.btn-primary:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentPrimaryHover}"/>
+        <Setter Property="Opacity" Value="0.88"/>
     </Style>
 
     <Style Selector="Button.btn-secondary">
         <Setter Property="Background" Value="{DynamicResource BtnSecondaryBg}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
     </Style>
@@ -43,18 +50,25 @@
     <Style Selector="Button.btn-danger">
         <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
         <Setter Property="Foreground" Value="{DynamicResource DangerText}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
-        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="CornerRadius" Value="8"/>
         <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.btn-danger:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource DangerSolidBg}"/>
+        <Setter Property="Foreground" Value="White"/>
     </Style>
 
     <!-- Botón cerrar modal (✕) -->
     <Style Selector="Button.btn-close">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
-        <Setter Property="CornerRadius" Value="6"/>
-        <Setter Property="Padding" Value="8,4"/>
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="Padding" Value="10,5"/>
+        <Setter Property="FontSize" Value="14"/>
         <Setter Property="Cursor" Value="Hand"/>
     </Style>
     <Style Selector="Button.btn-close:pointerover /template/ ContentPresenter">
@@ -62,12 +76,39 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
     </Style>
 
-    <!-- Filas de tabla con hover sutil -->
+    <!-- Pestañas modernas (estilo underline limpio) -->
+    <Style Selector="TabItem">
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="Padding" Value="14,9"/>
+        <Setter Property="MinHeight" Value="38"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="TabItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="TabItem:selected">
+        <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="TabItem:selected /template/ Border#PART_SelectedPipe">
+        <Setter Property="Background" Value="{DynamicResource AccentPrimary}"/>
+        <Setter Property="Height" Value="3"/>
+        <Setter Property="CornerRadius" Value="2"/>
+    </Style>
+
+    <!-- Filas de tabla con hover suave -->
     <Style Selector="Border.table-row">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
         <Setter Property="BorderThickness" Value="0,0,0,1"/>
-        <Setter Property="Padding" Value="6,6"/>
+        <Setter Property="Padding" Value="10,9"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.12"/>
+            </Transitions>
+        </Setter>
     </Style>
     <Style Selector="Border.table-row:pointerover">
         <Setter Property="Background" Value="{DynamicResource RowHoverBg}"/>
@@ -75,8 +116,8 @@
 
     <!-- Badges de estado -->
     <Style Selector="Border.badge">
-        <Setter Property="CornerRadius" Value="10"/>
-        <Setter Property="Padding" Value="8,2"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="9,3"/>
         <Setter Property="Background" Value="{DynamicResource BtnSecondaryBg}"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
@@ -94,49 +135,269 @@
         <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
     </Style>
 
-    <!-- Inputs más consistentes -->
+    <!-- Inputs consistentes y con foco nítido -->
     <Style Selector="TextBox">
-        <Setter Property="CornerRadius" Value="6"/>
-    </Style>
-    <Style Selector="ComboBox">
-        <Setter Property="CornerRadius" Value="6"/>
-    </Style>
-
-    <!-- Hover faltante en btn-danger -->
-    <Style Selector="Button.btn-danger:pointerover /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource DangerSolidBg}"/>
-        <Setter Property="Foreground" Value="White"/>
-    </Style>
-
-    <!-- Tarjetas con elevación sutil -->
-    <Style Selector="Border.card">
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
         <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="10"/>
-        <Setter Property="BoxShadow" Value="0 2 8 0 #14000000"/>
+        <Setter Property="Padding" Value="10,6"/>
     </Style>
-
-    <!-- Foco limpio en TextBox -->
+    <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
+    </Style>
     <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
         <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
         <Setter Property="BorderThickness" Value="1.5"/>
     </Style>
 
-    <!-- Chips de atajos de teclado ([F1], [F8], [ESC]) -->
+    <Style Selector="ComboBox">
+        <Setter Property="CornerRadius" Value="8"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+    </Style>
+
+    <!-- Tarjetas con elevación delicada 24/7 -->
+    <Style Selector="Border.card">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="14"/>
+        <Setter Property="BoxShadow" Value="0 4 16 0 #12000000"/>
+    </Style>
+
+    <!-- Contenedor unificado de paneles modales -->
+    <Style Selector="Border.modal-card">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="BoxShadow" Value="0 18 48 0 #45000000"/>
+    </Style>
+
+    <!-- Insignia de ícono en encabezados de modal -->
+    <Style Selector="Border.modal-icon">
+        <Setter Property="Width" Value="36"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Background" Value="{DynamicResource InfoBg}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.modal-icon-success">
+        <Setter Property="Background" Value="{DynamicResource SuccessBg}"/>
+    </Style>
+    <Style Selector="Border.modal-icon-warn">
+        <Setter Property="Background" Value="{DynamicResource WarnBg}"/>
+    </Style>
+    <Style Selector="Border.modal-icon-danger">
+        <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
+    </Style>
+
+    <!-- Contenedor y cabecera de tablas en paneles -->
+    <Style Selector="Border.table-box">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="ClipToBounds" Value="True"/>
+    </Style>
+    <Style Selector="Border.table-header">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="10,8"/>
+    </Style>
+
+    <Style Selector="Border.kpi-card">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="14"/>
+        <Setter Property="Padding" Value="18,16"/>
+        <Setter Property="BoxShadow" Value="0 4 16 0 #10000000"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.15"/>
+            </Transitions>
+        </Setter>
+    </Style>
+    <Style Selector="Border.kpi-card:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+    </Style>
+
+    <!-- Chips de atajos de teclado ([F2], [F8], [ESC]) -->
     <Style Selector="Border.keycap">
         <Setter Property="Background" Value="{DynamicResource KeycapBg}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource KeycapBorder}"/>
         <Setter Property="BorderThickness" Value="1,1,1,2"/>
-        <Setter Property="CornerRadius" Value="4"/>
+        <Setter Property="CornerRadius" Value="5"/>
         <Setter Property="Padding" Value="6,2"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
     </Style>
 
     <!-- Tarjeta de Toast flotante -->
     <Style Selector="Border.toast-card">
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="Padding" Value="14,11"/>
+        <Setter Property="BoxShadow" Value="0 10 28 0 #38000000"/>
+    </Style>
+
+    <!-- === SafiePOS 24/7 Navigation & Checkout Design System === -->
+    <Style Selector="Button.nav-pill">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.nav-pill:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource BtnSecondaryBg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style Selector="Button.nav-pill-active">
+        <Setter Property="Background" Value="{DynamicResource NavActiveBg}"/>
+        <Setter Property="Foreground" Value="{DynamicResource NavActiveFg}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource NavActiveBg}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="13,6"/>
+        <Setter Property="FontSize" Value="12"/>
+    </Style>
+
+    <!-- Badge dinámico de estado de Caja (abierta = verde, cerrada = rojo suave) -->
+    <Style Selector="Button.caja-badge">
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="12,5"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Background" Value="{DynamicResource DangerBg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorder}"/>
+        <Setter Property="Foreground" Value="{DynamicResource DangerText}"/>
+    </Style>
+    <Style Selector="Button.caja-badge.abierta">
+        <Setter Property="Background" Value="{DynamicResource SuccessBg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource SuccessBorder}"/>
+        <Setter Property="Foreground" Value="{DynamicResource SuccessText}"/>
+    </Style>
+    <Style Selector="Button.caja-badge:pointerover /template/ ContentPresenter">
+        <Setter Property="Opacity" Value="0.9"/>
+    </Style>
+
+    <!-- Tiles de Medio de Pago con estado .active vibrante -->
+    <Style Selector="Button.pay-tile">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+        <Setter Property="BorderThickness" Value="1.5"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="8,9"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.pay-tile:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource BgSurfaceAlt}"/>
+    </Style>
+
+    <Style Selector="Button.pay-efectivo">
+        <Setter Property="BorderBrush" Value="#10B981"/>
+        <Setter Property="Foreground" Value="#10B981"/>
+    </Style>
+    <Style Selector="Button.pay-efectivo.active">
+        <Setter Property="Background" Value="#059669"/>
+        <Setter Property="BorderBrush" Value="#059669"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.pay-efectivo.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#047857"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+
+    <Style Selector="Button.pay-debito">
+        <Setter Property="BorderBrush" Value="#3B82F6"/>
+        <Setter Property="Foreground" Value="#3B82F6"/>
+    </Style>
+    <Style Selector="Button.pay-debito.active">
+        <Setter Property="Background" Value="#2563EB"/>
+        <Setter Property="BorderBrush" Value="#2563EB"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.pay-debito.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#1D4ED8"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+
+    <Style Selector="Button.pay-credito">
+        <Setter Property="BorderBrush" Value="#6366F1"/>
+        <Setter Property="Foreground" Value="#6366F1"/>
+    </Style>
+    <Style Selector="Button.pay-credito.active">
+        <Setter Property="Background" Value="#4F46E5"/>
+        <Setter Property="BorderBrush" Value="#4F46E5"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.pay-credito.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#4338CA"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+
+    <Style Selector="Button.pay-qr">
+        <Setter Property="BorderBrush" Value="#0EA5E9"/>
+        <Setter Property="Foreground" Value="#0EA5E9"/>
+    </Style>
+    <Style Selector="Button.pay-qr.active">
+        <Setter Property="Background" Value="#0284C7"/>
+        <Setter Property="BorderBrush" Value="#0284C7"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.pay-qr.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#0369A1"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+
+    <Style Selector="Button.pay-ctacte">
+        <Setter Property="BorderBrush" Value="#64748B"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    </Style>
+    <Style Selector="Button.pay-ctacte.active">
+        <Setter Property="Background" Value="#475569"/>
+        <Setter Property="BorderBrush" Value="#475569"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.pay-ctacte.active:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="#334155"/>
+        <Setter Property="Foreground" Value="White"/>
+    </Style>
+
+    <!-- Billetes rápidos -->
+    <Style Selector="Button.bill-chip">
+        <Setter Property="Background" Value="{DynamicResource BgSurface}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrong}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="7"/>
+        <Setter Property="Padding" Value="8,5"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Button.bill-chip:pointerover /template/ ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource BtnSecondaryBg}"/>
+    </Style>
+
+    <!-- Chips de ítems rápidos (sin código) -->
+    <Style Selector="Button.quick-item">
         <Setter Property="CornerRadius" Value="8"/>
-        <Setter Property="Padding" Value="14,10"/>
-        <Setter Property="BoxShadow" Value="0 6 20 0 #2A000000"/>
+        <Setter Property="Padding" Value="11,6"/>
+        <Setter Property="FontSize" Value="11.5"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Cursor" Value="Hand"/>
     </Style>
 </Styles>

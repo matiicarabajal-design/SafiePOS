@@ -1,0 +1,67 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.SetupInicialView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border IsVisible="{Binding RequiereSetup}"
+            Background="{DynamicResource BgCanvas}"
+            HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+        <Border Width="420" Padding="32"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="10" HorizontalAlignment="Center">
+                    <Border Width="64" Height="64" CornerRadius="16"
+                            Background="{DynamicResource BgSurfaceAlt}"
+                            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                            Padding="8" HorizontalAlignment="Center">
+                        <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png" Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Spacing="3" HorizontalAlignment="Center">
+                        <TextBlock Text="Configuración Inicial" FontSize="22" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Creá el primer usuario administrador de SafiePOS" FontSize="12.5"
+                                   Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Spacing="5" Margin="0,4,0,0">
+                    <TextBlock Text="Usuario Administrador" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBox Text="{Binding SetupUsername}" PlaceholderText="admin" Height="40"
+                             VerticalContentAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Spacing="5">
+                    <TextBlock Text="Nueva Contraseña" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBox Text="{Binding SetupPassword}" PasswordChar="•" PlaceholderText="Mínimo 4 caracteres" Height="40"
+                             VerticalContentAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Spacing="5">
+                    <TextBlock Text="Confirmar Contraseña" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                    <TextBox Text="{Binding SetupConfirmarPassword}" PasswordChar="•" PlaceholderText="Repetí la contraseña" Height="40"
+                             VerticalContentAlignment="Center"/>
+                </StackPanel>
+
+                <Button Content="Crear Administrador"
+                        Command="{Binding CompletarSetupInicialCommand}"
+                        IsDefault="True"
+                        Classes="btn-primary"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Height="42" FontSize="14"
+                        Margin="0,6,0,0"/>
+
+                <Border IsVisible="{Binding MensajeEstado, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                        Background="{DynamicResource DangerBg}"
+                        BorderBrush="{DynamicResource DangerBorder}"
+                        BorderThickness="1"
+                        CornerRadius="9" Padding="10,8">
+                    <TextBlock Text="{Binding MensajeEstado}"
+                               Foreground="{DynamicResource DangerText}" FontSize="12" TextWrapping="Wrap"
+                               HorizontalAlignment="Center"/>
+                </Border>
+            </StackPanel>
+        </Border>
+    </Border>
+</UserControl>

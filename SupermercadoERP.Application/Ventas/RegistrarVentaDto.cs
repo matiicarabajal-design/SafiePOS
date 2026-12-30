@@ -12,7 +12,8 @@ public record RegistrarVentaItemDto(
 public record RegistrarVentaPagoDto(
     short MedioPagoId,
     decimal Monto,
-    string? Referencia
+    string? Referencia,
+    long? TarjetaId = null
 );
 
 public record RegistrarVentaDto(
@@ -23,5 +24,12 @@ public record RegistrarVentaDto(
     decimal Descuento,
     List<RegistrarVentaItemDto> Items,
     List<RegistrarVentaPagoDto> Pagos,
-    long? ClienteId = null
+    long? ClienteId = null,
+    long? ListaPrecioId = null
+);
+
+public record RegistrarVentaResultadoDto(
+    long Id,
+    decimal Subtotal,
+    decimal Total
 );

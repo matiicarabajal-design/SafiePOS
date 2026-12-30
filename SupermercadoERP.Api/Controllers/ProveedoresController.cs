@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SupermercadoERP.Application.Proveedores;
@@ -10,10 +12,18 @@ namespace SupermercadoERP.Api.Controllers;
 public class ProveedoresController : ControllerBase
 {
     private readonly IProveedorRepository _repository;
+    private readonly IProveedorCuentaRepository _cuentaRepository;
 
-    public ProveedoresController(IProveedorRepository repository)
+    public ProveedoresController(IProveedorRepository repository, IProveedorCuentaRepository cuentaRepository)
     {
         _repository = repository;
+        _cuentaRepository = cuentaRepository;
+    }
+
+    private long? ObtenerUsuarioId()
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        return long.TryParse(raw, out var id) ? id : null;
     }
 
     [HttpGet]
@@ -64,5 +74,30 @@ public class ProveedoresController : ControllerBase
             return NotFound(new { mensaje = $"No existe un proveedor con ID {id}." });
 
         return NoContent();
+    }
+
+    [HttpGet("{id:long}/cuenta")]
+    public async Task<IActionResult> ObtenerCuentaCorriente(long id, [FromQuery] int limite = 50)
+    {
+        var cuenta = await _cuentaRepository.ObtenerCuentaAsync(id, limite);
+        if (cuenta is null)
+            return NotFound(new { mensaje = $"No existe un proveedor con ID {id}." });
+        return Ok(cuenta);
+    }
+
+    [HttpPost("{id:long}/pagos")]
+    public async Task<IActionResult> RegistrarPago(long id, [FromBody] RegistrarPagoProveedorDto dto)
+    {
+        var uid = ObtenerUsuarioId();
+        if (uid is null) return Unauthorized();
+        var saldoRestante = await _cuentaRepository.RegistrarPagoAsync(id, uid.Value, dto);
+        return Ok(new { proveedorId = id, saldoRestante, mensaje = $"Pago registrado. Saldo pendiente: ${saldoRestante:N2}" });
+    }
+
+    [HttpGet("vencimientos")]
+    public async Task<IActionResult> ObtenerVencimientos()
+    {
+        var lista = await _cuentaRepository.ObtenerVencimientosPendientesAsync();
+        return Ok(lista);
     }
 }

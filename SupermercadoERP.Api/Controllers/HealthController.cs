@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using Npgsql;
+using SupermercadoERP.Application.Mantenimiento;
 
 namespace SupermercadoERP.Api.Controllers;
 
@@ -7,12 +7,11 @@ namespace SupermercadoERP.Api.Controllers;
 [Route("api/v1/[controller]")]
 public class HealthController : ControllerBase
 {
-    private readonly string _connectionString;
+    private readonly ISistemaRepository _sistema;
 
-    public HealthController(IConfiguration configuration)
+    public HealthController(ISistemaRepository sistema)
     {
-        _connectionString = configuration.GetConnectionString("DefaultConnection")
-                            ?? throw new InvalidOperationException("No se encontró DefaultConnection.");
+        _sistema = sistema;
     }
 
     [HttpGet]
@@ -20,11 +19,7 @@ public class HealthController : ControllerBase
     {
         try
         {
-            await using var conn = new NpgsqlConnection(_connectionString);
-            await conn.OpenAsync();
-            await using var cmd = new NpgsqlCommand("SELECT 1", conn);
-            var result = await cmd.ExecuteScalarAsync();
-
+            var result = await _sistema.PingAsync();
             return Ok(new { status = "OK", database = "connected", result });
         }
         catch (Exception ex)

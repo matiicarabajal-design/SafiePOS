@@ -111,6 +111,15 @@ public partial class MainWindowViewModel
         _accionPendienteSupervisor = null;
 
         if (accion is not null)
-            await accion();
+        {
+            try
+            {
+                await accion();
+            }
+            finally
+            {
+                _api.LimpiarSupervisorToken();
+            }
+        }
     }
 }

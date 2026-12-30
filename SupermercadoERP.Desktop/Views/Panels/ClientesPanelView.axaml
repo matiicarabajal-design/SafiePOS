@@ -1,0 +1,274 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.ClientesPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelClientes}"
+            Background="{DynamicResource ModalOverlayBg}">
+        <Border Width="1080" Height="660" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon">
+                            <PathIcon Data="{StaticResource IconUsers}" Width="18" Height="18" Foreground="{DynamicResource InfoText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Clientes y Cuenta Corriente (Fiado)" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Saldos, límites de crédito, cobranzas y padrón de clientes" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕"
+                            Command="{Binding CerrarPanelClientesCommand}"
+                            Classes="btn-close"/>
+                </Grid>
+
+                <!-- Barra superior: KPIs + búsqueda -->
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+                    <Border Grid.Column="0" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="6" Padding="10,6">
+                        <TextBlock Text="{Binding ResumenClientesActivos, StringFormat='Activos: {0}'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                    </Border>
+                    <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="6" Padding="10,6">
+                        <TextBlock Text="{Binding ResumenClientesConDeuda, StringFormat='Con deuda: {0}'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                    </Border>
+                    <Border Grid.Column="2" Background="{DynamicResource DangerBg}" CornerRadius="6" Padding="10,6">
+                        <TextBlock Text="{Binding ResumenDeudaTotal, StringFormat='Deuda total: ${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                    </Border>
+                    <TextBox Grid.Column="3" Text="{Binding BusquedaClienteTexto}"
+                             PlaceholderText="Buscar por nombre, DNI/CUIT o teléfono..."
+                             Height="32" VerticalContentAlignment="Center"/>
+                    <CheckBox Grid.Column="4" Content="Inactivos" IsChecked="{Binding MostrarClientesInactivos}" FontSize="12" VerticalAlignment="Center"/>
+                    <Button Grid.Column="5" Content="Buscar"
+                            Command="{Binding BuscarClientesCommand}"
+                            Height="32" Padding="14,0"
+                            Background="{DynamicResource AccentPrimary}" Foreground="White"
+                            FontSize="12" FontWeight="SemiBold" CornerRadius="6"/>
+                </Grid>
+
+                <Grid Grid.Row="2" ColumnDefinitions="*,430" ColumnSpacing="16">
+                    <!-- Izquierda: lista de clientes -->
+                    <Border Grid.Column="0" Classes="table-box">
+                        <Grid RowDefinitions="Auto,*">
+                            <Border Grid.Row="0" Classes="table-header">
+                                <Grid ColumnDefinitions="*,96,86,96,134" ColumnSpacing="6">
+                                    <TextBlock Grid.Column="0" Text="Cliente" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="1" Text="DNI/CUIT" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="2" Text="Límite" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="3" Text="Saldo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="4" Text="Acciones" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl ItemsSource="{Binding Clientes}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:ClienteDto">
+                                            <Border Classes="table-row" Padding="10,8">
+                                                <Grid ColumnDefinitions="*,96,86,96,134" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="{Binding Nombre}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding DniCuit}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding LimiteTexto}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="3" Text="{Binding SaldoActual, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                                        <Button Content="Cta."
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SeleccionarClienteCuentaCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                                Padding="7,2" FontSize="11" CornerRadius="4"/>
+                                                        <Button Content="✎"
+                                                                IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditarClienteCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                                Padding="6,2" FontSize="11" CornerRadius="4"/>
+                                                        <Button Content="✕"
+                                                                IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
+                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EliminarClienteCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Background="{DynamicResource DangerBg}" Foreground="{DynamicResource DangerText}"
+                                                                Padding="6,2" FontSize="11" CornerRadius="4"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <!-- Derecha: Cuenta Corriente, Alta/Edición y Ajuste -->
+                    <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" CornerRadius="8" Padding="12">
+                        <TabControl>
+                            <!-- Tab 1: Cuenta Corriente -->
+                            <TabItem Header="Cuenta Corriente">
+                                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="8" Margin="0,8,0,0">
+                                    <TextBlock Grid.Row="0" Text="Elegí un cliente presionando &quot;Cta.&quot; para ver sus movimientos o registrar pagos."
+                                               IsVisible="{Binding !HayClienteSeleccionado}"
+                                               FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+
+                                    <StackPanel Grid.Row="0" Spacing="4" IsVisible="{Binding HayClienteSeleccionado}">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="{Binding ClienteSeleccionado.Nombre}" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ClienteSeleccionado.SaldoActual, StringFormat='Saldo: ${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding ClienteSeleccionado.LimiteTexto, StringFormat='Límite de crédito: {0}'}" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                    </StackPanel>
+
+                                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8" Background="{DynamicResource BgSurface}"
+                                            IsVisible="{Binding HayClienteSeleccionado}">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Registrar cobro / entrega" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <Grid ColumnDefinitions="*,140" ColumnSpacing="6">
+                                                <TextBox Grid.Column="0" Text="{Binding PagoClienteMontoTexto}" PlaceholderText="Monto ($)" Height="30" FontSize="12" VerticalContentAlignment="Center"/>
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding MediosPagoCobroCliente}"
+                                                          SelectedItem="{Binding PagoClienteMedioSeleccionado}"
+                                                          Height="30" HorizontalAlignment="Stretch">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:MedioPagoOpcion">
+                                                            <TextBlock Text="{Binding Nombre}"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                            </Grid>
+                                            <TextBox Text="{Binding PagoClienteDescripcionTexto}" PlaceholderText="Descripción opcional (ej: Entrega parcial)" Height="30" FontSize="11" VerticalContentAlignment="Center"/>
+                                            <Button Content="Registrar Pago"
+                                                    Command="{Binding RegistrarPagoClienteCommand}"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                    Height="32" FontSize="12" FontWeight="SemiBold"
+                                                    Background="{DynamicResource AccentPrimary}" Foreground="White" CornerRadius="5"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="2" IsVisible="{Binding HayClienteSeleccionado}">
+                                        <ItemsControl ItemsSource="{Binding MovimientosCliente}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:MovimientoCuentaCorrienteDto">
+                                                    <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,5">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <StackPanel Grid.Column="0" Spacing="1">
+                                                                <TextBlock Text="{Binding Descripcion}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock FontSize="10" Foreground="{DynamicResource TextMuted}">
+                                                                    <TextBlock.Text>
+                                                                        <MultiBinding StringFormat="{}{0} • {1} • {2}">
+                                                                            <Binding Path="FechaTexto"/>
+                                                                            <Binding Path="Tipo"/>
+                                                                            <Binding Path="Usuario"/>
+                                                                        </MultiBinding>
+                                                                    </TextBlock.Text>
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                                                <TextBlock Text="{Binding MontoConSignoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right"/>
+                                                                <TextBlock Text="{Binding SaldoPosterior, StringFormat='Saldo: ${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="10" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </TabItem>
+
+                            <!-- Tab 2: Ficha Cliente -->
+                            <TabItem Header="Ficha">
+                                <ScrollViewer Margin="0,8,0,0">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding TituloFormCliente}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Nuevo"
+                                                    Command="{Binding NuevoClienteCommand}"
+                                                    Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
+                                                    FontSize="11" Padding="8,3" CornerRadius="4"/>
+                                        </Grid>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Nombre y apellido / Razón social *" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding CliNombre}" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <TextBlock Text="DNI / CUIT" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                <TextBox Text="{Binding CliDniCuit}" Height="32" VerticalContentAlignment="Center"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Teléfono" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                <TextBox Text="{Binding CliTelefono}" Height="32" VerticalContentAlignment="Center"/>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Email" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding CliEmail}" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Dirección" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding CliDireccion}" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Límite de crédito ($ — 0 = sin límite)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding CliLimiteCreditoTexto}" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <CheckBox Content="Cliente activo" IsChecked="{Binding CliActivo}" IsVisible="{Binding MostrandoEdicionCliente}" FontSize="12"/>
+
+                                        <Button Content="Guardar Cliente"
+                                                Command="{Binding GuardarClienteCommand}"
+                                                IsEnabled="{Binding PuedeGuardarCliente}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                Height="36" Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                                FontWeight="SemiBold" CornerRadius="6" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <!-- Tab 3: Ajuste Manual (ADMIN) -->
+                            <TabItem Header="Ajuste Manual" IsVisible="{Binding EsAdmin}">
+                                <StackPanel Spacing="10" Margin="0,10,0,0">
+                                    <TextBlock Text="Usalo para cargar deudas previas de cuaderno o corregir saldos." FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Seleccioná un cliente con &quot;Cta.&quot; primero."
+                                               IsVisible="{Binding !HayClienteSeleccionado}"
+                                               FontSize="12" Foreground="{DynamicResource DangerText}"/>
+                                    <StackPanel Spacing="8" IsVisible="{Binding HayClienteSeleccionado}">
+                                        <TextBlock Text="{Binding ClienteSeleccionado.Nombre, StringFormat='Cliente: {0}'}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Tipo de ajuste" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding TiposAjusteCliente}"
+                                                      SelectedItem="{Binding AjusteClienteTipoSeleccionado}"
+                                                      HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                        <TextBlock Text="AJUSTE_DEBITO suma deuda • AJUSTE_CREDITO descuenta deuda" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Monto ($)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding AjusteClienteMontoTexto}" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="Motivo / Descripción *" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding AjusteClienteDescripcionTexto}" PlaceholderText="Ej: Saldo inicial cuaderno diciembre" Height="32" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <Button Content="Aplicar Ajuste"
+                                                Command="{Binding AjustarSaldoClienteCommand}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                Height="36" Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                                FontWeight="SemiBold" CornerRadius="6"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </TabItem>
+                        </TabControl>
+                    </Border>
+                </Grid>
+
+                <TextBlock Grid.Row="3" Text="{Binding MensajeClientes}"
+                           IsVisible="{Binding MensajeClientes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontSize="12" Foreground="{DynamicResource TextPrimary}"/>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

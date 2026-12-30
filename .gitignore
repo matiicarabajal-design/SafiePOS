@@ -8,3 +8,7 @@ _ReSharper.Caches/
 *.suo
 riderModule.iml
 appsettings.Development.json
+installer/pgsql/
+*.pfx
+*.key
+dp-keys/
