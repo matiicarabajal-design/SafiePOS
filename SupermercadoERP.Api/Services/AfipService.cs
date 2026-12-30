@@ -40,7 +40,7 @@ public record ResultadoComprobanteFiscal(
     string? Observaciones
 );
 
-internal sealed class AfipRechazoException : InvalidOperationException
+public sealed class AfipRechazoException : InvalidOperationException
 {
     public AfipRechazoException(string message) : base(message) { }
 }
@@ -48,7 +48,7 @@ internal sealed class AfipRechazoException : InvalidOperationException
 public class AfipService
 {
     private readonly IConfiguration _config;
-    private readonly IHttpClientFactory _httpFactory;
+    private readonly IAfipSoapTransport _soapTransport;
     private readonly SecretProtector _secrets;
 
     private const string WsaaHomoUrl = "https://wsaahomo.afip.gov.ar/ws/services/LoginCms";
@@ -56,11 +56,15 @@ public class AfipService
     private const string WsfeHomoUrl = "https://wswhomo.afip.gov.ar/wsfev1/service.asmx";
     private const string WsfeProdUrl = "https://servicios1.afip.gov.ar/wsfev1/service.asmx";
 
-    public AfipService(IConfiguration config, IHttpClientFactory httpFactory, SecretProtector secrets)
+    public AfipService(
+        IConfiguration config,
+        IHttpClientFactory httpFactory,
+        SecretProtector secrets,
+        IAfipSoapTransport? soapTransport = null)
     {
         _config = config;
-        _httpFactory = httpFactory;
         _secrets = secrets;
+        _soapTransport = soapTransport ?? new HttpAfipSoapTransport(httpFactory, config);
     }
 
     private string ConnStr => _config.GetConnectionString("DefaultConnection")
@@ -519,9 +523,11 @@ public class AfipService
         try
         {
             var esNc = compAsociadoId.HasValue;
-            var filtroTipo = esNc
-                ? "venta_id = @vid AND comprobante_asociado_id IS NOT NULL"
-                : "venta_id = @vid AND devolucion_id IS NULL AND comprobante_asociado_id IS NULL";
+            var filtroTipo = !esNc
+                ? "venta_id = @vid AND devolucion_id IS NULL AND comprobante_asociado_id IS NULL"
+                : devolucionId.HasValue
+                    ? "venta_id = @vid AND devolucion_id = @did AND comprobante_asociado_id IS NOT NULL"
+                    : "venta_id = @vid AND devolucion_id IS NULL AND comprobante_asociado_id IS NOT NULL";
 
             // Re-verificar dentro del lock si otro hilo/caja ya lo aprobó
             await using (var chk = new NpgsqlCommand($@"
@@ -532,6 +538,7 @@ public class AfipService
                 ORDER BY id DESC LIMIT 1;", conn))
             {
                 chk.Parameters.AddWithValue("vid", ventaId);
+                if (esNc && devolucionId.HasValue) chk.Parameters.AddWithValue("did", devolucionId.Value);
                 var yaAprobado = await LeerComprobanteAsync(chk, ct);
                 if (yaAprobado is not null) return yaAprobado;
             }
@@ -546,6 +553,7 @@ public class AfipService
                 ORDER BY id DESC LIMIT 1;", conn))
             {
                 chkPend.Parameters.AddWithValue("vid", ventaId);
+                if (esNc && devolucionId.HasValue) chkPend.Parameters.AddWithValue("did", devolucionId.Value);
                 await using var r = await chkPend.ExecuteReaderAsync(ct);
                 if (await r.ReadAsync(ct))
                 {
@@ -571,10 +579,10 @@ public class AfipService
                 cmdNro.Parameters.AddWithValue("pv", puntoVenta);
                 cmdNro.Parameters.AddWithValue("tc", tipoCmp);
                 var nroSim = Convert.ToInt64(await cmdNro.ExecuteScalarAsync(ct));
-                var caeSim = $"74{DateTime.UtcNow:yyMMddHHmmss}";
+                var caeSim = $"SIMULADO-{DateTime.UtcNow:yyyyMMddHHmmss}";
                 var vtoSim = fechaHoy.AddDays(10);
-                var obsSim = "Comprobante emitido en modo SIMULADO (sin validez fiscal ante ARCA).";
-                var qrSim = GenerarQrUrlAfip(cuitEmisor, puntoVenta, tipoCmp, nroSim, totalVenta, docTipo, docNro, caeSim, fechaHoy);
+                var obsSim = "DOCUMENTO NO VÁLIDO COMO FACTURA — Emitido en modo SIMULADO (sin validez fiscal ante ARCA).";
+                var qrSim = string.Empty;
 
                 var compIdSim = await InsertarComprobanteAsync(
                     conn, ventaId, devolucionId, compAsociadoId, tipoCmp, letra, puntoVenta, nroSim,
@@ -796,16 +804,7 @@ public class AfipService
   </soapenv:Body>
 </soapenv:Envelope>";
 
-        var client = _httpFactory.CreateClient();
-        using var req = new HttpRequestMessage(HttpMethod.Post, produccion ? WsaaProdUrl : WsaaHomoUrl)
-        {
-            Content = new StringContent(soap, Encoding.UTF8, "text/xml")
-        };
-        req.Headers.Add("SOAPAction", "");
-        using var resp = await client.SendAsync(req, ct);
-        var xml = await resp.Content.ReadAsStringAsync(ct);
-        if (!resp.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Error WSAA ({(int)resp.StatusCode}): {xml}");
+        var xml = await _soapTransport.EnviarSoapAsync(produccion ? WsaaProdUrl : WsaaHomoUrl, "", soap, ct);
 
         var doc = XDocument.Parse(xml);
         var innerXml = doc.Descendants().First(e => e.Name.LocalName == "loginCmsReturn").Value;
@@ -830,14 +829,11 @@ public class AfipService
   </soap:Body>
 </soap:Envelope>";
 
-        var client = _httpFactory.CreateClient();
-        using var req = new HttpRequestMessage(HttpMethod.Post, produccion ? WsfeProdUrl : WsfeHomoUrl)
-        {
-            Content = new StringContent(soap, Encoding.UTF8, "text/xml")
-        };
-        req.Headers.Add("SOAPAction", "http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado");
-        using var resp = await client.SendAsync(req, ct);
-        var xml = await resp.Content.ReadAsStringAsync(ct);
+        var xml = await _soapTransport.EnviarSoapAsync(
+            produccion ? WsfeProdUrl : WsfeHomoUrl,
+            "http://ar.gov.afip.dif.FEV1/FECompUltimoAutorizado",
+            soap,
+            ct);
         var doc = XDocument.Parse(xml);
         var nro = doc.Descendants().First(e => e.Name.LocalName == "CbteNro").Value;
         return long.Parse(nro, CultureInfo.InvariantCulture);
@@ -860,16 +856,11 @@ public class AfipService
   </soap:Body>
 </soap:Envelope>";
 
-        var client = _httpFactory.CreateClient();
-        using var req = new HttpRequestMessage(HttpMethod.Post, produccion ? WsfeProdUrl : WsfeHomoUrl)
-        {
-            Content = new StringContent(soap, Encoding.UTF8, "text/xml")
-        };
-        req.Headers.Add("SOAPAction", "http://ar.gov.afip.dif.FEV1/FECompConsultar");
-        using var resp = await client.SendAsync(req, ct);
-        resp.EnsureSuccessStatusCode();
-
-        var xml = await resp.Content.ReadAsStringAsync(ct);
+        var xml = await _soapTransport.EnviarSoapAsync(
+            produccion ? WsfeProdUrl : WsfeHomoUrl,
+            "http://ar.gov.afip.dif.FEV1/FECompConsultar",
+            soap,
+            ct);
         var doc = XDocument.Parse(xml);
         var cae = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "CodAutorizacion")?.Value;
         var vtoStr = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "FchVto")?.Value;
@@ -947,15 +938,11 @@ public class AfipService
   </soap:Body>
 </soap:Envelope>";
 
-        var client = _httpFactory.CreateClient();
-        using var req = new HttpRequestMessage(HttpMethod.Post, produccion ? WsfeProdUrl : WsfeHomoUrl)
-        {
-            Content = new StringContent(soap, Encoding.UTF8, "text/xml")
-        };
-        req.Headers.Add("SOAPAction", "http://ar.gov.afip.dif.FEV1/FECAESolicitar");
-        using var resp = await client.SendAsync(req, ct);
-        resp.EnsureSuccessStatusCode();
-        var xml = await resp.Content.ReadAsStringAsync(ct);
+        var xml = await _soapTransport.EnviarSoapAsync(
+            produccion ? WsfeProdUrl : WsfeHomoUrl,
+            "http://ar.gov.afip.dif.FEV1/FECAESolicitar",
+            soap,
+            ct);
         var doc = XDocument.Parse(xml);
 
         var resultado = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "Resultado")?.Value;

@@ -7,7 +7,13 @@ public record LoginResponseDto(
     long UsuarioId,
     string Username,
     string Rol,
-    DateTimeOffset ExpiraEn
+    DateTimeOffset ExpiraEn,
+    bool DebeCambiarPassword = false
+);
+
+public record CambiarMiPasswordDto(
+    string PasswordActual,
+    string NuevaPassword
 );
 
 public record UsuarioAuthDto(
@@ -17,7 +23,8 @@ public record UsuarioAuthDto(
     string Rol,
     bool Activo,
     int IntentosFallidos = 0,
-    DateTimeOffset? BloqueadoHasta = null
+    DateTimeOffset? BloqueadoHasta = null,
+    bool DebeCambiarPassword = false
 );
 
 public record UsuarioResumenDto(

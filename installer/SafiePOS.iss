@@ -1,5 +1,5 @@
 #define MyAppName "SafiePOS"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.1.0"
 #define MyAppPublisher "SafiePOS"
 #define MyAppExeName "SupermercadoERP.Desktop.exe"
 
@@ -22,60 +22,174 @@ Compression=lzma2/ultra64
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Crear acceso directo en el &Escritorio"; GroupDescription: "Accesos directos:"; Flags: checkedonce
-Name: "demodata"; Description: "Cargar datos de demostración (productos, stock y proveedores)"; GroupDescription: "Datos iniciales:"; Flags: unchecked
+Name: "desktopicon"; Description: "Crear acceso directo en el &Escritorio"; GroupDescription: "Accesos directos:"; Flags: checkedonce; Check: DebeInstalarDesktop
+Name: "serverdesktop"; Description: "Instalar también el programa SafiePOS en esta PC Servidor (para administración o caja local)"; GroupDescription: "Opciones de Servidor:"; Flags: checkedonce; Check: EsInstalacionServidor
+Name: "demodata"; Description: "Cargar datos de demostración (productos, stock y proveedores)"; GroupDescription: "Datos iniciales (solo Servidor):"; Flags: unchecked; Check: EsInstalacionServidor
 
 [Files]
-Source: "..\publish\win-x64\desktop\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\publish\win-x64\desktop\*"; Excludes: "CrearAccesoDirecto.bat,*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\publish\win-x64\api\*"; Excludes: "*.pdb,appsettings.Development.json"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "pgsql\*"; DestDir: "{app}\pgsql"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "schema.sql"; DestDir: "{app}"; Flags: ignoreversion
-Source: "seed_demo.sql"; DestDir: "{app}"; Flags: ignoreversion; Tasks: demodata
+; --- Programa Desktop (siempre en modo Caja; opcional en modo Servidor) ---
+Source: "..\publish\win-x64\desktop\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion; Check: DebeInstalarDesktop
+Source: "..\publish\win-x64\desktop\*"; Excludes: "CrearAccesoDirecto.bat,*.pdb"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: DebeInstalarDesktop
+
+; --- Componentes exclusivos de Servidor (API + PostgreSQL + Scripts de Servicios Windows) ---
+Source: "..\publish\win-x64\api\*"; Excludes: "*.pdb,appsettings.Development.json,appsettings.Development.example.json"; DestDir: "{app}\api"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: EsInstalacionServidor
+Source: "pgsql\*"; DestDir: "{app}\pgsql"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: EsInstalacionServidor
+Source: "schema.sql"; DestDir: "{app}"; Flags: ignoreversion; Check: EsInstalacionServidor
+Source: "seed_demo.sql"; DestDir: "{app}"; Flags: ignoreversion; Tasks: demodata; Check: EsInstalacionServidor
+Source: "scripts\setup-server.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion; Check: EsInstalacionServidor
+Source: "scripts\uninstall-server.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion; Check: EsInstalacionServidor
+Source: "scripts\backup-server.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion; Check: EsInstalacionServidor
+Source: "scripts\restore-server.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion; Check: EsInstalacionServidor
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Check: DebeInstalarDesktop
+Name: "{group}\Datos de conexión para Cajas"; Filename: "{commonappdata}\SupermercadoERP\datos-conexion-cajas.txt"; Check: EsInstalacionServidor
 Name: "{group}\Desinstalar {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Check: DebeInstalarDesktop
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Iniciar {#MyAppName} ahora"; Flags: nowait postinstall skipifsilent
+; Configurar servicios Windows (SafiePOS-PostgreSQL + SafiePOS-Api HTTPS) y Firewall en modo Servidor
+Filename: "powershell.exe"; Parameters: "{code:GetServerSetupParams}"; StatusMsg: "Configurando servicios Windows de PostgreSQL (solo local) y API HTTPS..."; Flags: runhidden waituntilterminated; Check: EsInstalacionServidor
+; Mostrar archivo con URL HTTPS y huella SHA-256 para configurar las Cajas
+Filename: "notepad.exe"; Parameters: """{commonappdata}\SupermercadoERP\datos-conexion-cajas.txt"""; Description: "Ver datos de conexión HTTPS para instalar las PCs Caja"; Flags: nowait postinstall skipifsilent; Check: EsInstalacionServidor
+; Iniciar app Desktop
+Filename: "{app}\{#MyAppExeName}"; Description: "Iniciar {#MyAppName} ahora"; Flags: nowait postinstall skipifsilent; Check: DebeInstalarDesktop
+
+[UninstallRun]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-server.ps1"""; Flags: runhidden waituntilterminated; Check: FileExists(ExpandConstant('{app}\scripts\uninstall-server.ps1'))
 
 [Code]
 var
+  RolPage: TInputOptionWizardPage;
+  ServerNetPage: TInputQueryWizardPage;
+  CajaConnPage: TInputQueryWizardPage;
   TerminalPage: TInputQueryWizardPage;
+
+function EsInstalacionServidor: Boolean;
+begin
+  Result := (RolPage <> nil) and (RolPage.SelectedValueIndex = 0);
+end;
+
+function EsInstalacionCaja: Boolean;
+begin
+  Result := (RolPage <> nil) and (RolPage.SelectedValueIndex = 1);
+end;
+
+function DebeInstalarDesktop: Boolean;
+begin
+  if EsInstalacionCaja then
+    Result := True
+  else
+    Result := WizardIsTaskSelected('serverdesktop');
+end;
 
 procedure InitializeWizard;
 begin
-  TerminalPage := CreateInputQueryPage(
+  // 1. Preguntar rol de esta PC: Servidor o Caja
+  RolPage := CreateInputOptionPage(
+    wpWelcome,
+    'Tipo de instalación de SafiePOS',
+    'Elegí el rol de esta PC dentro del supermercado',
+    'Usá "Servidor" en UNA sola PC central (aloja PostgreSQL y la API como servicios de Windows). ' +
+    'Usá "Caja" en cada PC de mostrador para conectarse al Servidor por red local HTTPS.',
+    True, False
+  );
+  RolPage.Add('Servidor — PC principal (PostgreSQL local + API HTTPS como servicios de Windows)');
+  RolPage.Add('Caja — Terminal de mostrador (solo el programa, conectado al Servidor por HTTPS)');
+  RolPage.SelectedValueIndex := 1;
+
+  // 2. Puerto HTTPS (solo si es Servidor)
+  ServerNetPage := CreateInputQueryPage(
     wpSelectTasks,
+    'Configuración del Servidor',
+    'Puertos locales de servicios de Windows',
+    'La API se expondrá por HTTPS en la red local. PostgreSQL quedará accesible únicamente en 127.0.0.1 (no expuesto a la red).'
+  );
+  ServerNetPage.Add('Puerto HTTPS de la API (red local):', False);
+  ServerNetPage.Add('Puerto interno de PostgreSQL (solo localhost):', False);
+  ServerNetPage.Values[0] := '5443';
+  ServerNetPage.Values[1] := '5433';
+
+  // 3. Dirección del Servidor (solo si es Caja)
+  CajaConnPage := CreateInputQueryPage(
+    wpSelectTasks,
+    'Conexión al Servidor',
+    'Dirección HTTPS del Servidor SafiePOS en la red local',
+    'Ingresá la URL HTTPS y la huella TLS SHA-256 que generó el instalador del Servidor ' +
+    '(archivo C:\ProgramData\SupermercadoERP\datos-conexion-cajas.txt).'
+  );
+  CajaConnPage.Add('URL del Servidor (ej. https://192.168.1.10:5443):', False);
+  CajaConnPage.Add('Huella TLS SHA-256 del Servidor (opcional si instalaste server.cer):', False);
+  CajaConnPage.Values[0] := 'https://192.168.1.10:5443';
+  CajaConnPage.Values[1] := '';
+
+  // 4. Identificación de terminal (siempre en Caja; en Servidor solo si instala Desktop)
+  TerminalPage := CreateInputQueryPage(
+    CajaConnPage.ID,
     'Configuración de Terminal',
     'Identificación de esta PC de mostrador',
-    'Completá los datos de esta caja. Se guardarán automáticamente para iniciar SafiePOS.'
+    'Cada PC debe tener un Número de Caja único dentro de la sucursal.'
   );
-
   TerminalPage.Add('Sucursal ID:', False);
-  TerminalPage.Add('Número de Caja (1, 2, 3...):', False);
-  TerminalPage.Add('Nombre visible (ej. Caja 1):', False);
-
+  TerminalPage.Add('Número de Caja (1, 2, 3... único por PC):', False);
+  TerminalPage.Add('Nombre visible (ej. Caja 2):', False);
   TerminalPage.Values[0] := '1';
   TerminalPage.Values[1] := '1';
   TerminalPage.Values[2] := 'Caja 1';
 end;
 
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := False;
+  if PageID = ServerNetPage.ID then
+    Result := not EsInstalacionServidor
+  else if PageID = CajaConnPage.ID then
+    Result := not EsInstalacionCaja
+  else if PageID = TerminalPage.ID then
+    Result := not DebeInstalarDesktop;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 var
-  SucursalId, NumeroCaja: Integer;
+  SucursalId, NumeroCaja, HttpsPort, PgPort: Integer;
+  Url: String;
 begin
   Result := True;
 
-  if CurPageID = TerminalPage.ID then
+  if CurPageID = ServerNetPage.ID then
+  begin
+    HttpsPort := StrToIntDef(Trim(ServerNetPage.Values[0]), 0);
+    PgPort := StrToIntDef(Trim(ServerNetPage.Values[1]), 0);
+    if (HttpsPort <= 0) or (HttpsPort > 65535) then
+    begin
+      MsgBox('Ingresá un puerto HTTPS válido (1..65535).', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    if (PgPort <= 0) or (PgPort > 65535) or (PgPort = HttpsPort) then
+    begin
+      MsgBox('Ingresá un puerto de PostgreSQL válido (1..65535) distinto al puerto HTTPS.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+  end
+  else if CurPageID = CajaConnPage.ID then
+  begin
+    Url := Lowercase(Trim(CajaConnPage.Values[0]));
+    if (Pos('https://', Url) <> 1) then
+    begin
+      MsgBox('La dirección del Servidor debe comenzar con https:// (ej. https://192.168.1.10:5443).', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+  end
+  else if CurPageID = TerminalPage.ID then
   begin
     SucursalId := StrToIntDef(Trim(TerminalPage.Values[0]), 0);
     NumeroCaja := StrToIntDef(Trim(TerminalPage.Values[1]), 0);
@@ -96,13 +210,50 @@ begin
   end;
 end;
 
+function GetServerSetupParams(Param: String): String;
+var
+  HttpsPort, PgPort, SucursalId, NumeroCaja: Integer;
+  Nombre, Extra: String;
+begin
+  HttpsPort := StrToIntDef(Trim(ServerNetPage.Values[0]), 5443);
+  PgPort := StrToIntDef(Trim(ServerNetPage.Values[1]), 5433);
+  Extra := '';
+
+  if WizardIsTaskSelected('demodata') then
+    Extra := Extra + ' -LoadDemoData';
+
+  if DebeInstalarDesktop then
+  begin
+    SucursalId := StrToIntDef(Trim(TerminalPage.Values[0]), 1);
+    NumeroCaja := StrToIntDef(Trim(TerminalPage.Values[1]), 1);
+    Nombre := Trim(TerminalPage.Values[2]);
+    if Nombre = '' then
+      Nombre := 'Caja ' + IntToStr(NumeroCaja);
+    StringChangeEx(Nombre, '"', '', True);
+    Extra := Extra +
+      ' -ConfigureLocalTerminal' +
+      ' -LocalSucursalId ' + IntToStr(SucursalId) +
+      ' -LocalNumeroCaja ' + IntToStr(NumeroCaja) +
+      ' -LocalTerminalNombre "' + Nombre + '"';
+  end;
+
+  Result :=
+    '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\setup-server.ps1') + '"' +
+    ' -InstallDir "' + ExpandConstant('{app}') + '"' +
+    ' -HttpsPort ' + IntToStr(HttpsPort) +
+    ' -PgPort ' + IntToStr(PgPort) +
+    Extra;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ConfigDir, ConfigFile, JsonContent: String;
   SucursalId, NumeroCaja: Integer;
-  Nombre: String;
+  Nombre, ApiUrl, Thumb: String;
 begin
-  if CurStep = ssPostInstall then
+  // En modo Caja escribimos terminal.json apuntando por HTTPS al Servidor (nunca ipc://local).
+  // En modo Servidor con Desktop, setup-server.ps1 escribe terminal.json con https://127.0.0.1:<puerto> y la huella generada.
+  if (CurStep = ssPostInstall) and EsInstalacionCaja then
   begin
     SucursalId := StrToIntDef(Trim(TerminalPage.Values[0]), 1);
     NumeroCaja := StrToIntDef(Trim(TerminalPage.Values[1]), 1);
@@ -110,7 +261,12 @@ begin
     if Nombre = '' then
       Nombre := 'Caja ' + IntToStr(NumeroCaja);
 
+    ApiUrl := Trim(CajaConnPage.Values[0]);
+    Thumb := Trim(CajaConnPage.Values[1]);
+
     StringChangeEx(Nombre, '"', '\"', True);
+    StringChangeEx(ApiUrl, '"', '\"', True);
+    StringChangeEx(Thumb, '"', '\"', True);
 
     ConfigDir := ExpandConstant('{userappdata}\SupermercadoERP');
     ForceDirectories(ConfigDir);
@@ -121,7 +277,8 @@ begin
       '  "SucursalId": ' + IntToStr(SucursalId) + ',' + #13#10 +
       '  "NumeroCaja": ' + IntToStr(NumeroCaja) + ',' + #13#10 +
       '  "Nombre": "' + Nombre + '",' + #13#10 +
-      '  "ApiUrl": "ipc://local"' + #13#10 +
+      '  "ApiUrl": "' + ApiUrl + '",' + #13#10 +
+      '  "ServerCertThumbprint": "' + Thumb + '"' + #13#10 +
       '}' + #13#10;
 
     SaveStringToFile(ConfigFile, JsonContent, False);

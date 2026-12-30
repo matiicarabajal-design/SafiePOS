@@ -21,5 +21,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Migrations\*.sql" />
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings.Development.example.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

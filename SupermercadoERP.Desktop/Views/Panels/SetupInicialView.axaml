@@ -33,7 +33,7 @@
 
                 <StackPanel Spacing="5">
                     <TextBlock Text="Nueva Contraseña" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                    <TextBox Text="{Binding SetupPassword}" PasswordChar="•" PlaceholderText="Mínimo 4 caracteres" Height="40"
+                    <TextBox Text="{Binding SetupPassword}" PasswordChar="•" PlaceholderText="Mínimo 8 caracteres (letras y números)" Height="40"
                              VerticalContentAlignment="Center"/>
                 </StackPanel>
 

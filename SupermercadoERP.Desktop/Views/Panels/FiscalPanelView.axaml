@@ -31,6 +31,14 @@
                     <TabItem Header="Configuración Emisor">
                         <ScrollViewer Margin="0,12,0,0">
                             <StackPanel Spacing="10" MaxWidth="620" HorizontalAlignment="Left">
+                                <Border IsVisible="{Binding EsModoFiscalSimulado}"
+                                        Background="{DynamicResource DangerBg}"
+                                        BorderBrush="{DynamicResource DangerSolidBg}" BorderThickness="1.5"
+                                        CornerRadius="8" Padding="12,10">
+                                    <TextBlock Text="MODO SIMULADO ACTIVO: los comprobantes generados son SOLO DE PRUEBA, no tienen CAE ni validez fiscal ante ARCA y se imprimen marcados como 'DOCUMENTO NO VÁLIDO COMO FACTURA'."
+                                               FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DangerText}" TextWrapping="Wrap"/>
+                                </Border>
+
                                 <Grid ColumnDefinitions="*,180" ColumnSpacing="12">
                                     <StackPanel Grid.Column="0" Spacing="2">
                                         <TextBlock Text="Razón Social" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>

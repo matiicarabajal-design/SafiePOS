@@ -70,6 +70,18 @@ public class FiscalController : ControllerBase
             return Ok(res);
         }
         catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
+        catch (AfipRechazoException ex)
+        {
+            return BadRequest(new { encolado = false, mensaje = ex.Message });
+        }
+        catch (InvalidOperationException ex) when (
+            ex.Message.Contains("normativa ARCA", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("CUIT del emisor", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("configuración fiscal", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("certificado .pfx", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { encolado = false, mensaje = ex.Message });
+        }
         catch (Exception ex)
         {
             await _contingencia.EncolarAsync(ventaId, ex.Message, ct);

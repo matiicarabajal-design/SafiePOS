@@ -10,6 +10,12 @@ namespace SupermercadoERP.Desktop.Services;
 
 public static class TicketService
 {
+    public static bool EsComprobanteSimulado(ComprobanteFiscalDto? comprobante) =>
+        comprobante is not null &&
+        (string.Equals(comprobante.Modo, "SIMULADO", StringComparison.OrdinalIgnoreCase)
+         || (!string.IsNullOrWhiteSpace(comprobante.Cae) &&
+             comprobante.Cae.StartsWith("SIMULADO", StringComparison.OrdinalIgnoreCase)));
+
     public static string ConstruirTextoTermico(
         VentaDetalleDto venta,
         int ancho = 42,
@@ -53,17 +59,35 @@ public static class TicketService
                 sb.AppendLine(Centrar($"Inicio Act.: {fiscal.InicioActividades}"));
         }
 
+        var esSimulado = EsComprobanteSimulado(comprobante);
+        if (esSimulado)
+        {
+            sb.AppendLine(new string('*', ancho));
+            sb.AppendLine(Centrar("DOCUMENTO NO VALIDO COMO FACTURA"));
+            sb.AppendLine(Centrar("MODO SIMULADO - SIN VALIDEZ FISCAL"));
+            sb.AppendLine(new string('*', ancho));
+        }
+
         if (comprobante is not null)
         {
             var esNc = comprobante.TipoComprobanteAfip is 3 or 8 or 13;
-            var tipoTxt = esNc ? "NOTA DE CREDITO" : "FACTURA";
             sb.AppendLine(sep);
-            sb.AppendLine(Centrar($"{tipoTxt} {comprobante.NumeroFormateado}"));
-            sb.AppendLine(Centrar($"Cod. {comprobante.TipoComprobanteAfip:D3} | Venta #{venta.Id}"));
+            if (esSimulado)
+            {
+                var tipoSim = esNc ? "NC SIMULADA (X)" : "COMPROBANTE SIMULADO (X)";
+                sb.AppendLine(Centrar($"{tipoSim} {comprobante.PuntoVenta:D4}-{comprobante.NumeroComprobante:D8}"));
+                sb.AppendLine(Centrar($"SIN VALIDEZ FISCAL | Venta #{venta.Id}"));
+            }
+            else
+            {
+                var tipoTxt = esNc ? "NOTA DE CREDITO" : "FACTURA";
+                sb.AppendLine(Centrar($"{tipoTxt} {comprobante.NumeroFormateado}"));
+                sb.AppendLine(Centrar($"Cod. {comprobante.TipoComprobanteAfip:D3} | Venta #{venta.Id}"));
+            }
         }
         else
         {
-            sb.AppendLine(Centrar($"Comprobante #{venta.Id}"));
+            sb.AppendLine(Centrar($"Comprobante interno #{venta.Id}"));
         }
         sb.AppendLine(Centrar($"{venta.CreadoEn.ToLocalTime():dd/MM/yyyy HH:mm:ss}"));
         sb.AppendLine(Centrar($"Caja #{venta.CajaId} | Usuario #{venta.UsuarioId}"));
@@ -92,7 +116,13 @@ public static class TicketService
         foreach (var pago in venta.Pagos)
             sb.AppendLine(LineaDosCol("  " + pago.MedioPagoNombre, pago.Monto.ToString("C2", cultura)));
 
-        if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
+        if (comprobante is not null && esSimulado)
+        {
+            sb.AppendLine(sep);
+            sb.AppendLine(Centrar("*** MODO SIMULADO (PRUEBA) ***"));
+            sb.AppendLine(Centrar("SIN CAE - NO VALIDO COMO FACTURA"));
+        }
+        else if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
         {
             sb.AppendLine(sep);
             sb.AppendLine(Centrar("Comprobante Autorizado ARCA"));
@@ -250,12 +280,17 @@ public static class TicketService
         var iibb = WebUtility.HtmlEncode(fiscal?.IngresosBrutos ?? "-");
         var inicioAct = WebUtility.HtmlEncode(fiscal?.InicioActividades ?? "-");
 
-        var letra = comprobante?.Letra ?? "X";
-        var codAfip = comprobante is not null ? $"COD. {comprobante.TipoComprobanteAfip:D3}" : "NO FISCAL";
+        var esSimulado = EsComprobanteSimulado(comprobante);
+        var letra = esSimulado ? "X" : (comprobante?.Letra ?? "X");
+        var codAfip = esSimulado
+            ? "NO FISCAL"
+            : (comprobante is not null ? $"COD. {comprobante.TipoComprobanteAfip:D3}" : "NO FISCAL");
         var esNc = comprobante?.TipoComprobanteAfip is 3 or 8 or 13;
-        var tituloComp = comprobante is null
-            ? "COMPROBANTE DE VENTA"
-            : (esNc ? "NOTA DE CRÉDITO" : "FACTURA");
+        var tituloComp = esSimulado
+            ? "COMPROBANTE SIMULADO (NO VÁLIDO COMO FACTURA)"
+            : (comprobante is null
+                ? "COMPROBANTE DE VENTA"
+                : (esNc ? "NOTA DE CRÉDITO" : "FACTURA"));
         var numeroComp = comprobante is not null
             ? $"{comprobante.PuntoVenta:D4}-{comprobante.NumeroComprobante:D8}"
             : $"0000-{venta.Id:D8}";
@@ -296,11 +331,15 @@ public static class TicketService
         sb.AppendLine(".cae-box { font-family: monospace; font-size: 13px; }");
         sb.AppendLine(".btn-print { margin-top: 16px; text-align: center; }");
         sb.AppendLine(".btn-print button { padding: 10px 24px; font-size: 14px; font-weight: 600; background: #059669; color: #fff; border: none; border-radius: 6px; cursor: pointer; }");
+        sb.AppendLine(".simulado-banner { background: #dc2626; color: #fff; text-align: center; font-weight: 800; font-size: 15px; padding: 10px; letter-spacing: 0.5px; margin-bottom: 14px; border-radius: 4px; }");
+        sb.AppendLine(".simulado-watermark { position: relative; }");
         sb.AppendLine("@media print { .no-print { display: none; } body { padding: 0; } .sheet { border: none; } }");
         sb.AppendLine("</style>");
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
         sb.AppendLine("<div class=\"sheet\">");
+        if (esSimulado)
+            sb.AppendLine("<div class=\"simulado-banner\">DOCUMENTO NO VÁLIDO COMO FACTURA — MODO SIMULADO (SIN VALIDEZ FISCAL ANTE ARCA)</div>");
 
         sb.AppendLine("<div class=\"header\">");
         sb.AppendLine($"<div class=\"emisor\"><h1>{razon}</h1><div>Domicilio: {domicilio}</div><div>Condición IVA: <strong>{condIva}</strong></div></div>");
@@ -332,7 +371,13 @@ public static class TicketService
         sb.AppendLine($"<div class=\"tot-row tot-final\"><span>TOTAL</span><span>{venta.Total.ToString("C2", cultura)}</span></div>");
         sb.AppendLine("</div>");
 
-        if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
+        if (comprobante is not null && esSimulado)
+        {
+            sb.AppendLine("<div class=\"fiscal-footer\" style=\"border-top-color:#dc2626; color:#991b1b;\">");
+            sb.AppendLine("<div><strong>MODO SIMULADO — DOCUMENTO NO VÁLIDO COMO FACTURA</strong><br/>Este comprobante fue generado únicamente para pruebas y NO posee CAE ni validez fiscal ante ARCA / AFIP.</div>");
+            sb.AppendLine("</div>");
+        }
+        else if (comprobante is not null && !string.IsNullOrWhiteSpace(comprobante.Cae))
         {
             var qrSafe = WebUtility.HtmlEncode(comprobante.QrUrl ?? string.Empty);
             sb.AppendLine("<div class=\"fiscal-footer\">");

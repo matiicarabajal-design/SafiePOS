@@ -19,7 +19,8 @@ public class AuthRepository : IAuthRepository
 
         const string sql = """
                            SELECT u.id, u.username, u.password_hash, r.nombre, u.activo,
-                                  COALESCE(u.intentos_fallidos, 0), u.bloqueado_hasta
+                                  COALESCE(u.intentos_fallidos, 0), u.bloqueado_hasta,
+                                  COALESCE(u.debe_cambiar_password, FALSE)
                            FROM usuarios u
                            INNER JOIN roles r ON r.id = u.rol_id
                            WHERE u.username = @username;
@@ -39,7 +40,41 @@ public class AuthRepository : IAuthRepository
             reader.GetString(3),
             reader.GetBoolean(4),
             reader.GetInt32(5),
-            reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6)
+            reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
+            reader.GetBoolean(7)
+        );
+    }
+
+    public async Task<UsuarioAuthDto?> ObtenerPorIdAsync(long usuarioId)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+                           SELECT u.id, u.username, u.password_hash, r.nombre, u.activo,
+                                  COALESCE(u.intentos_fallidos, 0), u.bloqueado_hasta,
+                                  COALESCE(u.debe_cambiar_password, FALSE)
+                           FROM usuarios u
+                           INNER JOIN roles r ON r.id = u.rol_id
+                           WHERE u.id = @id;
+                           """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", usuarioId);
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        if (!await reader.ReadAsync())
+            return null;
+
+        return new UsuarioAuthDto(
+            reader.GetInt64(0),
+            reader.GetString(1),
+            reader.GetString(2),
+            reader.GetString(3),
+            reader.GetBoolean(4),
+            reader.GetInt32(5),
+            reader.IsDBNull(6) ? null : reader.GetFieldValue<DateTimeOffset>(6),
+            reader.GetBoolean(7)
         );
     }
 
@@ -71,7 +106,7 @@ public class AuthRepository : IAuthRepository
         return lista;
     }
 
-    public async Task<long?> CrearUsuarioAsync(string username, string passwordHash, string rol)
+    public async Task<long?> CrearUsuarioAsync(string username, string passwordHash, string rol, bool debeCambiarPassword = true)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
@@ -86,8 +121,8 @@ public class AuthRepository : IAuthRepository
         var rolId = Convert.ToInt64(rolIdObj);
 
         const string sqlInsert = """
-                                 INSERT INTO usuarios (username, password_hash, rol_id, activo)
-                                 VALUES (@username, @hash, @rol_id, true)
+                                 INSERT INTO usuarios (username, password_hash, rol_id, activo, debe_cambiar_password)
+                                 VALUES (@username, @hash, @rol_id, true, @debe_cambiar)
                                  RETURNING id;
                                  """;
 
@@ -95,6 +130,7 @@ public class AuthRepository : IAuthRepository
         cmd.Parameters.AddWithValue("username", username.Trim());
         cmd.Parameters.AddWithValue("hash", passwordHash);
         cmd.Parameters.AddWithValue("rol_id", rolId);
+        cmd.Parameters.AddWithValue("debe_cambiar", debeCambiarPassword);
 
         return Convert.ToInt64(await cmd.ExecuteScalarAsync());
     }
@@ -127,20 +163,22 @@ public class AuthRepository : IAuthRepository
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
-    public async Task<bool> ActualizarPasswordHashAsync(long usuarioId, string nuevoHash)
+    public async Task<bool> ActualizarPasswordHashAsync(long usuarioId, string nuevoHash, bool debeCambiarPassword = false)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
 
         const string sql = """
                            UPDATE usuarios
-                           SET password_hash = @hash
+                           SET password_hash = @hash,
+                               debe_cambiar_password = @debe_cambiar
                            WHERE id = @id;
                            """;
 
         await using var cmd = new NpgsqlCommand(sql, conn);
         cmd.Parameters.AddWithValue("id", usuarioId);
         cmd.Parameters.AddWithValue("hash", nuevoHash);
+        cmd.Parameters.AddWithValue("debe_cambiar", debeCambiarPassword);
 
         return await cmd.ExecuteNonQueryAsync() > 0;
     }

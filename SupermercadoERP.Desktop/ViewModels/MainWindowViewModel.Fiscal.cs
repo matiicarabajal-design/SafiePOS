@@ -16,10 +16,20 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _fiscalPuntoVentaTexto = "1";
     [ObservableProperty] private string _fiscalIngresosBrutos = string.Empty;
     [ObservableProperty] private string _fiscalDomicilio = string.Empty;
-    [ObservableProperty] private string _fiscalModoAfip = "SIMULADO";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EsModoFiscalSimulado))]
+    [NotifyPropertyChangedFor(nameof(MostrarAvisoModoFiscal))]
+    [NotifyPropertyChangedFor(nameof(TextoAvisoModoFiscal))]
+    private string _fiscalModoAfip = "SIMULADO";
     [ObservableProperty] private string _fiscalCertificadoPfxPath = string.Empty;
     [ObservableProperty] private string _fiscalCertificadoPassword = string.Empty;
     [ObservableProperty] private string _mensajeFiscal = string.Empty;
+
+    public bool EsModoFiscalSimulado => string.Equals(FiscalModoAfip, "SIMULADO", StringComparison.OrdinalIgnoreCase);
+    public bool MostrarAvisoModoFiscal => !string.Equals(FiscalModoAfip, "PRODUCCION", StringComparison.OrdinalIgnoreCase);
+    public string TextoAvisoModoFiscal => EsModoFiscalSimulado
+        ? "ARCA SIMULADO — SIN VALIDEZ FISCAL"
+        : $"ARCA {FiscalModoAfip} (PRUEBAS)";
 
     public ObservableCollection<string> CondicionesIvaEmisor { get; } =
         new() { "RESPONSABLE_INSCRIPTO", "MONOTRIBUTO", "EXENTO" };

@@ -31,5 +31,6 @@ public record RegistrarVentaDto(
 public record RegistrarVentaResultadoDto(
     long Id,
     decimal Subtotal,
-    decimal Total
+    decimal Total,
+    decimal Vuelto = 0m
 );

@@ -36,6 +36,44 @@ public static class PosCalculationService
         return Math.Round(montoRecibido - totalVenta, 2, MidpointRounding.AwayFromZero);
     }
 
+    public static (bool Valido, decimal Vuelto, string? Error) ValidarPagos(
+        decimal totalVenta,
+        IEnumerable<(bool EsEfectivo, decimal Monto)> pagos)
+    {
+        decimal totalNoEfectivo = 0m;
+        decimal totalEfectivo = 0m;
+        int cantidad = 0;
+
+        foreach (var (esEfectivo, montoRaw) in pagos)
+        {
+            var monto = Math.Round(montoRaw, 2, MidpointRounding.AwayFromZero);
+            if (monto <= 0m)
+                return (false, 0m, "Todos los pagos deben tener un monto mayor a cero.");
+
+            cantidad++;
+            if (esEfectivo) totalEfectivo += monto;
+            else totalNoEfectivo += monto;
+        }
+
+        if (cantidad == 0)
+            return (false, 0m, "Ingresá al menos un medio de pago.");
+
+        if (totalNoEfectivo > totalVenta)
+            return (false, 0m,
+                $"Los pagos que no son en efectivo (${totalNoEfectivo:N2}) no pueden superar el total de la venta (${totalVenta:N2}).");
+
+        if (totalEfectivo > 0m && totalNoEfectivo >= totalVenta)
+            return (false, 0m,
+                "El total ya está cubierto por medios que no son en efectivo; no corresponde agregar efectivo.");
+
+        var totalRecibido = totalNoEfectivo + totalEfectivo;
+        if (totalRecibido < totalVenta)
+            return (false, 0m, $"Faltan ${(totalVenta - totalRecibido):N2} por cubrir.");
+
+        var vuelto = Math.Round(totalRecibido - totalVenta, 2, MidpointRounding.AwayFromZero);
+        return (true, vuelto, null);
+    }
+
     public static decimal CalcularDescuentoPromocion(
         string tipo,
         decimal cantidad,

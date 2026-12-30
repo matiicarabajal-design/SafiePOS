@@ -80,8 +80,8 @@
                             </StackPanel>
 
                             <StackPanel Spacing="2">
-                                <TextBlock Text="Contraseña (opcional al editar)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
-                                <TextBox Text="{Binding UsrPassword}" PasswordChar="•" Height="32" VerticalContentAlignment="Center"/>
+                                <TextBlock Text="Contraseña (mín. 8 car., letras y números; opcional al editar)" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBox Text="{Binding UsrPassword}" PasswordChar="•" PlaceholderText="Mínimo 8 caracteres" Height="32" VerticalContentAlignment="Center"/>
                             </StackPanel>
 
                             <StackPanel Spacing="2">

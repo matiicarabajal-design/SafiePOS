@@ -56,7 +56,8 @@ public partial class MainWindowViewModel
 
     public bool EsTerminalRedLan => TermModoRedSeleccionado.StartsWith("RED_LAN", StringComparison.Ordinal);
 
-    [ObservableProperty] private string _termApiUrlTexto = "http://192.168.1.10:5000";
+    [ObservableProperty] private string _termApiUrlTexto = "https://192.168.1.10:5443";
+    [ObservableProperty] private string _termServerCertThumbprintTexto = string.Empty;
     [ObservableProperty] private string _termNombreTexto = "Caja 1";
     [ObservableProperty] private string _termSucursalIdTexto = "1";
     [ObservableProperty] private string _termNumeroCajaTexto = "1";
@@ -77,6 +78,10 @@ public partial class MainWindowViewModel
         FacturarAutomaticoAlCobrar = cfg.FacturarAutomaticoAlCobrar;
         BackupCarpetaExternaTexto = cfg.BackupCarpetaExterna ?? string.Empty;
 
+        var fiscalCfg = await _api.GetConfigFiscalAsync();
+        if (fiscalCfg is not null)
+            FiscalModoAfip = fiscalCfg.ModoAfip;
+
         CargarConfigTerminalEnFormulario();
         if (EsAdmin)
             await CargarConfigMercadoPagoAsync();
@@ -87,7 +92,8 @@ public partial class MainWindowViewModel
         var actual = TerminalConfigService.CargarOCrear();
         var esIpc = IpcTransport.EsIpc(actual.ApiUrl);
         TermModoRedSeleccionado = esIpc ? ModosRedTerminal[0] : ModosRedTerminal[1];
-        TermApiUrlTexto = esIpc ? "http://192.168.1.10:5000" : actual.ApiUrl;
+        TermApiUrlTexto = esIpc ? "https://192.168.1.10:5443" : actual.ApiUrl;
+        TermServerCertThumbprintTexto = actual.ServerCertThumbprint;
         TermNombreTexto = actual.Nombre;
         TermSucursalIdTexto = actual.SucursalId.ToString();
         TermNumeroCajaTexto = actual.NumeroCaja.ToString();
@@ -157,7 +163,14 @@ public partial class MainWindowViewModel
         if (EsTerminalRedLan && (!Uri.TryCreate(apiUrl, UriKind.Absolute, out var uri) ||
                                  (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
         {
-            MensajeConfigTerminal = "Ingresá una URL de servidor válida (ej: http://192.168.1.10:5000).";
+            MensajeConfigTerminal = "Ingresá una URL de servidor válida (ej: https://192.168.1.10:5443).";
+            return;
+        }
+
+        var huella = EsTerminalRedLan ? IpcTransport.NormalizarHuellaSha256(TermServerCertThumbprintTexto) : string.Empty;
+        if (!string.IsNullOrEmpty(huella) && huella.Length != 64)
+        {
+            MensajeConfigTerminal = "La huella TLS SHA-256 debe tener exactamente 64 caracteres hexadecimales (o dejarse vacía si el certificado ya está instalado en Windows).";
             return;
         }
 
@@ -173,18 +186,47 @@ public partial class MainWindowViewModel
             AbrirCajonAlCobrar: TermAbrirCajonAlCobrar,
             ImprimirTicketAlCobrar: TermImprimirTicketAlCobrar,
             BalanzaPuerto: (TermBalanzaPuertoTexto ?? string.Empty).Trim(),
-            BalanzaBaudRate: baud);
+            BalanzaBaudRate: baud,
+            ServerCertThumbprint: huella);
 
         TerminalConfigService.Guardar(nueva);
         _imprimirTicketAlCobrarOverride = nueva.ImprimirTicketAlCobrar;
         OnPropertyChanged(nameof(ImprimirTicketAlCobrar));
         OnPropertyChanged(nameof(TextoImpresionAuto));
 
-        var cambioRed = !string.Equals(_terminal.ApiUrl, nueva.ApiUrl, StringComparison.OrdinalIgnoreCase);
+        var cambioRed = !string.Equals(_terminal.ApiUrl, nueva.ApiUrl, StringComparison.OrdinalIgnoreCase)
+                        || !string.Equals(_terminal.ServerCertThumbprint, nueva.ServerCertThumbprint, StringComparison.OrdinalIgnoreCase);
         MensajeConfigTerminal = cambioRed
             ? "Configuración guardada. Reiniciá la app para conectar a la nueva dirección de servidor."
             : "Configuración de terminal e impresora guardada correctamente.";
         MostrarToast("Terminal guardada", MensajeConfigTerminal, ToastTipo.Exito);
+    }
+
+    [RelayCommand]
+    private async Task ProbarConexionServidorAsync()
+    {
+        var apiUrl = EsTerminalRedLan ? TermApiUrlTexto.Trim() : IpcTransport.LocalUri;
+        var huella = EsTerminalRedLan ? IpcTransport.NormalizarHuellaSha256(TermServerCertThumbprintTexto) : string.Empty;
+        try
+        {
+            using var http = IpcTransport.CrearHttpClient(apiUrl, TimeSpan.FromSeconds(5), serverCertThumbprint: huella);
+            using var resp = await http.GetAsync("/api/v1/health");
+            if (resp.IsSuccessStatusCode)
+            {
+                MensajeConfigTerminal = $"Conexión exitosa con el servidor ({apiUrl}).";
+                MostrarToast("Servidor conectado", MensajeConfigTerminal, ToastTipo.Exito);
+            }
+            else
+            {
+                MensajeConfigTerminal = $"El servidor respondió HTTP {(int)resp.StatusCode} ({resp.ReasonPhrase}).";
+                MostrarToast("Error de servidor", MensajeConfigTerminal, ToastTipo.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            MensajeConfigTerminal = $"No se pudo conectar a {apiUrl}: {ex.Message}";
+            MostrarToast("Sin conexión", MensajeConfigTerminal, ToastTipo.Error);
+        }
     }
 
     [RelayCommand]

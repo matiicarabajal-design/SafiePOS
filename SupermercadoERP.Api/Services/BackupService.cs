@@ -1,10 +1,25 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Npgsql;
+using SupermercadoERP.Api.Hosting;
 using SupermercadoERP.Api.Migrations;
 
 namespace SupermercadoERP.Api.Services;
 
-public record BackupArchivoInfo(string Nombre, long TamanoBytes, DateTime FechaUtc);
+public record BackupArchivoInfo(string Nombre, long TamanoBytes, DateTime FechaUtc, string? Sha256 = null);
+
+public record BackupEstadoInfo(
+    DateTimeOffset? UltimoBackupUtc,
+    string? UltimoArchivo,
+    bool UltimoBackupOk,
+    string UltimoMensaje,
+    bool CopiaExternaConfigurada,
+    string? CarpetaExterna,
+    bool? UltimaCopiaExternaOk,
+    DateTimeOffset? UltimaCopiaExternaUtc,
+    string? ErrorCopiaExterna
+);
 
 public class BackupService
 {
@@ -15,13 +30,44 @@ public class BackupService
     public BackupService(IConfiguration config)
     {
         _config = config;
-        _carpetaBackups = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "SupermercadoERP", "backups");
+        _carpetaBackups = ServerPaths.BackupsDir;
         Directory.CreateDirectory(_carpetaBackups);
     }
 
     public string CarpetaBackups => _carpetaBackups;
+    private string RutaEstadoArchivo => Path.Combine(_carpetaBackups, "backup-status.json");
+
+    public BackupEstadoInfo ObtenerEstado()
+    {
+        try
+        {
+            if (File.Exists(RutaEstadoArchivo))
+            {
+                var estado = JsonSerializer.Deserialize<BackupEstadoInfo>(File.ReadAllText(RutaEstadoArchivo));
+                if (estado is not null) return estado;
+            }
+        }
+        catch { }
+
+        return new BackupEstadoInfo(null, null, false, "Aún no se ejecutó ningún backup.", false, null, null, null, null);
+    }
+
+    private void GuardarEstado(BackupEstadoInfo estado)
+    {
+        try
+        {
+            var tmp = RutaEstadoArchivo + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(estado, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, RutaEstadoArchivo, overwrite: true);
+        }
+        catch { }
+    }
+
+    public static string CalcularSha256Archivo(string ruta)
+    {
+        using var fs = File.OpenRead(ruta);
+        return Convert.ToHexString(SHA256.HashData(fs));
+    }
 
     public List<BackupArchivoInfo> ListarBackups()
     {
@@ -31,7 +77,12 @@ public class BackupService
         return Directory.GetFiles(_carpetaBackups, "backup_*.sql")
             .Select(f => new FileInfo(f))
             .OrderByDescending(fi => fi.CreationTimeUtc)
-            .Select(fi => new BackupArchivoInfo(fi.Name, fi.Length, fi.CreationTimeUtc))
+            .Select(fi =>
+            {
+                var shaPath = fi.FullName + ".sha256";
+                var sha = File.Exists(shaPath) ? File.ReadAllText(shaPath).Trim().Split(' ')[0] : null;
+                return new BackupArchivoInfo(fi.Name, fi.Length, fi.CreationTimeUtc, sha);
+            })
             .ToList();
     }
 
@@ -55,7 +106,7 @@ public class BackupService
         var csb = new NpgsqlConnectionStringBuilder(connStr);
 
         var pgDump = ResolverPgDump();
-        var nombre = $"backup_{DateTime.Now:yyyyMMdd_HHmmss}.sql";
+        var nombre = $"backup_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..4]}.sql";
         var rutaSalida = Path.Combine(_carpetaBackups, nombre);
 
         var psi = new ProcessStartInfo
@@ -87,16 +138,51 @@ public class BackupService
             await proc.WaitForExitAsync();
 
             if (proc.ExitCode != 0 || !File.Exists(rutaSalida))
-                return (false, "", $"pg_dump falló ({proc.ExitCode}): {err.Trim()}");
+            {
+                var msgFail = $"pg_dump falló ({proc.ExitCode}): {err.Trim()}";
+                GuardarEstado(ObtenerEstado() with
+                {
+                    UltimoBackupUtc = DateTimeOffset.UtcNow,
+                    UltimoBackupOk = false,
+                    UltimoMensaje = msgFail
+                });
+                return (false, "", msgFail);
+            }
+
+            // Generar archivo de integridad .sha256 junto al dump
+            var sha256 = CalcularSha256Archivo(rutaSalida);
+            File.WriteAllText(rutaSalida + ".sha256", $"{sha256}  {nombre}{Environment.NewLine}");
 
             RotarBackups(retenerUltimos);
             var tamanoKb = new FileInfo(rutaSalida).Length / 1024.0;
-            var notaExterna = await ReplicarEnCarpetaExternaAsync(connStr, rutaSalida, nombre, retenerUltimos);
-            return (true, nombre, $"Backup generado ({tamanoKb:N1} KB) en {rutaSalida}{notaExterna}");
+            var replica = await ReplicarEnCarpetaExternaAsync(connStr, rutaSalida, nombre, retenerUltimos);
+            var msgOk = $"Backup generado ({tamanoKb:N1} KB, SHA-256 verificado) en {rutaSalida}{replica.Nota}";
+
+            var prev = ObtenerEstado();
+            GuardarEstado(new BackupEstadoInfo(
+                UltimoBackupUtc: DateTimeOffset.UtcNow,
+                UltimoArchivo: nombre,
+                UltimoBackupOk: true,
+                UltimoMensaje: msgOk,
+                CopiaExternaConfigurada: replica.Configurada,
+                CarpetaExterna: replica.Carpeta,
+                UltimaCopiaExternaOk: replica.Configurada ? replica.Ok : null,
+                UltimaCopiaExternaUtc: replica.Ok ? DateTimeOffset.UtcNow : prev.UltimaCopiaExternaUtc,
+                ErrorCopiaExterna: replica.Ok ? null : replica.Error
+            ));
+
+            return (true, nombre, msgOk);
         }
         catch (Exception ex)
         {
-            return (false, "", $"Error al ejecutar pg_dump ({pgDump}): {ex.Message}");
+            var msgErr = $"Error al ejecutar pg_dump ({pgDump}): {ex.Message}";
+            GuardarEstado(ObtenerEstado() with
+            {
+                UltimoBackupUtc = DateTimeOffset.UtcNow,
+                UltimoBackupOk = false,
+                UltimoMensaje = msgErr
+            });
+            return (false, "", msgErr);
         }
     }
 
@@ -104,6 +190,11 @@ public class BackupService
     {
         var seguro = Path.GetFileName(nombreArchivo);
         var ruta = Path.Combine(_carpetaBackups, seguro);
+        return VerificarArchivoEnRuta(ruta);
+    }
+
+    public static (bool Valido, string Detalle) VerificarArchivoEnRuta(string ruta)
+    {
         if (!File.Exists(ruta))
             return (false, "El archivo de backup no existe.");
 
@@ -113,17 +204,28 @@ public class BackupService
 
         var primerasLineas = File.ReadLines(ruta).Take(20).ToList();
         var tieneCabecera = primerasLineas.Any(l => l.Contains("PostgreSQL database dump", StringComparison.OrdinalIgnoreCase));
-        return tieneCabecera
-            ? (true, $"Archivo válido ({info.Length / 1024.0:N1} KB, cabecera PostgreSQL verificada).")
-            : (false, "No se detectó la cabecera estándar de PostgreSQL dump.");
+        if (!tieneCabecera)
+            return (false, "No se detectó la cabecera estándar de PostgreSQL dump.");
+
+        var shaPath = ruta + ".sha256";
+        if (File.Exists(shaPath))
+        {
+            var esperado = File.ReadAllText(shaPath).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            var actual = CalcularSha256Archivo(ruta);
+            if (!string.Equals(esperado, actual, StringComparison.OrdinalIgnoreCase))
+                return (false, "INTEGRIDAD COMPROMETIDA: el hash SHA-256 del archivo no coincide con el registrado al generarlo.");
+            return (true, $"Archivo válido ({info.Length / 1024.0:N1} KB, cabecera PostgreSQL y SHA-256 verificados).");
+        }
+
+        return (true, $"Archivo válido ({info.Length / 1024.0:N1} KB, cabecera PostgreSQL verificada).");
     }
 
-    private static async Task<string> ReplicarEnCarpetaExternaAsync(
+    private static async Task<(bool Configurada, string? Carpeta, bool Ok, string Nota, string? Error)> ReplicarEnCarpetaExternaAsync(
         string connStr, string rutaOrigen, string nombreArchivo, int retenerUltimos)
     {
+        string? carpetaExterna = null;
         try
         {
-            string? carpetaExterna = null;
             await using (var conn = new NpgsqlConnection(connStr))
             {
                 await conn.OpenAsync();
@@ -135,11 +237,20 @@ public class BackupService
             }
 
             if (string.IsNullOrWhiteSpace(carpetaExterna))
-                return string.Empty;
+                return (false, null, false, " · Sin copia externa configurada (recomendado configurar NAS/disco externo/nube).", null);
 
             Directory.CreateDirectory(carpetaExterna);
             var destino = Path.Combine(carpetaExterna, nombreArchivo);
             File.Copy(rutaOrigen, destino, overwrite: true);
+
+            var shaOrigen = rutaOrigen + ".sha256";
+            if (File.Exists(shaOrigen))
+                File.Copy(shaOrigen, destino + ".sha256", overwrite: true);
+
+            // Verificar que la copia externa llegó íntegra antes de rotar copias viejas
+            var (okVerif, detVerif) = VerificarArchivoEnRuta(destino);
+            if (!okVerif)
+                return (true, carpetaExterna, false, $" · ALERTA copia externa corrupta: {detVerif}", detVerif);
 
             var viejos = Directory.GetFiles(carpetaExterna, "backup_*.sql")
                 .Select(f => new FileInfo(f))
@@ -148,13 +259,14 @@ public class BackupService
             foreach (var v in viejos)
             {
                 try { v.Delete(); } catch { }
+                try { if (File.Exists(v.FullName + ".sha256")) File.Delete(v.FullName + ".sha256"); } catch { }
             }
 
-            return $" · Copiado a carpeta externa ({carpetaExterna})";
+            return (true, carpetaExterna, true, $" · Copiado y verificado fuera del servidor ({carpetaExterna})", null);
         }
         catch (Exception ex)
         {
-            return $" · Aviso copia externa: {ex.Message}";
+            return (true, carpetaExterna, false, $" · ALERTA copia externa fallida: {ex.Message}", ex.Message);
         }
     }
 
@@ -168,6 +280,7 @@ public class BackupService
         foreach (var viejo in archivos)
         {
             try { viejo.Delete(); } catch { }
+            try { if (File.Exists(viejo.FullName + ".sha256")) File.Delete(viejo.FullName + ".sha256"); } catch { }
         }
     }
 

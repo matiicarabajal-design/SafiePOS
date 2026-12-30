@@ -160,10 +160,15 @@
                                             <ComboBox ItemsSource="{Binding ModosRedTerminal}" SelectedItem="{Binding TermModoRedSeleccionado}" HorizontalAlignment="Stretch"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
-                                            <TextBlock Text="URL del Servidor (IP en red LAN)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermApiUrlTexto}" PlaceholderText="http://192.168.1.10:5000" Height="34" VerticalContentAlignment="Center"/>
+                                            <TextBlock Text="URL del Servidor (HTTPS en red LAN)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermApiUrlTexto}" PlaceholderText="https://192.168.1.10:5443" Height="34" VerticalContentAlignment="Center"/>
                                         </StackPanel>
                                     </Grid>
+
+                                    <StackPanel Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
+                                        <TextBlock Text="Huella TLS SHA-256 del Servidor (opcional si instalaste server.cer en Windows)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding TermServerCertThumbprintTexto}" FontFamily="{StaticResource MonoFont}" PlaceholderText="64 caracteres hexadecimales (ver datos-conexion-cajas.txt en el Servidor)" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
 
                                     <Grid ColumnDefinitions="*,120,120" ColumnSpacing="12">
                                         <StackPanel Grid.Column="0" Spacing="4">
@@ -214,6 +219,9 @@
                                                 Command="{Binding GuardarConfigTerminalCommand}"
                                                 Background="{DynamicResource AccentPrimary}" Foreground="White"
                                                 Height="36" Padding="18,0" FontWeight="SemiBold" CornerRadius="8"/>
+                                        <Button Content="Probar servidor"
+                                                Command="{Binding ProbarConexionServidorCommand}"
+                                                Classes="btn-secondary" Height="36" Padding="14,0" CornerRadius="8"/>
                                         <Button Content="Probar impresora"
                                                 Command="{Binding ProbarImpresoraCommand}"
                                                 Classes="btn-secondary" Height="36" Padding="14,0" CornerRadius="8"/>

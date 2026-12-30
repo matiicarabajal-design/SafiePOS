@@ -17,10 +17,10 @@ public partial class ApiService
     public string? Rol { get; private set; }
     public string? UltimoErrorLogin { get; private set; }
 
-    public ApiService(string baseUrl = IpcTransport.LocalUri)
+    public ApiService(string baseUrl = IpcTransport.LocalUri, string? serverCertThumbprint = null)
     {
         var authHandler = new SesionInterceptingHandler(this);
-        _http = IpcTransport.CrearHttpClient(baseUrl, outerHandler: authHandler);
+        _http = IpcTransport.CrearHttpClient(baseUrl, outerHandler: authHandler, serverCertThumbprint: serverCertThumbprint);
     }
 
     public async Task<LoginResponse?> LoginAsync(string username, string password)
@@ -58,6 +58,9 @@ public partial class ApiService
 
         return data;
     }
+
+    public Task<(bool Ok, string? Error)> CambiarMiPasswordAsync(string passwordActual, string nuevaPassword)
+        => PostAsync("/api/v1/auth/cambiar-mi-password", new CambiarMiPasswordRequest(passwordActual, nuevaPassword));
 
     // --- Usuarios ---
     public Task<List<UsuarioResumenDto>> ObtenerUsuariosAsync()
@@ -248,6 +251,9 @@ public partial class ApiService
     // --- Ventas ---
     public Task<(bool Ok, RegistrarVentaResponse? Data, string? Error)> RegistrarVentaAsync(RegistrarVentaRequest request)
         => PostAsync<RegistrarVentaRequest, RegistrarVentaResponse>("/api/v1/ventas", request);
+
+    public Task<(bool Ok, RegistrarVentaResponse? Data, string? Error, bool EsErrorRed)> RegistrarVentaConEstadoRedAsync(RegistrarVentaRequest request)
+        => PostConEstadoRedAsync<RegistrarVentaRequest, RegistrarVentaResponse>("/api/v1/ventas", request);
 
     public Task<List<VentaResumenDto>> ObtenerVentasRecientesAsync(int limite = 50)
         => GetListAsync<VentaResumenDto>($"/api/v1/ventas?limite={limite}");

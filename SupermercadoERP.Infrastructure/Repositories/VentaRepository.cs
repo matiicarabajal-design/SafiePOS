@@ -385,12 +385,18 @@ public class VentaRepository : IVentaRepository
 
         if (dto.CajaId.HasValue)
         {
-            const string sqlCaja = "SELECT estado FROM cajas WHERE id = @caja_id FOR UPDATE;";
+            const string sqlCaja = "SELECT estado, sucursal_id FROM cajas WHERE id = @caja_id FOR SHARE;";
             await using var cmdCaja = new NpgsqlCommand(sqlCaja, conn, tx);
             cmdCaja.Parameters.AddWithValue("caja_id", dto.CajaId.Value);
-            var estadoCaja = await cmdCaja.ExecuteScalarAsync() as string;
-            if (estadoCaja != "ABIERTA")
+            await using var rCaja = await cmdCaja.ExecuteReaderAsync();
+            if (!await rCaja.ReadAsync())
+                throw new InvalidOperationException("La caja indicada no existe.");
+            var estadoCaja = rCaja.GetString(0);
+            var cajaSucursalId = rCaja.GetInt64(1);
+            if (!string.Equals(estadoCaja, "ABIERTA", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("La caja indicada no está abierta.");
+            if (cajaSucursalId != sucursalId)
+                throw new InvalidOperationException("La caja indicada no pertenece a la sucursal de la venta.");
         }
 
         var vendidos = new Dictionary<long, (decimal Cantidad, decimal SubtotalNeto)>();
@@ -674,7 +680,7 @@ public class VentaRepository : IVentaRepository
         await using var tx = await conn.BeginTransactionAsync();
 
         // 0. Idempotencia: si este UUID ya fue procesado, devolver la venta existente sin duplicar stock ni pagos
-        const string sqlIdem = "SELECT id, subtotal, total FROM ventas WHERE idempotency_key = @idempotency_key;";
+        const string sqlIdem = "SELECT id, subtotal, total, COALESCE(vuelto, 0) FROM ventas WHERE idempotency_key = @idempotency_key;";
         await using (var cmdIdem = new NpgsqlCommand(sqlIdem, conn, tx))
         {
             cmdIdem.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
@@ -684,21 +690,41 @@ public class VentaRepository : IVentaRepository
                 var resExistente = new RegistrarVentaResultadoDto(
                     rIdem.GetInt64(0),
                     rIdem.GetDecimal(1),
-                    rIdem.GetDecimal(2));
+                    rIdem.GetDecimal(2),
+                    rIdem.GetDecimal(3));
                 await rIdem.CloseAsync();
                 await tx.RollbackAsync();
                 return resExistente;
             }
         }
 
-        // 0.1 Verificar que la caja exista y esté ABIERTA
-        const string sqlCheckCaja = "SELECT estado FROM cajas WHERE id = @caja_id;";
+        // 0.1 Verificar que la caja exista, esté ABIERTA, sea de la sucursal y pertenezca al usuario que cobra
+        const string sqlCheckCaja = """
+            SELECT estado, usuario_id, sucursal_id
+            FROM cajas
+            WHERE id = @caja_id
+            FOR SHARE;
+            """;
         await using (var cmdCaja = new NpgsqlCommand(sqlCheckCaja, conn, tx))
         {
             cmdCaja.Parameters.AddWithValue("caja_id", dto.CajaId);
-            var estadoCaja = await cmdCaja.ExecuteScalarAsync() as string;
+            await using var rCaja = await cmdCaja.ExecuteReaderAsync();
+            if (!await rCaja.ReadAsync())
+                throw new InvalidOperationException("La caja seleccionada no existe.");
+
+            var estadoCaja = rCaja.GetString(0);
+            var cajaUsuarioId = rCaja.GetInt64(1);
+            var cajaSucursalId = rCaja.GetInt64(2);
+
             if (!string.Equals(estadoCaja, "ABIERTA", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("La caja seleccionada no existe o no está abierta.");
+                throw new InvalidOperationException("La caja seleccionada no está abierta.");
+
+            if (cajaSucursalId != dto.SucursalId)
+                throw new InvalidOperationException($"La caja #{dto.CajaId} no pertenece a la sucursal #{dto.SucursalId}.");
+
+            if (cajaUsuarioId != dto.UsuarioId)
+                throw new UnauthorizedAccessException(
+                    $"No podés registrar ventas en la caja #{dto.CajaId} porque fue abierta por otro cajero.");
         }
 
         // 0.2 Resolver lista de precios autoritativa desde la base de datos
@@ -805,9 +831,67 @@ public class VentaRepository : IVentaRepository
                 throw new UnauthorizedAccessException("Descuento superior al 10% requiere autorización de supervisor.");
         }
 
-        var totalPagado = dto.Pagos.Sum(p => p.Monto);
-        if (totalPagado < total)
-            throw new InvalidOperationException($"El monto pagado (${totalPagado:N2}) es menor al total autoritativo de la venta (${total:N2}).");
+        // 0.35 Validar pagos (los no-efectivo nunca pueden superar el total) y normalizar efectivo neto (sin vuelto) para el arqueo
+        var mediosPagoNombres = new Dictionary<short, string>();
+        const string sqlMedios = "SELECT id, UPPER(nombre) FROM medios_pago;";
+        await using (var cmdMp = new NpgsqlCommand(sqlMedios, conn, tx))
+        await using (var rMp = await cmdMp.ExecuteReaderAsync())
+        {
+            while (await rMp.ReadAsync())
+                mediosPagoNombres[rMp.GetInt16(0)] = rMp.GetString(1);
+        }
+
+        var pagosNormalizados = new List<(short MedioPagoId, decimal Monto, string? Referencia, long? TarjetaId, bool EsEfectivo)>();
+        foreach (var p in dto.Pagos)
+        {
+            if (!mediosPagoNombres.TryGetValue(p.MedioPagoId, out var nombreMp))
+                throw new InvalidOperationException($"El medio de pago #{p.MedioPagoId} no existe.");
+
+            var montoRedondeado = Math.Round(p.Monto, 2, MidpointRounding.AwayFromZero);
+            if (montoRedondeado <= 0m)
+                throw new InvalidOperationException("Todos los pagos deben tener un monto mayor a cero.");
+
+            var esEfectivo = string.Equals(nombreMp, "EFECTIVO", StringComparison.OrdinalIgnoreCase);
+            pagosNormalizados.Add((p.MedioPagoId, montoRedondeado, p.Referencia, p.TarjetaId, esEfectivo));
+        }
+
+        var totalNoEfectivo = pagosNormalizados.Where(p => !p.EsEfectivo).Sum(p => p.Monto);
+        var totalEfectivoRecibido = pagosNormalizados.Where(p => p.EsEfectivo).Sum(p => p.Monto);
+        var totalRecibido = totalNoEfectivo + totalEfectivoRecibido;
+
+        if (totalNoEfectivo > total)
+            throw new InvalidOperationException(
+                $"Los pagos que no son en efectivo (${totalNoEfectivo:N2}) no pueden superar el total de la venta (${total:N2}).");
+
+        if (totalEfectivoRecibido > 0m && totalNoEfectivo >= total)
+            throw new InvalidOperationException(
+                "El total de la venta ya está cubierto por medios que no son en efectivo; no corresponde agregar efectivo.");
+
+        if (totalRecibido < total)
+            throw new InvalidOperationException(
+                $"El monto pagado (${totalRecibido:N2}) es menor al total autoritativo de la venta (${total:N2}).");
+
+        var vuelto = Math.Round(totalRecibido - total, 2, MidpointRounding.AwayFromZero);
+
+        // Descontar el vuelto del efectivo antes de persistir en pagos, de modo que SUM(pagos.monto) == total
+        // y el arqueo refleje exactamente el efectivo neto que queda en caja.
+        var pagosParaInsertar = new List<(short MedioPagoId, decimal Monto, string? Referencia, long? TarjetaId)>();
+        var vueltoRestante = vuelto;
+        for (int idx = 0; idx < pagosNormalizados.Count; idx++)
+        {
+            var p = pagosNormalizados[idx];
+            if (!p.EsEfectivo)
+            {
+                pagosParaInsertar.Add((p.MedioPagoId, p.Monto, p.Referencia, p.TarjetaId));
+                continue;
+            }
+
+            var descuentoVuelto = Math.Min(p.Monto, vueltoRestante);
+            var montoNeto = Math.Round(p.Monto - descuentoVuelto, 2, MidpointRounding.AwayFromZero);
+            vueltoRestante = Math.Round(vueltoRestante - descuentoVuelto, 2, MidpointRounding.AwayFromZero);
+            if (montoNeto > 0m)
+                pagosParaInsertar.Add((p.MedioPagoId, montoNeto, p.Referencia, p.TarjetaId));
+        }
 
         // 0.4 Leer configuración operativa (venta sin stock) y validar/bloquear stock en orden ascendente de ProductoId
         bool permitirVentaSinStock = true;
@@ -895,8 +979,8 @@ public class VentaRepository : IVentaRepository
 
         // 1. Insertar cabecera de venta
         const string sqlVenta = """
-            INSERT INTO ventas (sucursal_id, caja_id, usuario_id, idempotency_key, subtotal, descuento, total, cliente_id)
-            VALUES (@sucursal_id, @caja_id, @usuario_id, @idempotency_key, @subtotal, @descuento, @total, @cliente_id)
+            INSERT INTO ventas (sucursal_id, caja_id, usuario_id, idempotency_key, subtotal, descuento, total, cliente_id, monto_recibido, vuelto)
+            VALUES (@sucursal_id, @caja_id, @usuario_id, @idempotency_key, @subtotal, @descuento, @total, @cliente_id, @monto_recibido, @vuelto)
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING id;
             """;
@@ -913,16 +997,18 @@ public class VentaRepository : IVentaRepository
         {
             Value = dto.ClienteId.HasValue && dto.ClienteId > 0 ? dto.ClienteId.Value : DBNull.Value
         });
+        cmdVenta.Parameters.AddWithValue("monto_recibido", totalRecibido);
+        cmdVenta.Parameters.AddWithValue("vuelto", vuelto);
 
         var ventaIdObj = await cmdVenta.ExecuteScalarAsync();
         if (ventaIdObj is null)
         {
             await tx.RollbackAsync();
-            await using var cmdExisting = new NpgsqlCommand("SELECT id, subtotal, total FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
+            await using var cmdExisting = new NpgsqlCommand("SELECT id, subtotal, total, COALESCE(vuelto, 0) FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
             cmdExisting.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
             await using var rExisting = await cmdExisting.ExecuteReaderAsync();
             await rExisting.ReadAsync();
-            return new RegistrarVentaResultadoDto(rExisting.GetInt64(0), rExisting.GetDecimal(1), rExisting.GetDecimal(2));
+            return new RegistrarVentaResultadoDto(rExisting.GetInt64(0), rExisting.GetDecimal(1), rExisting.GetDecimal(2), rExisting.GetDecimal(3));
         }
         var ventaId = Convert.ToInt64(ventaIdObj);
 
@@ -976,13 +1062,13 @@ public class VentaRepository : IVentaRepository
             await DescontarLotesFefoAsync(conn, tx, item.ProductoId, item.Cantidad);
         }
 
-        // 3. Insertar pagos
+        // 3. Insertar pagos (efectivo ya neto de vuelto para arqueo exacto)
         const string sqlPago = """
             INSERT INTO pagos (venta_id, medio_pago_id, monto, referencia, tarjeta_id)
             VALUES (@venta_id, @medio_pago_id, @monto, @referencia, @tarjeta_id);
             """;
 
-        foreach (var pago in dto.Pagos)
+        foreach (var pago in pagosParaInsertar)
         {
             await using var cmdPago = new NpgsqlCommand(sqlPago, conn, tx);
             cmdPago.Parameters.AddWithValue("venta_id", ventaId);
@@ -1043,7 +1129,7 @@ public class VentaRepository : IVentaRepository
         }
 
         await tx.CommitAsync();
-        return new RegistrarVentaResultadoDto(ventaId, subtotal, total);
+        return new RegistrarVentaResultadoDto(ventaId, subtotal, total, vuelto);
     }
 
     private static async Task DescontarLotesFefoAsync(

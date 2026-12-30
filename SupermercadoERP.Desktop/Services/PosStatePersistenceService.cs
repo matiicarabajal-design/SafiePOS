@@ -15,6 +15,14 @@ public record PosItemPersistido(
     string DescuentoTexto
 );
 
+public record PagoPosPersistido(
+    short MedioPagoId,
+    string MedioPagoNombre,
+    decimal Monto,
+    long? TarjetaId,
+    string? TarjetaNombre
+);
+
 public record TicketEnEsperaPersistido(
     int Numero,
     DateTime CreadoEn,
@@ -31,12 +39,17 @@ public record PosEstadoPersistido(
     string DescuentoTexto,
     string TipoDescuento,
     long? ClienteId,
-    List<TicketEnEsperaPersistido> TicketsEnEspera
+    List<TicketEnEsperaPersistido> TicketsEnEspera,
+    Guid? VentaIdempotencyKey = null,
+    bool CobroPendienteReintento = false,
+    List<PagoPosPersistido>? PagosCombinados = null,
+    string MontoRecibidoTexto = ""
 );
 
 /// <summary>
-/// Persiste en disco de forma atómica el carrito activo y los tickets en espera del POS
-/// para evitar pérdida de ventas ante cortes de luz o reinicios inesperados.
+/// Persiste en disco de forma atómica el carrito activo, la clave de idempotencia del cobro
+/// en curso, pagos combinados y tickets en espera del POS para evitar pérdida o duplicación
+/// de ventas ante cortes de red, cortes de luz o reinicios inesperados.
 /// </summary>
 public static class PosStatePersistenceService
 {

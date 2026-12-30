@@ -74,7 +74,13 @@ public class VentasController : ControllerBase
         try
         {
             var resultado = await _repository.RegistrarVentaAsync(dtoConUsuario, autorizarDescuentoAlto);
-            return StatusCode(StatusCodes.Status201Created, new { id = resultado.Id, subtotal = resultado.Subtotal, total = resultado.Total });
+            return StatusCode(StatusCodes.Status201Created, new
+            {
+                id = resultado.Id,
+                subtotal = resultado.Subtotal,
+                total = resultado.Total,
+                vuelto = resultado.Vuelto
+            });
         }
         catch (UnauthorizedAccessException ex)
         {

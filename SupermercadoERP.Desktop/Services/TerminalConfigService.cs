@@ -15,7 +15,8 @@ public record TerminalConfig(
     bool AbrirCajonAlCobrar = true,
     bool ImprimirTicketAlCobrar = true,
     string BalanzaPuerto = "",
-    int BalanzaBaudRate = 9600
+    int BalanzaBaudRate = 9600,
+    string ServerCertThumbprint = ""
 );
 
 public static class TerminalConfigService
@@ -61,7 +62,8 @@ public static class TerminalConfigService
                 ApiUrl = NormalizarApiUrl(cfg.ApiUrl),
                 ImpresoraModo = string.IsNullOrWhiteSpace(cfg.ImpresoraModo) ? "ARCHIVO" : cfg.ImpresoraModo.Trim().ToUpperInvariant(),
                 ImpresoraDestino = cfg.ImpresoraDestino ?? "",
-                AnchoTicketChars = cfg.AnchoTicketChars <= 20 ? 42 : cfg.AnchoTicketChars
+                AnchoTicketChars = cfg.AnchoTicketChars <= 20 ? 42 : cfg.AnchoTicketChars,
+                ServerCertThumbprint = IpcTransport.NormalizarHuellaSha256(cfg.ServerCertThumbprint)
             };
 
             if (!contenido.Contains("ImpresoraModo", StringComparison.OrdinalIgnoreCase))

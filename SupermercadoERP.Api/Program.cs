@@ -1,3 +1,5 @@
+using System.Net;
+using System.Security.Authentication;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
@@ -6,6 +8,7 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
+using SupermercadoERP.Api.Hosting;
 using SupermercadoERP.Api.Middleware;
 using SupermercadoERP.Application.Auditoria;
 using SupermercadoERP.Application.Auth;
@@ -32,19 +35,38 @@ using SupermercadoERP.Application.Tarjetas;
 using SupermercadoERP.Application.Ventas;
 using SupermercadoERP.Infrastructure.Repositories;
 
-var builder = WebApplication.CreateBuilder(args);
+var esWindowsService = OperatingSystem.IsWindows() && WindowsServiceLifetime.DebeUsarServicioWindows(args);
+ServerPaths.Initialize(esWindowsService);
 
-// 1. Configuración persistente por usuario (~/.config/SupermercadoERP/server.json o %APPDATA%\SupermercadoERP\server.json)
-var userConfigDir = Path.Combine(
-    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-    "SupermercadoERP");
-var userServerConfig = Path.Combine(userConfigDir, "server.json");
+var builderOptions = new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = esWindowsService ? AppContext.BaseDirectory : null
+};
+var builder = WebApplication.CreateBuilder(builderOptions);
+
+if (esWindowsService && OperatingSystem.IsWindows())
+{
+    builder.Services.AddSingleton<IHostLifetime, WindowsServiceLifetime>();
+}
+
+// 1. Configuración persistente del servidor (%ProgramData%\SupermercadoERP\server.json en servicio Windows,
+//    o ~/.config/SupermercadoERP/server.json / %APPDATA%\SupermercadoERP\server.json en modo usuario)
+var userConfigDir = ServerPaths.ConfigDir;
+var userServerConfig = ServerPaths.ServerConfigFile;
 builder.Configuration.AddJsonFile(userServerConfig, optional: true, reloadOnChange: false);
 
-// 2. Transporte IPC (Unix Domain Socket en Linux / Named Pipe en Windows) cuando SUPERMERCADO_IPC=local
+// 2. Transporte IPC (Unix Domain Socket / Named Pipe) o Servidor LAN HTTPS
 var ipcMode = Environment.GetEnvironmentVariable("SUPERMERCADO_IPC");
 var useIpc = string.Equals(ipcMode, "local", StringComparison.OrdinalIgnoreCase);
 string? unixSocketPath = null;
+
+var httpsPortRaw = Environment.GetEnvironmentVariable("SUPERMERCADO_HTTPS_PORT")
+                   ?? builder.Configuration["Server:HttpsPort"];
+var certPath = Environment.GetEnvironmentVariable("SUPERMERCADO_CERT_PATH")
+               ?? builder.Configuration["Server:CertPath"];
+var certPassword = Environment.GetEnvironmentVariable("SUPERMERCADO_CERT_PASSWORD")
+                   ?? builder.Configuration["Server:CertPassword"];
 
 if (useIpc)
 {
@@ -72,19 +94,37 @@ if (useIpc)
         }
     });
 }
+else if (int.TryParse(httpsPortRaw, out var httpsPort) && httpsPort is > 0 and <= 65535)
+{
+    if (string.IsNullOrWhiteSpace(certPath) || !File.Exists(certPath))
+        throw new InvalidOperationException(
+            $"Modo servidor HTTPS activo (puerto {httpsPort}), pero no se encontró el certificado en '{certPath}'.");
+
+    builder.WebHost.ConfigureKestrel(options =>
+    {
+        options.ListenAnyIP(httpsPort, listenOpts =>
+        {
+            listenOpts.UseHttps(certPath, certPassword, httpsOpts =>
+            {
+                httpsOpts.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
+            });
+        });
+    });
+}
 
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddHttpClient();
 
-var dpKeysDir = Path.Combine(userConfigDir, "dp-keys");
+var dpKeysDir = ServerPaths.DataProtectionKeysDir;
 Directory.CreateDirectory(dpKeysDir);
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(dpKeysDir))
     .SetApplicationName("SupermercadoERP");
 
 builder.Services.AddSingleton<SupermercadoERP.Api.Services.SecretProtector>();
+builder.Services.AddSingleton<SupermercadoERP.Api.Services.IAfipSoapTransport, SupermercadoERP.Api.Services.HttpAfipSoapTransport>();
 builder.Services.AddScoped<SupermercadoERP.Api.Services.AfipService>();
 builder.Services.AddScoped<SupermercadoERP.Api.Services.MercadoPagoService>();
 builder.Services.AddScoped<SupermercadoERP.Api.Services.AuditoriaService>();
@@ -126,8 +166,10 @@ builder.Services.AddScoped<IProveedorCuentaRepository, ProveedorCuentaRepository
 builder.Services.AddScoped<ICodigoAlternativoRepository, CodigoAlternativoRepository>();
 builder.Services.AddScoped<IGastoRepository, GastoRepository>();
 
-var jwtKey = builder.Configuration["Jwt:Key"]
-             ?? throw new InvalidOperationException("No se encontró Jwt:Key en la configuración.");
+var jwtKey = builder.Configuration["Jwt:Key"];
+JwtConfigValidator.ValidarClave(jwtKey);
+var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "SupermercadoERP";
+var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "SupermercadoERP.Clientes";
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -139,12 +181,13 @@ builder.Services
             ValidateAudience = true,
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
-            ValidIssuer = builder.Configuration["Jwt:Issuer"],
-            ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey!))
         };
     });
 
+var authRateLimit = int.TryParse(builder.Configuration["Security:AuthRateLimitPerMinute"], out var rl) && rl > 0 ? rl : 25;
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -153,7 +196,7 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = authRateLimit,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             }));

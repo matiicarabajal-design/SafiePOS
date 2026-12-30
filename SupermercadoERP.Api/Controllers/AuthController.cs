@@ -85,8 +85,8 @@ public class AuthController : ControllerBase
         await _auditoria.RegistrarAsync(usuario.Id, usuario.Username, "LOGIN_EXITOSO", "USUARIOS", usuario.Id.ToString(), ipOrigen: ip);
 
         var keyString = _config["Jwt:Key"]!;
-        var issuer = _config["Jwt:Issuer"];
-        var audience = _config["Jwt:Audience"];
+        var issuer = _config["Jwt:Issuer"] ?? "SupermercadoERP";
+        var audience = _config["Jwt:Audience"] ?? "SupermercadoERP.Clientes";
         var expiraMinutos = int.TryParse(_config["Jwt:ExpiraMinutos"], out var min) ? min : 480;
 
         var expiraEn = DateTimeOffset.UtcNow.AddMinutes(expiraMinutos);
@@ -111,7 +111,53 @@ public class AuthController : ControllerBase
 
         var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
 
-        return Ok(new LoginResponseDto(tokenString, usuario.Id, usuario.Username, usuario.Rol, expiraEn));
+        return Ok(new LoginResponseDto(tokenString, usuario.Id, usuario.Username, usuario.Rol, expiraEn, usuario.DebeCambiarPassword));
+    }
+
+    [Authorize]
+    [HttpPost("cambiar-mi-password")]
+    public async Task<IActionResult> CambiarMiPassword([FromBody] CambiarMiPasswordDto dto)
+    {
+        var raw = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                  ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!long.TryParse(raw, out var usuarioId))
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        if (string.IsNullOrWhiteSpace(dto.PasswordActual))
+            return BadRequest(new { mensaje = "Ingresá tu contraseña actual." });
+
+        var (pwdValida, pwdError) = PasswordPolicy.Validar(dto.NuevaPassword);
+        if (!pwdValida)
+            return BadRequest(new { mensaje = pwdError });
+
+        if (string.Equals(dto.PasswordActual, dto.NuevaPassword, StringComparison.Ordinal))
+            return BadRequest(new { mensaje = "La nueva contraseña debe ser distinta a la contraseña actual." });
+
+        var usuario = await _repository.ObtenerPorIdAsync(usuarioId);
+        if (usuario is null || !usuario.Activo)
+            return Unauthorized(new { mensaje = "Usuario inexistente o inactivo." });
+
+        bool actualValida;
+        try
+        {
+            actualValida = BCrypt.Net.BCrypt.Verify(dto.PasswordActual, usuario.PasswordHash);
+        }
+        catch
+        {
+            actualValida = false;
+        }
+
+        if (!actualValida)
+            return BadRequest(new { mensaje = "La contraseña actual es incorrecta." });
+
+        var nuevoHash = BCrypt.Net.BCrypt.HashPassword(dto.NuevaPassword, workFactor: 11);
+        await _repository.ActualizarPasswordHashAsync(usuarioId, nuevoHash, debeCambiarPassword: false);
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _auditoria.RegistrarAsync(usuario.Id, usuario.Username, "PASSWORD_CAMBIADA", "USUARIOS", usuario.Id.ToString(),
+            "Cambio de contraseña completado por el usuario", ipOrigen: ip);
+
+        return Ok(new { mensaje = "Contraseña actualizada correctamente." });
     }
 
     [Authorize(Roles = "ADMIN")]
@@ -126,8 +172,12 @@ public class AuthController : ControllerBase
     [HttpPost("usuarios")]
     public async Task<IActionResult> CrearUsuario([FromBody] CrearUsuarioDto dto)
     {
-        if (string.IsNullOrWhiteSpace(dto.Username) || string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 4)
-            return BadRequest("Username obligatorio y contraseña de al menos 4 caracteres.");
+        if (string.IsNullOrWhiteSpace(dto.Username))
+            return BadRequest(new { mensaje = "Username obligatorio." });
+
+        var (pwdValida, pwdError) = PasswordPolicy.Validar(dto.Password);
+        if (!pwdValida)
+            return BadRequest(new { mensaje = pwdError });
 
         var rol = dto.Rol.Trim().ToUpperInvariant();
         if (rol != "ADMIN" && rol != "SUPERVISOR" && rol != "CAJERO")
@@ -138,7 +188,7 @@ public class AuthController : ControllerBase
             return Conflict(new { mensaje = $"El usuario '{dto.Username}' ya existe." });
 
         var hash = BCrypt.Net.BCrypt.HashPassword(dto.Password, workFactor: 11);
-        var id = await _repository.CrearUsuarioAsync(dto.Username.Trim(), hash, rol);
+        var id = await _repository.CrearUsuarioAsync(dto.Username.Trim(), hash, rol, debeCambiarPassword: true);
         if (id is null)
             return BadRequest(new { mensaje = $"No existe el rol '{rol}' en la base de datos." });
 
@@ -164,11 +214,12 @@ public class AuthController : ControllerBase
     [HttpPut("usuarios/{id:long}/password")]
     public async Task<IActionResult> CambiarPassword(long id, [FromBody] string nuevaPassword)
     {
-        if (string.IsNullOrWhiteSpace(nuevaPassword) || nuevaPassword.Length < 4)
-            return BadRequest("La contraseña debe tener al menos 4 caracteres.");
+        var (pwdValida, pwdError) = PasswordPolicy.Validar(nuevaPassword);
+        if (!pwdValida)
+            return BadRequest(new { mensaje = pwdError });
 
         var hash = BCrypt.Net.BCrypt.HashPassword(nuevaPassword, workFactor: 11);
-        var actualizado = await _repository.ActualizarPasswordHashAsync(id, hash);
+        var actualizado = await _repository.ActualizarPasswordHashAsync(id, hash, debeCambiarPassword: true);
         if (!actualizado)
             return NotFound(new { mensaje = $"No existe usuario con ID {id}." });
 
@@ -191,11 +242,15 @@ public class AuthController : ControllerBase
         if (usuarios.Any())
             return Conflict(new { mensaje = "El sistema ya tiene usuarios configurados." });
 
-        if (string.IsNullOrWhiteSpace(dto.Username) || string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 4)
-            return BadRequest(new { mensaje = "Usuario obligatorio y contraseña de al menos 4 caracteres." });
+        if (string.IsNullOrWhiteSpace(dto.Username))
+            return BadRequest(new { mensaje = "Usuario obligatorio." });
+
+        var (pwdValida, pwdError) = PasswordPolicy.Validar(dto.Password);
+        if (!pwdValida)
+            return BadRequest(new { mensaje = pwdError });
 
         var hash = BCrypt.Net.BCrypt.HashPassword(dto.Password, workFactor: 11);
-        var id = await _repository.CrearUsuarioAsync(dto.Username.Trim(), hash, "ADMIN");
+        var id = await _repository.CrearUsuarioAsync(dto.Username.Trim(), hash, "ADMIN", debeCambiarPassword: false);
         if (id is null)
             return BadRequest(new { mensaje = "No existe el rol ADMIN en la base de datos." });
 

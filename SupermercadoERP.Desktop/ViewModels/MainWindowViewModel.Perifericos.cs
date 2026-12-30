@@ -89,7 +89,7 @@ public partial class MainWindowViewModel
             cfgTerm,
             texto,
             abrirCajon: cfgTerm.AbrirCajonAlCobrar,
-            qrUrl: comprobante?.QrUrl);
+            qrUrl: TicketService.EsComprobanteSimulado(comprobante) ? null : comprobante?.QrUrl);
     }
 
     [RelayCommand]
@@ -118,7 +118,8 @@ public partial class MainWindowViewModel
             comprobante);
 
         var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(
-            cfgTerm, texto, abrirCajon: false, qrUrl: comprobante?.QrUrl);
+            cfgTerm, texto, abrirCajon: false,
+            qrUrl: TicketService.EsComprobanteSimulado(comprobante) ? null : comprobante?.QrUrl);
 
         MensajeVentas = ok ? $"Ticket ESC/POS: {msg}" : msg;
     }

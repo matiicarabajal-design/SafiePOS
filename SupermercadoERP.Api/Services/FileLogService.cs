@@ -1,4 +1,5 @@
 using System.Text;
+using SupermercadoERP.Api.Hosting;
 
 namespace SupermercadoERP.Api.Services;
 
@@ -10,9 +11,7 @@ public static class FileLogService
     {
         get
         {
-            var dir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "SupermercadoERP", "logs");
+            var dir = ServerPaths.LogsDir;
             Directory.CreateDirectory(dir);
             return dir;
         }

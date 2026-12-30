@@ -89,8 +89,30 @@ public class CajasController : ControllerBase
             });
 
         var dtoConUsuario = dto with { UsuarioId = usuarioId.Value };
-        var id = await _repository.AbrirAsync(dtoConUsuario);
-        return StatusCode(StatusCodes.Status201Created, new { id });
+        try
+        {
+            var id = await _repository.AbrirAsync(dtoConUsuario);
+            return StatusCode(StatusCodes.Status201Created, new { id });
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == "23505")
+        {
+            var constraint = ex.ConstraintName ?? string.Empty;
+            if (constraint.Contains("ux_cajas_terminal_abierta", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new
+                {
+                    mensaje = $"La terminal Caja #{dto.NumeroCaja} ya está abierta en la sucursal #{dto.SucursalId}. Debe cerrarse antes de abrir un nuevo turno."
+                });
+            }
+            if (constraint.Contains("ux_cajas_usuario_abierta", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new
+                {
+                    mensaje = "Ya tenés un turno abierto en otra caja. Cerralo antes de abrir otra caja."
+                });
+            }
+            return Conflict(new { mensaje = "Ya existe una caja abierta para esta terminal o usuario." });
+        }
     }
 
     [HttpPost("{id:long}/cerrar")]

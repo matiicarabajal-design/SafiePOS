@@ -9,7 +9,13 @@ public record LoginResponse(
     long UsuarioId,
     string Username,
     string Rol,
-    DateTimeOffset ExpiraEn
+    DateTimeOffset ExpiraEn,
+    bool DebeCambiarPassword = false
+);
+
+public record CambiarMiPasswordRequest(
+    string PasswordActual,
+    string NuevaPassword
 );
 
 public record UsuarioResumenDto(

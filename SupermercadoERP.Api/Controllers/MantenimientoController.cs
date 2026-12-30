@@ -23,6 +23,7 @@ public class MantenimientoController : ControllerBase
     public IActionResult ListarBackups() => Ok(new
     {
         carpeta = _backups.CarpetaBackups,
+        estado = _backups.ObtenerEstado(),
         archivos = _backups.ListarBackups()
     });
 
@@ -64,6 +65,7 @@ public class MantenimientoController : ControllerBase
             totalProductos = db.TotalProductos,
             carpetaBackups = _backups.CarpetaBackups,
             cantidadBackups = _backups.ListarBackups().Count,
+            estadoBackups = _backups.ObtenerEstado(),
             carpetaLogs = FileLogService.CarpetaLogs,
             ultimosLogs = FileLogService.LeerUltimasLineas(40)
         });

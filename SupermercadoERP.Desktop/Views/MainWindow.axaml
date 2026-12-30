@@ -20,6 +20,9 @@
         <!-- Pantalla de Configuración Inicial (Primer Inicio) -->
         <panels:SetupInicialView/>
 
+        <!-- Pantalla de Cambio Obligatorio de Contraseña -->
+        <panels:CambiarPasswordView/>
+
         <!-- Pantalla de Inicio de Sesión - Split-Screen Comercial SafiePOS -->
         <panels:LoginView/>
 
@@ -49,6 +52,29 @@
                             </StackPanel>
 
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                <!-- Badge permanente cuando ARCA no está en PRODUCCION -->
+                                <Border IsVisible="{Binding MostrarAvisoModoFiscal}"
+                                        Background="{DynamicResource WarnBg}"
+                                        BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1.5"
+                                        CornerRadius="999" Padding="10,4" VerticalAlignment="Center"
+                                        ToolTip.Tip="La facturación no está en modo PRODUCCIÓN ante ARCA. Los comprobantes emitidos no tienen validez fiscal.">
+                                    <TextBlock Text="{Binding TextoAvisoModoFiscal}"
+                                               FontSize="11" FontWeight="Bold"
+                                               Foreground="{DynamicResource WarnText}" VerticalAlignment="Center"/>
+                                </Border>
+
+                                <!-- Badge de estado de conexión con el servidor -->
+                                <Button Command="{Binding ReintentarConexionCommand}"
+                                        IsVisible="{Binding SinConexionServidor}"
+                                        Background="{DynamicResource DangerSolidBg}" BorderThickness="0"
+                                        CornerRadius="999" Padding="10,5"
+                                        ToolTip.Tip="Sin conexión con el servidor. Clic para reintentar.">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" Fill="White" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding EstadoConexionTexto}" FontSize="11.5" FontWeight="Bold" Foreground="White" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
                                 <!-- Badge dinámico de estado de caja (verde abierta / rojo suave cerrada) -->
                                 <Button Command="{Binding AlternarPanelCajaCommand}"
                                         Classes="caja-badge"
@@ -108,6 +134,48 @@
                                 </Border>
                             </StackPanel>
                         </Grid>
+
+                        <!-- Banner de pérdida de conexión con el servidor -->
+                        <Border IsVisible="{Binding SinConexionServidor}"
+                                Background="{DynamicResource DangerBg}"
+                                BorderBrush="{DynamicResource DangerSolidBg}"
+                                BorderThickness="1.5"
+                                CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="SIN CONEXIÓN CON EL SERVIDOR — Las operaciones requieren conexión activa"
+                                               FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                                    <TextBlock Text="{Binding DetalleErrorConexion}"
+                                               FontSize="11.5" Foreground="{DynamicResource DangerText}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Reintentar conexión"
+                                        Command="{Binding ReintentarConexionCommand}"
+                                        Background="{DynamicResource DangerSolidBg}" Foreground="White"
+                                        FontWeight="SemiBold" Height="32" Padding="14,0" CornerRadius="6" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Banner de cobro interrumpido protegido por idempotencia -->
+                        <Border IsVisible="{Binding HayCobroPendienteReintento}"
+                                Background="{DynamicResource WarnBg}"
+                                BorderBrush="{DynamicResource WarnBorder}"
+                                BorderThickness="1.5"
+                                CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="VENTA PENDIENTE DE CONFIRMACIÓN (PROTEGIDA CONTRA DUPLICADOS)"
+                                               FontSize="12" FontWeight="Bold" Foreground="{DynamicResource WarnText}"/>
+                                    <TextBlock Text="{Binding MensajeCobroPendiente}"
+                                               FontSize="11.5" Foreground="{DynamicResource WarnText}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Reintentar cobro"
+                                        Command="{Binding ReintentarCobroPendienteCommand}"
+                                        Classes="btn-primary" Height="32" Padding="14,0" VerticalAlignment="Center"/>
+                                <Button Grid.Column="2" Content="Descartar aviso"
+                                        Command="{Binding LimpiarCobroPendienteManualCommand}"
+                                        Classes="btn-secondary" Height="32" Padding="10,0" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
 
                         <!-- Fila inferior: Navegación tipo píldora limpia y sin duplicados -->
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">

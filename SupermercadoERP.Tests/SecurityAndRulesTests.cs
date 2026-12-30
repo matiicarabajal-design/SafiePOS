@@ -1,9 +1,11 @@
 using Microsoft.AspNetCore.DataProtection;
 using SupermercadoERP.Api.Services;
+using SupermercadoERP.Application.Auth;
 using SupermercadoERP.Application.Tarjetas;
 using SupermercadoERP.Desktop.Services;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Xunit;
 
 namespace SupermercadoERP.Tests;
@@ -94,5 +96,85 @@ public class SecurityAndRulesTests
         };
         var msg = await ApiService.ExtraerMensajeErrorAsync(resp204);
         Assert.Contains("204", msg);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData("", false)]
+    [InlineData("       ", false)]
+    [InlineData("1234", false)]
+    [InlineData("abc1234", false)]       // 7 caracteres (< 8)
+    [InlineData("12345678", false)]      // solo números
+    [InlineData("abcdefgh", false)]      // solo letras
+    [InlineData("Caja2026", true)]       // 8 caracteres con letra y número
+    [InlineData("Super#2026!Pos", true)] // contraseña fuerte
+    public void PasswordPolicy_Y_DesktopHelper_ExigenMinimo8ConLetrasYNumeros(string? password, bool esperado)
+    {
+        var (validaApi, errApi) = PasswordPolicy.Validar(password);
+        var (validaDesktop, errDesktop) = PasswordPolicyHelper.Validar(password);
+
+        Assert.Equal(esperado, validaApi);
+        Assert.Equal(esperado, validaDesktop);
+        if (esperado)
+        {
+            Assert.Null(errApi);
+            Assert.Null(errDesktop);
+        }
+        else
+        {
+            Assert.False(string.IsNullOrWhiteSpace(errApi));
+            Assert.Equal(errApi, errDesktop);
+        }
+    }
+
+    [Fact]
+    public void PasswordPolicy_RechazaContrasenasMayoresALongitudMaxima()
+    {
+        var demasiadoLarga = "A1" + new string('x', PasswordPolicy.LongitudMaxima);
+        Assert.False(PasswordPolicy.Validar(demasiadoLarga).Valida);
+        Assert.False(PasswordPolicyHelper.Validar(demasiadoLarga).Valida);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("demasiado_corta_12345")]
+    [InlineData("supermercado_erp_clave_secreta_de_desarrollo_2026_muy_larga_min_32_bytes")]
+    [InlineData("REEMPLAZAR_CON_CLAVE_ALEATORIA_MINIMO_32_BYTES_BASE64")]
+    public void JwtConfigValidator_RechazaClavesDebilesFiltradasOPlaceholder(string? claveInvalida)
+    {
+        Assert.Throws<InvalidOperationException>(() => JwtConfigValidator.ValidarClave(claveInvalida));
+    }
+
+    [Fact]
+    public void JwtConfigValidator_AceptaClaveAleatoriaFuerteDe32BytesOMas()
+    {
+        var claveFuerte = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(48));
+        var ex = Record.Exception(() => JwtConfigValidator.ValidarClave(claveFuerte));
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void AppSettingsJson_NoContieneContrasenasNiClaveJwt()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var appSettingsPath = Path.Combine(repoRoot, "SupermercadoERP.Api", "appsettings.json");
+        Assert.True(File.Exists(appSettingsPath), $"No se encontró {appSettingsPath}");
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(appSettingsPath));
+        Assert.False(doc.RootElement.TryGetProperty("ConnectionStrings", out _),
+            "appsettings.json no debe contener ConnectionStrings.");
+
+        if (doc.RootElement.TryGetProperty("Jwt", out var jwt))
+        {
+            Assert.False(jwt.TryGetProperty("Key", out _),
+                "appsettings.json no debe contener Jwt:Key.");
+        }
+
+        var examplePath = Path.Combine(repoRoot, "SupermercadoERP.Api", "appsettings.Development.example.json");
+        Assert.True(File.Exists(examplePath), $"No se encontró {examplePath}");
+        var exampleContent = File.ReadAllText(examplePath);
+        Assert.DoesNotContain("1298", exampleContent);
+        Assert.DoesNotContain("supermercado_erp_clave_secreta_de_desarrollo_2026", exampleContent);
     }
 }

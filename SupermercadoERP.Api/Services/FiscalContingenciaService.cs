@@ -150,6 +150,10 @@ public class FiscalContingenciaService
                 await MarcarEmitidoAsync(ventaId, ct);
                 emitidos++;
             }
+            catch (AfipRechazoException ex)
+            {
+                await MarcarRechazadoAsync(ventaId, ex.Message, ct);
+            }
             catch (Exception ex)
             {
                 await EncolarAsync(ventaId, ex.Message, ct);
@@ -158,6 +162,22 @@ public class FiscalContingenciaService
         }
 
         return (emitidos, siguenPendientes);
+    }
+
+    public async Task MarcarRechazadoAsync(long ventaId, string error, CancellationToken ct = default)
+    {
+        await AsegurarTablaAsync(ct);
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync(ct);
+        const string sql = """
+            UPDATE public.cola_contingencia_fiscal
+            SET estado = 'RECHAZADO', ultimo_error = @err, actualizado_en = NOW()
+            WHERE venta_id = @vid;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("vid", ventaId);
+        cmd.Parameters.AddWithValue("err", error ?? "Rechazo fiscal de ARCA");
+        await cmd.ExecuteNonQueryAsync(ct);
     }
 }
 

@@ -26,21 +26,21 @@ echo "==> Publicando API (win-x64)..."
 dotnet publish SupermercadoERP.Api -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
-  -o publish/api-win-x64
+  -o publish/win-x64/api
 
 echo "==> Publicando Desktop (win-x64)..."
 dotnet publish SupermercadoERP.Desktop -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true \
   -p:IncludeNativeLibrariesForSelfExtract=true \
-  -o publish/desktop-win-x64
+  -o publish/win-x64/desktop
 
-# 4. Compilar instalador con Inno Setup en Wine
-echo "==> Compilando SupermercadoERP-Setup.exe..."
+# 4. Compilar instalador unificado (Servidor / Caja) con Inno Setup en Wine
+echo "==> Compilando SafiePOS-Setup..."
 ISCC=$(find "$HOME/.wine/drive_c" -iname "ISCC.exe" 2>/dev/null | head -n 1)
-wine "$ISCC" installer/SupermercadoERP.iss
+wine "$ISCC" installer/SafiePOS.iss
 
 # 5. Comprimir para distribución
-ls -lh publish/installer/SupermercadoERP-Setup.exe
-rm -f ~/Escritorio/SupermercadoERP-Setup.zip
-zip -j ~/Escritorio/SupermercadoERP-Setup.zip publish/installer/SupermercadoERP-Setup.exe
-echo "==> Listo: ~/Escritorio/SupermercadoERP-Setup.zip"
+ls -lh installer/output/SafiePOS-Setup-*.exe
+rm -f ~/Escritorio/SafiePOS-Setup.zip
+zip -j ~/Escritorio/SafiePOS-Setup.zip installer/output/SafiePOS-Setup-*.exe
+echo "==> Listo: ~/Escritorio/SafiePOS-Setup.zip"

@@ -12,12 +12,57 @@ namespace SupermercadoERP.Desktop.Services;
 public partial class ApiService
 {
     private bool _sesionExpiradaNotificada;
+    private volatile bool _estaConectado = true;
+
+    /// <summary>Indica si la última comunicación con el servidor respondió correctamente.</summary>
+    public bool EstaConectado => _estaConectado;
+
+    /// <summary>Se dispara cuando cambia el estado de conectividad con el servidor.</summary>
+    public event Action<bool, string?>? EstadoConexionCambiado;
 
     /// <summary>Se dispara cuando una llamada autenticada recibe HTTP 401 Unauthorized.</summary>
     public event Action? SesionExpirada;
 
     /// <summary>Se dispara ante errores de red o HTTP 5xx inesperados.</summary>
     public event Action<string>? ErrorDeRedOApi;
+
+    private void NotificarEstadoConexion(bool conectado, string? detalle = null)
+    {
+        var cambio = _estaConectado != conectado;
+        _estaConectado = conectado;
+        if (cambio || !conectado)
+            EstadoConexionCambiado?.Invoke(conectado, detalle);
+    }
+
+    public async Task<(bool Conectado, string? Error)> VerificarSaludAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(4));
+            using var resp = await _http.GetAsync("/api/v1/health", cts.Token);
+            if (resp.IsSuccessStatusCode)
+            {
+                NotificarEstadoConexion(true);
+                return (true, null);
+            }
+            var err = await ExtraerMensajeErrorAsync(resp);
+            NotificarEstadoConexion(false, err);
+            return (false, err);
+        }
+        catch (HttpRequestException ex)
+        {
+            var msg = $"Sin conexión con el servidor: {ex.Message}";
+            NotificarEstadoConexion(false, msg);
+            return (false, msg);
+        }
+        catch (TaskCanceledException)
+        {
+            const string msg = "El servidor no respondió a tiempo.";
+            NotificarEstadoConexion(false, msg);
+            return (false, msg);
+        }
+    }
 
     public void LimpiarSesion()
     {
@@ -56,9 +101,23 @@ public partial class ApiService
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var response = await base.SendAsync(request, cancellationToken);
-            _owner.VerificarRespuestaAuth(response, request.RequestUri);
-            return response;
+            try
+            {
+                var response = await base.SendAsync(request, cancellationToken);
+                _owner.NotificarEstadoConexion(true);
+                _owner.VerificarRespuestaAuth(response, request.RequestUri);
+                return response;
+            }
+            catch (HttpRequestException ex)
+            {
+                _owner.NotificarEstadoConexion(false, $"Sin conexión con el servidor: {ex.Message}");
+                throw;
+            }
+            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                _owner.NotificarEstadoConexion(false, "Tiempo de espera agotado al comunicarse con el servidor.");
+                throw;
+            }
         }
     }
 
@@ -205,29 +264,39 @@ public partial class ApiService
         }
     }
 
-    protected async Task<(bool Ok, TRes? Data, string? Error)> PostAsync<TReq, TRes>(string url, TReq payload, CancellationToken ct = default)
+    protected async Task<(bool Ok, TRes? Data, string? Error, bool EsErrorRed)> PostConEstadoRedAsync<TReq, TRes>(
+        string url, TReq payload, CancellationToken ct = default)
     {
         try
         {
             using var resp = await _http.PostAsJsonAsync(url, payload, ct);
             VerificarRespuestaAuth(resp, resp.RequestMessage?.RequestUri);
             if (!resp.IsSuccessStatusCode)
-                return (false, default, await ExtraerMensajeErrorAsync(resp));
+            {
+                var esServidorCaido = (int)resp.StatusCode >= 500;
+                return (false, default, await ExtraerMensajeErrorAsync(resp), esServidorCaido);
+            }
             var data = await DeserializarSeguroAsync<TRes>(resp, ct);
-            return (true, data, null);
+            return (true, data, null, false);
         }
         catch (HttpRequestException ex)
         {
-            return (false, default, $"Sin conexión con el servidor: {ex.Message}");
+            return (false, default, $"Sin conexión con el servidor: {ex.Message}", true);
         }
         catch (TaskCanceledException)
         {
-            return (false, default, "Tiempo de espera agotado al comunicarse con el servidor.");
+            return (false, default, "Tiempo de espera agotado al comunicarse con el servidor.", true);
         }
         catch (JsonException ex)
         {
-            return (false, default, $"Respuesta inválida del servidor: {ex.Message}");
+            return (false, default, $"Respuesta inválida del servidor: {ex.Message}", true);
         }
+    }
+
+    protected async Task<(bool Ok, TRes? Data, string? Error)> PostAsync<TReq, TRes>(string url, TReq payload, CancellationToken ct = default)
+    {
+        var (ok, data, error, _) = await PostConEstadoRedAsync<TReq, TRes>(url, payload, ct);
+        return (ok, data, error);
     }
 
     protected async Task<(bool Ok, string? Error)> PutAsync<TReq>(string url, TReq payload, CancellationToken ct = default)

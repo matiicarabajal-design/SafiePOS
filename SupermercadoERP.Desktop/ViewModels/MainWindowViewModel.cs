@@ -123,10 +123,22 @@ public partial class MainWindowViewModel : ViewModelBase
 
     public bool EsEfectivo => MedioPagoSeleccionado?.Nombre == "EFECTIVO";
 
+    private static bool EsMedioPagoEfectivo(string? nombre) =>
+        string.Equals(nombre?.Trim(), "EFECTIVO", StringComparison.OrdinalIgnoreCase);
+
     public decimal Vuelto
     {
         get
         {
+            if (HayPagosCombinados)
+            {
+                var hayEfectivo = PagosCombinados.Any(p => EsMedioPagoEfectivo(p.MedioPagoNombre));
+                var totalNoEfectivo = PagosCombinados.Where(p => !EsMedioPagoEfectivo(p.MedioPagoNombre)).Sum(p => p.Monto);
+                if (!hayEfectivo || totalNoEfectivo > TotalVenta)
+                    return 0m;
+                return Math.Max(0m, Math.Round(TotalPagado - TotalVenta, 2, MidpointRounding.AwayFromZero));
+            }
+
             if (!EsEfectivo) return 0;
             if (!TryParseDecimal(MontoRecibidoTexto, out var recibido))
                 return 0;
@@ -359,7 +371,8 @@ public partial class MainWindowViewModel : ViewModelBase
     public MainWindowViewModel(TerminalConfig terminal, ApiService? apiService = null)
     {
         _terminal = terminal;
-        _api = apiService ?? new ApiService(_terminal.ApiUrl);
+        _api = apiService ?? new ApiService(_terminal.ApiUrl, _terminal.ServerCertThumbprint);
+        _api.EstadoConexionCambiado += ActualizarEstadoConexionDesdeApi;
         _api.SesionExpirada += () =>
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -373,6 +386,8 @@ public partial class MainWindowViewModel : ViewModelBase
             Avalonia.Threading.Dispatcher.UIThread.Post(() => MostrarError(msg));
         };
         _ = VerificarSetupInicialAsync();
+        if (apiService is null)
+            IniciarMonitorConexion();
         _medioPagoSeleccionado = MediosPago[0];
         Carrito.CollectionChanged += (_, e) =>
         {
@@ -391,8 +406,10 @@ public partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(TotalPagado));
             OnPropertyChanged(nameof(RestantePorPagar));
             OnPropertyChanged(nameof(HayPagosCombinados));
+            OnPropertyChanged(nameof(Vuelto));
             OnPropertyChanged(nameof(MostrarSelectorClientePos));
             _ = CargarClientesPosSiNecesarioAsync();
+            GuardarEstadoPosLocal();
         };
     }
 
@@ -501,11 +518,28 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        if (res.DebeCambiarPassword)
+        {
+            _loginPendienteCambioPassword = res;
+            CambioPwdActual = Password;
+            CambioPwdNueva = string.Empty;
+            CambioPwdConfirmar = string.Empty;
+            MensajeCambioPassword = string.Empty;
+            Password = string.Empty;
+            RequiereCambioPassword = true;
+            return;
+        }
+
+        Password = string.Empty;
+        await CompletarIngresoPostLoginAsync(res);
+    }
+
+    private async Task CompletarIngresoPostLoginAsync(LoginResponse res)
+    {
         UsuarioLogueado = $"{res.Username} ({res.Rol})";
         EsAdmin = string.Equals(res.Rol, "ADMIN", StringComparison.OrdinalIgnoreCase);
         EsSupervisor = string.Equals(res.Rol, "SUPERVISOR", StringComparison.OrdinalIgnoreCase);
         EstaAutenticado = true;
-        Password = string.Empty;
 
         await ActualizarEstadoCajaAsync();
         await CargarProductosAsync();
@@ -542,6 +576,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private void CerrarSesion()
     {
         EstaAutenticado = false;
+        RequiereCambioPassword = false;
+        HayCobroPendienteReintento = false;
+        MensajeCobroPendiente = string.Empty;
         EsAdmin = false;
         EsSupervisor = false;
         CerrarTodosLosModales();
@@ -628,9 +665,16 @@ public partial class MainWindowViewModel : ViewModelBase
 
         if (UsuarioEditandoId is null)
         {
-            if (string.IsNullOrWhiteSpace(UsrUsername) || string.IsNullOrWhiteSpace(UsrPassword) || UsrPassword.Length < 4)
+            if (string.IsNullOrWhiteSpace(UsrUsername))
             {
-                MensajeUsuario = "Username obligatorio y contraseña de al menos 4 caracteres.";
+                MensajeUsuario = "Username obligatorio.";
+                return;
+            }
+
+            var (pwdValida, pwdError) = PasswordPolicyHelper.Validar(UsrPassword);
+            if (!pwdValida)
+            {
+                MensajeUsuario = pwdError!;
                 return;
             }
 
@@ -661,6 +705,13 @@ public partial class MainWindowViewModel : ViewModelBase
 
             if (!string.IsNullOrWhiteSpace(UsrPassword))
             {
+                var (pwdValida, pwdError) = PasswordPolicyHelper.Validar(UsrPassword);
+                if (!pwdValida)
+                {
+                    MensajeUsuario = pwdError!;
+                    return;
+                }
+
                 var (okPwd, errPwd) = await _api.CambiarPasswordUsuarioAsync(id, UsrPassword);
                 if (!okPwd)
                 {
@@ -1603,6 +1654,24 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        var esEfectivoNuevo = EsMedioPagoEfectivo(MedioPagoSeleccionado.Nombre);
+        var totalNoEfectivoActual = PagosCombinados
+            .Where(p => !EsMedioPagoEfectivo(p.MedioPagoNombre))
+            .Sum(p => p.Monto);
+
+        if (!esEfectivoNuevo && (totalNoEfectivoActual + monto) > TotalVenta)
+        {
+            MostrarError(
+                $"Los pagos que no son en efectivo no pueden superar el total (${TotalVenta:N2}). Máximo permitido en {MedioPagoSeleccionado.Nombre}: ${Math.Max(0m, TotalVenta - totalNoEfectivoActual):N2}.");
+            return;
+        }
+
+        if (esEfectivoNuevo && totalNoEfectivoActual >= TotalVenta)
+        {
+            MostrarError("El total ya está cubierto por otros medios de pago.");
+            return;
+        }
+
         PagosCombinados.Add(new PagoPosItem(
             MedioPagoSeleccionado.Id,
             MedioPagoSeleccionado.Nombre,
@@ -1746,10 +1815,12 @@ public partial class MainWindowViewModel : ViewModelBase
 
         if (PagosCombinados.Count > 0)
         {
-            var sumaPagos = PagosCombinados.Sum(p => p.Monto);
-            if (sumaPagos < total)
+            var (pagosOk, _, pagosErr) = PosCalculationService.ValidarPagos(
+                total,
+                PagosCombinados.Select(p => (EsMedioPagoEfectivo(p.MedioPagoNombre), p.Monto)));
+            if (!pagosOk)
             {
-                MostrarError($"Faltan ${(total - sumaPagos):N2} por cubrir en los pagos combinados.");
+                MostrarError(pagosErr!);
                 return;
             }
 
@@ -1760,7 +1831,11 @@ public partial class MainWindowViewModel : ViewModelBase
         }
         else
         {
-            pagos = new() { new VentaPagoRequest(MedioPagoSeleccionado.Id, total, null, TarjetaPosSeleccionada?.Id) };
+            var montoPagoUnico = total;
+            if (EsEfectivo && TryParseDecimal(MontoRecibidoTexto, out var recibido) && recibido > total)
+                montoPagoUnico = Math.Round(recibido, 2, MidpointRounding.AwayFromZero);
+
+            pagos = new() { new VentaPagoRequest(MedioPagoSeleccionado.Id, montoPagoUnico, null, TarjetaPosSeleccionada?.Id) };
             resumenMedio = TarjetaPosSeleccionada is not null
                 ? $"{MedioPagoSeleccionado.Nombre} ({TarjetaPosSeleccionada.Nombre})"
                 : MedioPagoSeleccionado.Nombre;
@@ -1773,11 +1848,12 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        _ventaIdempotencyKey ??= Guid.NewGuid();
         var request = new RegistrarVentaRequest(
             SucursalId: _terminal.SucursalId,
             CajaId: CajaActual!.Id,
             UsuarioId: _api.UsuarioId,
-            IdempotencyKey: _ventaIdempotencyKey ??= Guid.NewGuid(),
+            IdempotencyKey: _ventaIdempotencyKey.Value,
             Descuento: descuento,
             Items: items,
             Pagos: pagos,
@@ -1785,15 +1861,31 @@ public partial class MainWindowViewModel : ViewModelBase
             ListaPrecioId: ListaPrecioPosSeleccionada is { Id: > 0 } ? ListaPrecioPosSeleccionada.Id : null
         );
 
-        var (ok, data, error) = await _api.RegistrarVentaAsync(request);
+        // Persistir clave de idempotencia y pagos ANTES de enviar para no perder ni duplicar la venta si se corta la red/luz
+        GuardarEstadoPosLocal();
+
+        var (ok, data, error, esErrorRed) = await _api.RegistrarVentaConEstadoRedAsync(request);
         if (!ok || data is null)
         {
-            MostrarError($"Error al registrar venta: {error}");
+            if (esErrorRed)
+            {
+                HayCobroPendienteReintento = true;
+                MensajeCobroPendiente =
+                    "Se perdió la conexión durante el cobro. La venta NO se perdió y conserva su clave única (idempotency key) para evitar duplicados. Reintentá cuando vuelva la conexión.";
+                GuardarEstadoPosLocal();
+                MostrarError($"Sin conexión al registrar la venta: {error}. Tu venta está protegida para reintentar sin duplicarse.");
+            }
+            else
+            {
+                MostrarError($"Error al registrar venta: {error}");
+            }
             return;
         }
 
         var vueltoCobrado = Vuelto;
         _ventaIdempotencyKey = null;
+        HayCobroPendienteReintento = false;
+        MensajeCobroPendiente = string.Empty;
         UltimaVentaId = data.Id;
         MpOrdenActualRef = string.Empty;
         MpEstadoPosTexto = string.Empty;
@@ -1950,7 +2042,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty]
     private string _setupConfirmarPassword = string.Empty;
 
-    public bool MostrarLogin => !EstaAutenticado && !RequiereSetup;
+    public bool MostrarLogin => !EstaAutenticado && !RequiereSetup && !RequiereCambioPassword;
 
     partial void OnEstaAutenticadoChanged(bool value) => OnPropertyChanged(nameof(MostrarLogin));
 
@@ -1967,9 +2059,10 @@ public partial class MainWindowViewModel : ViewModelBase
             MensajeEstado = "Ingresá un nombre de usuario.";
             return;
         }
-        if (string.IsNullOrWhiteSpace(SetupPassword) || SetupPassword.Length < 4)
+        var (pwdValida, pwdError) = PasswordPolicyHelper.Validar(SetupPassword);
+        if (!pwdValida)
         {
-            MensajeEstado = "La contraseña debe tener al menos 4 caracteres.";
+            MensajeEstado = pwdError!;
             return;
         }
         if (SetupPassword != SetupConfirmarPassword)

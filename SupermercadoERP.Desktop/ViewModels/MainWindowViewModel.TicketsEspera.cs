@@ -86,13 +86,25 @@ public partial class MainWindowViewModel
             t.ClienteId
         )).ToList();
 
+        var pagosPersistidos = PagosCombinados.Select(p => new PagoPosPersistido(
+            p.MedioPagoId,
+            p.MedioPagoNombre,
+            p.Monto,
+            p.TarjetaId,
+            p.TarjetaNombre
+        )).ToList();
+
         PosStatePersistenceService.Guardar(new PosEstadoPersistido(
             _ultimoNumeroTicketEspera,
             carritoPersistido,
             DescuentoTexto,
             TipoDescuentoSeleccionado,
             ClientePosSeleccionado?.Id,
-            ticketsPersistidos
+            ticketsPersistidos,
+            _ventaIdempotencyKey,
+            HayCobroPendienteReintento,
+            pagosPersistidos,
+            MontoRecibidoTexto
         ));
     }
 
@@ -147,13 +159,34 @@ public partial class MainWindowViewModel
 
                 TipoDescuentoSeleccionado = string.IsNullOrWhiteSpace(estado.TipoDescuento) ? "$" : estado.TipoDescuento;
                 DescuentoTexto = string.IsNullOrWhiteSpace(estado.DescuentoTexto) ? "0" : estado.DescuentoTexto;
+                MontoRecibidoTexto = estado.MontoRecibidoTexto ?? string.Empty;
                 if (estado.ClienteId.HasValue)
                     ClientePosSeleccionado = ClientesPos.FirstOrDefault(c => c.Id == estado.ClienteId.Value);
 
+                PagosCombinados.Clear();
+                foreach (var pago in estado.PagosCombinados ?? new List<PagoPosPersistido>())
+                {
+                    PagosCombinados.Add(new PagoPosItem(
+                        pago.MedioPagoId,
+                        pago.MedioPagoNombre,
+                        pago.Monto,
+                        pago.TarjetaId,
+                        pago.TarjetaNombre));
+                }
+
+                _ventaIdempotencyKey = estado.VentaIdempotencyKey;
+                HayCobroPendienteReintento = estado.CobroPendienteReintento && _ventaIdempotencyKey.HasValue;
+                MensajeCobroPendiente = HayCobroPendienteReintento
+                    ? "Se recuperó un cobro interrumpido por corte de conexión o cierre inesperado. Reintentá el cobro para confirmarlo sin duplicar la venta."
+                    : string.Empty;
+
                 RecalcularTotal();
-                MostrarToast("Sesión recuperada",
-                    $"Se recuperó el carrito pendiente ({Carrito.Count} ítem(s)) y {TicketsEnEspera.Count} ticket(s) en espera.",
-                    ToastTipo.Info);
+                MostrarToast(
+                    HayCobroPendienteReintento ? "Cobro pendiente recuperado" : "Sesión recuperada",
+                    HayCobroPendienteReintento
+                        ? $"Se recuperó una venta en curso ({Carrito.Count} ítem(s)) con clave única para reintentar sin duplicar."
+                        : $"Se recuperó el carrito pendiente ({Carrito.Count} ítem(s)) y {TicketsEnEspera.Count} ticket(s) en espera.",
+                    HayCobroPendienteReintento ? ToastTipo.Advertencia : ToastTipo.Info);
             }
             else if (TicketsEnEspera.Count > 0)
             {
