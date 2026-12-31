@@ -1,0 +1,183 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             x:Class="SupermercadoERP.Desktop.Views.Controls.GuidedTourOverlay"
+             x:DataType="vm:MainWindowViewModel"
+             IsVisible="{Binding GuiaActiva}"
+             ZIndex="980">
+
+    <UserControl.Styles>
+        <Style Selector="Border.tour-pulse">
+            <Style.Animations>
+                <Animation Duration="0:0:1.15" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="1.0"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.45"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Border.tour-arrow-blink">
+            <Style.Animations>
+                <Animation Duration="0:0:0.75" IterationCount="Infinite" PlaybackDirection="Alternate" Easing="SineEaseInOut">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="1.0"/>
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="0.25"/>
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+    </UserControl.Styles>
+
+    <Canvas x:Name="OverlayCanvas" ClipToBounds="True">
+        <!-- Fondo oscurecido con recorte geométrico (Exclude) para dejar el control objetivo nítido y clickeable -->
+        <Path x:Name="BackdropPath"
+              Fill="#BA090D16"
+              IsHitTestVisible="True"/>
+
+        <!-- Aro brillante que resalta el control señalado -->
+        <Border x:Name="SpotlightRing"
+                Classes="tour-pulse"
+                IsVisible="False"
+                IsHitTestVisible="False"
+                BorderBrush="#38BDF8"
+                BorderThickness="3"
+                CornerRadius="10"
+                Background="Transparent"
+                BoxShadow="0 0 22 4 #8038BDF8"/>
+
+        <!-- Flecha titilante apuntando directamente al control -->
+        <Border x:Name="ArrowBadge"
+                Classes="tour-arrow-blink"
+                IsVisible="False"
+                IsHitTestVisible="False"
+                Width="34" Height="34"
+                CornerRadius="17"
+                Background="#0EA5E9"
+                BorderBrush="#E0F2FE"
+                BorderThickness="2"
+                BoxShadow="0 4 14 0 #99000000">
+            <PathIcon x:Name="ArrowIcon"
+                      Data="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"
+                      Width="18" Height="18"
+                      Foreground="White"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"/>
+        </Border>
+
+        <!-- Tarjeta explicativa flotante -->
+        <Border x:Name="TourCard"
+                Width="395"
+                Padding="18,16"
+                CornerRadius="14"
+                Background="{DynamicResource BgSurface}"
+                BorderBrush="#38BDF8"
+                BorderThickness="1.5"
+                BoxShadow="0 16 40 0 #B3000000">
+            <StackPanel Spacing="10">
+                <!-- Encabezado: Rol + Paso X de Y + Cerrar -->
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                    <Border Grid.Column="0"
+                            Background="#0C4A6E"
+                            BorderBrush="#38BDF8"
+                            BorderThickness="1"
+                            CornerRadius="999"
+                            Padding="9,3"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding GuiaRolTexto, StringFormat='GUÍA · {0}'}"
+                                   FontSize="10" FontWeight="Bold" LetterSpacing="0.8"
+                                   Foreground="#E0F2FE"/>
+                    </Border>
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding GuiaProgresoTexto}"
+                               FontSize="11.5" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextMuted}"
+                               HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2"
+                            Content="✕"
+                            Command="{Binding SaltarGuiaCommand}"
+                            Classes="btn-close"
+                            Width="26" Height="26"
+                            ToolTip.Tip="Salir de la guía (Esc)"/>
+                </Grid>
+
+                <!-- Barra de progreso -->
+                <ProgressBar Minimum="0" Maximum="100"
+                             Value="{Binding GuiaProgresoPorcentaje}"
+                             Height="5" CornerRadius="3"
+                             Foreground="#0EA5E9"
+                             Background="{DynamicResource BgSurfaceAlt}"/>
+
+                <!-- Título y explicación ordenada -->
+                <StackPanel Spacing="6">
+                    <TextBlock Text="{Binding GuiaTitulo}"
+                               FontSize="15.5" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimary}"
+                               TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding GuiaDescripcion}"
+                               FontSize="12.5" LineHeight="18.5"
+                               Foreground="{DynamicResource TextSecondary}"
+                               TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Indicador de acción interactiva pendiente -->
+                <Border IsVisible="{Binding GuiaEsperandoAccion}"
+                        Background="#082F49"
+                        BorderBrush="#38BDF8"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,8">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Ellipse Width="9" Height="9" Fill="#38BDF8" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding GuiaPromptAccion}"
+                                   FontSize="12" FontWeight="SemiBold"
+                                   Foreground="#BAE6FD"
+                                   TextWrapping="Wrap" MaxWidth="320"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Confirmación positiva tras tocar lo indicado -->
+                <Border IsVisible="{Binding GuiaTieneFeedback}"
+                        Background="#052E16"
+                        BorderBrush="#22C55E"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,8">
+                    <TextBlock Text="{Binding GuiaFeedbackTexto}"
+                               FontSize="12" FontWeight="SemiBold" LineHeight="17.5"
+                               Foreground="#BBF7D0"
+                               TextWrapping="Wrap"/>
+                </Border>
+
+                <!-- Botones de navegación -->
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+                    <Button Grid.Column="0"
+                            Content="Saltar guía"
+                            Command="{Binding SaltarGuiaCommand}"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Foreground="{DynamicResource TextMuted}"
+                            Padding="4,6" FontSize="11.5"/>
+
+                    <Button Grid.Column="2"
+                            Content="← Anterior"
+                            Command="{Binding PasoAnteriorGuiaCommand}"
+                            IsVisible="{Binding GuiaPuedeVolver}"
+                            Classes="btn-secondary"
+                            Height="34" Padding="12,0" FontSize="12"/>
+
+                    <Button Grid.Column="3"
+                            Content="{Binding GuiaTextoBotonSiguiente}"
+                            Command="{Binding SiguientePasoGuiaCommand}"
+                            Classes="btn-primary"
+                            Height="34" Padding="16,0" FontSize="12.5" FontWeight="SemiBold"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+    </Canvas>
+</UserControl>

@@ -45,6 +45,7 @@ public partial class MainWindowViewModel
         CerrarTodosLosModales();
         MantenimientoTabSeleccionado = 0;
         MostrarPanelMantenimiento = true;
+        NotificarInteraccionGuia("ABRIR_CONFIGURACION");
         await CargarMantenimientoAsync();
     }
 
@@ -57,6 +58,7 @@ public partial class MainWindowViewModel
         MensajePinSupervisor = string.Empty;
         MantenimientoTabSeleccionado = 2;
         MostrarPanelMantenimiento = true;
+        NotificarInteraccionGuia("ABRIR_MI_PIN");
     }
 
     [RelayCommand]

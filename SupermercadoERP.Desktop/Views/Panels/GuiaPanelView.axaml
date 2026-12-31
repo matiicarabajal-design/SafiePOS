@@ -1,0 +1,72 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.GuiaPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelGuia}"
+            Background="{DynamicResource ModalOverlayBg}"
+            ZIndex="92">
+        <Border Width="540" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Spacing="16">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon">
+                            <TextBlock Text="?" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource InfoText}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Guía Interactiva de SafiePOS" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Recorrido paso a paso por el flujo diario según tu rol" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕" Command="{Binding CerrarPanelGuiaCommand}" Classes="btn-close"/>
+                </Grid>
+
+                <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Tu recorrido habitual" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="La guía señala cada botón con un foco y una flecha animada para mostrarte el orden diario de trabajo (arranque, operación y cierre) sin modificar ventas ni stock reales."
+                                   FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                        <Button Content="{Binding TextoGuiaMiRol}"
+                                Command="{Binding IniciarGuiaPropiaCommand}"
+                                Classes="btn-primary"
+                                Height="38" Padding="16,0" FontSize="13" FontWeight="SemiBold"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Capacitación de equipo (solo ADMIN) -->
+                <Border IsVisible="{Binding EsAdmin}"
+                        Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Capacitar personal (modo Administrador)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Como administrador podés lanzar el recorrido de cualquier rol para entrenar cajeros o supervisores nuevos directamente en pantalla."
+                                   FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                            <Button Grid.Column="0"
+                                    Content="Ver guía de Cajero"
+                                    Command="{Binding IniciarGuiaRolCommand}"
+                                    CommandParameter="CAJERO"
+                                    Classes="btn-secondary"
+                                    Height="36" FontSize="12" FontWeight="SemiBold"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                            <Button Grid.Column="1"
+                                    Content="Ver guía de Supervisor"
+                                    Command="{Binding IniciarGuiaRolCommand}"
+                                    CommandParameter="SUPERVISOR"
+                                    Classes="btn-secondary"
+                                    Height="36" FontSize="12" FontWeight="SemiBold"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock Text="Atajo rápido: podés salir de la visita guiada en cualquier momento presionando Esc."
+                           FontSize="11" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+            </StackPanel>
+        </Border>
+    </Border>
+</UserControl>

@@ -148,6 +148,7 @@ public partial class MainWindowViewModel
     {
         LimpiarMensaje();
         CerrarTodosLosModales();
+        NotificarInteraccionGuia("ABRIR_CLIENTES");
         MensajeClientes = string.Empty;
         PagoClienteMedioSeleccionado ??= MediosPagoCobroCliente[0];
         LimpiarFormCliente();

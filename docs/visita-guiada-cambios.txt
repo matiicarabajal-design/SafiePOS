@@ -1,0 +1,133 @@
+================================================================================
+SAFIEPOS — BITÁCORA Y CONTEXTO DE LA VISITA GUIADA INTERACTIVA
+================================================================================
+
+PROPÓSITO DE ESTE ARCHIVO
+-------------------------
+Este archivo funciona como memoria viva y guía de autoprompting para mantener
+actualizada la visita guiada interactiva de SafiePOS (SupermercadoERP.Desktop)
+a medida que el sistema evoluciona.
+
+REGLA DE MANTENIMIENTO CONTINUO (PARA EL ASISTENTE / DESARROLLADOR)
+-------------------------------------------------------------------
+Cada vez que en una sesión futura se agregue, cambie o elimine una funcionalidad
+importante que afecte el flujo diario de cualquiera de los 3 roles
+(CAJERO, SUPERVISOR o ADMIN), agregar una entrada breve en la sección
+"PENDIENTES DE INCORPORAR A LA VISITA GUIADA" indicando:
+  - Fecha
+  - Rol(es) afectado(s): CAJERO | SUPERVISOR | ADMIN
+  - Qué cambió en el flujo diario del usuario
+  - Pantalla / control afectado (x:Name o panel)
+  - Qué debería mostrar o explicar el paso actualizado/nuevo
+
+PROTOCOLO AL RECIBIR EL PEDIDO:
+"Pongamos al día la visita guiada con todo lo que vinimos cambiando del sistema"
+(o cualquier instrucción equivalente)
+--------------------------------------------------------------------------------
+1. Leer este archivo completo (`docs/visita-guiada-cambios.txt`).
+2. Revisar cada ítem en "PENDIENTES DE INCORPORAR A LA VISITA GUIADA".
+3. Inspeccionar la implementación real actual de la visita guiada:
+   - Definición de pasos y persistencia por usuario:
+     `SupermercadoERP.Desktop/Services/GuidedTourService.cs`
+   - Lógica y comandos del ViewModel (y detección de acciones interactivas):
+     `SupermercadoERP.Desktop/ViewModels/MainWindowViewModel.Guia.cs`
+   - Overlay visual (spotlight, flecha titilante y tarjeta posicionada):
+     `SupermercadoERP.Desktop/Views/Controls/GuidedTourOverlay.axaml`
+     `SupermercadoERP.Desktop/Views/Controls/GuidedTourOverlay.axaml.cs`
+   - Controles `x:Name` y botón `? Guía` en ventana principal:
+     `SupermercadoERP.Desktop/Views/MainWindow.axaml`
+   - Tests de la visita guiada:
+     `SupermercadoERP.Tests/GuidedTourTests.cs`
+4. Actualizar los recorridos de CAJERO, SUPERVISOR y/o ADMIN respetando:
+   - Orden cronológico del día de trabajo (arranque -> operación -> cierre).
+   - Máximo ~7 a 9 pasos ágiles por rol (~1 a 2 minutos).
+   - Interacción real solo en controles seguros/reversibles (abrir paneles,
+     buscador, seleccionar medio de pago); en acciones contables/destructivas
+     (Cobrar, Anular, Cerrar caja, Restaurar backup) solo resaltar y explicar
+     sin ensuciar datos reales de producción.
+   - Mantener todos los `x:Name` sincronizados entre XAML y `GuidedTourService`.
+5. Compilar y correr la suite completa (`dotnet test`).
+6. Mover los ítems incorporados desde "PENDIENTES" hacia "HISTORIAL YA
+   INCORPORADO" indicando fecha y resumen, dejando "PENDIENTES" limpio.
+
+================================================================================
+BASE ACTUAL DE LA VISITA GUIADA (v1.0 — 2026-12-30)
+================================================================================
+
+Mecanismo general:
+- Se lanza automáticamente en el primer ingreso de cada usuario (una vez
+  superados Setup Inicial y Cambio Obligatorio de Contraseña, y siempre que no
+  haya un cobro pendiente de reintento por corte de red).
+- Persiste por `username` en `%APPDATA%/SupermercadoERP/guia-estado.json`.
+- Repetible en cualquier momento desde el botón `? Guía` (`BtnGuiaNav`) en la
+  barra superior (visible para los 3 roles). El ADMIN además puede lanzar la
+  guía de CAJERO o SUPERVISOR para capacitar personal nuevo.
+- Atajo `Esc` o botón `Saltar guía` permiten salir en cualquier momento.
+
+--- ROL: CAJERO (8 pasos) ---
+  1. [Explicativo]  Target: `PanelEstadoHeader`
+     Conexión con servidor, estado de caja y usuario actual (protección ante cortes).
+  2. [Interactivo]  Target: `BtnNavCaja` (acción: `ABRIR_CAJA`)
+     Arranque del turno: abrir caja con fondo inicial (vinculada al usuario).
+  3. [Interactivo]  Target: `PanelBuscadorPos` (acción: `ENFOCAR_BUSCADOR`)
+     Escaneo de código de barras `[F2]`, búsqueda por nombre, pesables y accesos rápidos.
+  4. [Explicativo]  Target: `PanelCarritoPos`
+     Control de cantidades, descuento por ítem y quita (descuentos >10% o vaciar piden PIN de supervisor).
+  5. [Interactivo]  Target: `PanelMediosPagoPos` (acción: `SELECCIONAR_MEDIO_PAGO`)
+     Medios de pago (Efectivo + billetes rápidos/vuelto, Débito, Crédito, QR, Cta. Cte., Pago Mixto).
+  6. [Explicativo]  Target: `BtnEsperaPos`
+     Poner ticket en espera `[F6]` y retomarlo desde el chip `En espera`.
+  7. [Explicativo]  Target: `BtnCobrarPos`
+     Cobrar y emitir ticket `[F8]` (stock, ticket, factura ARCA si está activa, protección de idempotencia).
+  8. [Explicativo]  Target: `BtnGuiaNav`
+     Cierre de turno desde Caja y Arqueos (arqueo ciego si aplica) y cómo repetir la Guía.
+
+--- ROL: SUPERVISOR (8 pasos) ---
+  1. [Interactivo]  Target: `BtnNavMiPin` (acción: `ABRIR_MI_PIN`)
+     Configurar PIN personal único para autorizar operaciones sensibles de cajeros con auditoría completa.
+  2. [Interactivo]  Target: `BtnNavCaja` (acción: `ABRIR_CAJA`)
+     Supervisar arqueos en tiempo real, historial de cajas y movimientos manuales (retiros/refuerzos).
+  3. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
+     Anulaciones y devoluciones (deuda primero en fiados, caja abierta propia para efectivo y post-cierre).
+  4. [Interactivo]  Target: `BtnNavClientes` (acción: `ABRIR_CLIENTES`)
+     Cuenta corriente: cobros de deuda, saldos a favor y movimientos por cliente.
+  5. [Interactivo]  Target: `BtnNavStock` (acción: `ABRIR_STOCK`)
+     Reposición, ajustes de stock, lotes/vencimientos e inventario físico.
+  6. [Interactivo]  Target: `BtnNavProductos` (acción: `ABRIR_PRODUCTOS`)
+     Catálogo, precios, códigos alternativos y bultos/packs.
+  7. [Explicativo]  Target: `BtnNavMas`
+     Menú Más: Categorías y Compras/Proveedores.
+  8. [Explicativo]  Target: `BtnGuiaNav`
+     Operar POS cuando cubre caja y repetir la Guía en cualquier momento.
+
+--- ROL: ADMIN (8 pasos) ---
+  1. [Interactivo]  Target: `BtnNavDashboard` (acción: `ABRIR_DASHBOARD`)
+     Tablero diario: ventas, alertas de stock/vencimientos y auditoría de eventos sensibles.
+  2. [Explicativo]  Target: `BtnNavMas`
+     Usuarios y Roles (alta de cajeros/supervisores, cambio obligatorio de clave, PIN individual por supervisor).
+  3. [Interactivo]  Target: `BtnNavConfiguracion` (acción: `ABRIR_CONFIGURACION`)
+     Configuración: Operación de Piso (política de fiados, arqueo ciego, venta sin stock), Backups `.sha256`,
+     Terminal/Impresora y Mercado Pago QR.
+  4. [Explicativo]  Target: `BadgeModoFiscalHeader` (fallback: `BtnNavMas`)
+     Facturación ARCA/AFIP: verificación de modo (SIMULADO/HOMOLOGACION/PRODUCCION), certificado `.pfx`,
+     comprobantes y cola de contingencia (en `Más ▾ -> Facturación ARCA / AFIP`).
+  5. [Explicativo]  Target: `BtnNavMas`
+     Tarjetas, promociones, compras/proveedores y categorías.
+  6. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
+     Auditoría de tickets, anulaciones, devoluciones y Notas de Crédito.
+  7. [Explicativo]  Target: `BtnNavMas`
+     Cierre del día/mes: Reportes diarios, rentabilidad, gastos y exportación CSV de Libro IVA Ventas/Compras.
+  8. [Explicativo]  Target: `BtnGuiaNav`
+     Centro de Guías: repetir el tour de ADMIN o lanzar los tours de CAJERO/SUPERVISOR para capacitar personal.
+
+================================================================================
+PENDIENTES DE INCORPORAR A LA VISITA GUIADA
+================================================================================
+(Sin pendientes al 2026-12-30 — v1.0 sincronizada con el sistema actual.)
+
+================================================================================
+HISTORIAL YA INCORPORADO EN LA VISITA GUIADA
+================================================================================
+- 2026-12-30 (v1.0): Implementación inicial completa para CAJERO, SUPERVISOR y
+  ADMIN con overlay spotlight, flecha titilante, pasos interactivos, centro de
+  guías (`? Guía`) y persistencia por usuario.

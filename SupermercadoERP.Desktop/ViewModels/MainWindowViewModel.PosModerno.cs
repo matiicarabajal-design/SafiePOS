@@ -61,7 +61,11 @@ public partial class MainWindowViewModel
     private void AlternarDescuentoPos() => MostrarDescuentoPos = !MostrarDescuentoPos;
 
     [RelayCommand]
-    private void AlternarPagoMixtoPos() => MostrarPagoMixtoPos = !MostrarPagoMixtoPos;
+    private void AlternarPagoMixtoPos()
+    {
+        MostrarPagoMixtoPos = !MostrarPagoMixtoPos;
+        NotificarInteraccionGuia("SELECCIONAR_MEDIO_PAGO");
+    }
 
     [RelayCommand]
     private void SeleccionarMedioPago(string? clave)
@@ -80,7 +84,10 @@ public partial class MainWindowViewModel
         };
 
         if (match is not null)
+        {
             MedioPagoSeleccionado = match;
+            NotificarInteraccionGuia("SELECCIONAR_MEDIO_PAGO");
+        }
     }
 
     [RelayCommand]
@@ -103,6 +110,7 @@ public partial class MainWindowViewModel
     {
         if (!ValidarPosEditable()) return;
         if (string.IsNullOrWhiteSpace(termino)) return;
+        NotificarInteraccionGuia("ENFOCAR_BUSCADOR");
         CodigoBarrasInput = termino;
     }
 }

@@ -60,7 +60,14 @@ public partial class MainWindow : Window
         }
         else if (e.Key == Key.Escape && DataContext is MainWindowViewModel vmEsc)
         {
-            vmEsc.CerrarModalesCommand.Execute(null);
+            if (vmEsc.GuiaActiva)
+            {
+                vmEsc.SaltarGuiaCommand.Execute(null);
+            }
+            else
+            {
+                vmEsc.CerrarModalesCommand.Execute(null);
+            }
             e.Handled = true;
         }
     }
@@ -98,6 +105,12 @@ public partial class MainWindow : Window
             vm.CerrarSugerenciasPos();
             e.Handled = true;
         }
+    }
+
+    private void OnBuscarPosGotFocus(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm)
+            vm.NotificarInteraccionGuia("ENFOCAR_BUSCADOR");
     }
 
     private void OnConsultaPrecioKeyDown(object? sender, KeyEventArgs e)

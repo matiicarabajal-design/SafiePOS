@@ -510,6 +510,7 @@ public partial class MainWindowViewModel : ViewModelBase
         MostrarPanelFiscal = false;
         MostrarPanelMantenimiento = false;
         MostrarPanelDashboard = false;
+        MostrarPanelGuia = false;
     }
 
     [RelayCommand]
@@ -558,17 +559,25 @@ public partial class MainWindowViewModel : ViewModelBase
         await CargarConfiguracionOperativaAsync();
         RestaurarEstadoPosLocal();
 
-        if (EsAdmin)
+        var guiaIniciada = IntentarIniciarGuiaPrimerIngreso(res.Username, res.Rol);
+        if (!guiaIniciada)
         {
-            _ = ActualizarContadorStockBajoAsync();
-            if (AbrirPanelDashboardCommand.CanExecute(null))
-                AbrirPanelDashboardCommand.Execute(null);
+            if (EsAdmin)
+            {
+                _ = ActualizarContadorStockBajoAsync();
+                if (AbrirPanelDashboardCommand.CanExecute(null))
+                    AbrirPanelDashboardCommand.Execute(null);
+            }
+            else if (EsSupervisor)
+            {
+                _ = ActualizarContadorStockBajoAsync();
+                if (AbrirPanelProductosCommand.CanExecute(null))
+                    AbrirPanelProductosCommand.Execute(null);
+            }
         }
-        else if (EsSupervisor)
+        else if (EsAdmin || EsSupervisor)
         {
             _ = ActualizarContadorStockBajoAsync();
-            if (AbrirPanelProductosCommand.CanExecute(null))
-                AbrirPanelProductosCommand.Execute(null);
         }
 
         if (CajaPerteneceAOtroUsuario)
@@ -592,6 +601,8 @@ public partial class MainWindowViewModel : ViewModelBase
         MensajeCobroPendiente = string.Empty;
         EsAdmin = false;
         EsSupervisor = false;
+        GuiaActiva = false;
+        MostrarPanelGuia = false;
         CerrarTodosLosModales();
         _ventaIdempotencyKey = null;
         Carrito.Clear();
@@ -802,6 +813,7 @@ public partial class MainWindowViewModel : ViewModelBase
         LimpiarMensaje();
         var abrir = !MostrarPanelCaja;
         CerrarTodosLosModales();
+        if (abrir) NotificarInteraccionGuia("ABRIR_CAJA");
         ResumenCierreTexto = string.Empty;
         await ActualizarEstadoCajaAsync();
         if (abrir)
@@ -987,6 +999,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         LimpiarMensaje();
         CerrarTodosLosModales();
+        NotificarInteraccionGuia("ABRIR_PRODUCTOS");
         MensajeProducto = string.Empty;
         await CargarCategoriasAsync();
         await CargarProductosAsync();
@@ -1085,6 +1098,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         LimpiarMensaje();
         CerrarTodosLosModales();
+        NotificarInteraccionGuia("ABRIR_STOCK");
         MensajeStock = string.Empty;
         StockCantidadTexto = string.Empty;
         StockMotivoTexto = string.Empty;
@@ -1487,6 +1501,7 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         LimpiarMensaje();
         CerrarTodosLosModales();
+        NotificarInteraccionGuia("ABRIR_VENTAS");
         MensajeVentas = string.Empty;
         VentaSeleccionadaDetalle = null;
         await CargarVentasRecientesAsync();
@@ -1542,6 +1557,7 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task AgregarProductoAsync()
     {
         if (!ValidarPosEditable()) return;
+        NotificarInteraccionGuia("ENFOCAR_BUSCADOR");
         LimpiarMensaje();
         var texto = CodigoBarrasInput.Trim();
         if (string.IsNullOrWhiteSpace(texto))

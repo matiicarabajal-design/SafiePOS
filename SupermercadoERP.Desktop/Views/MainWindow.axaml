@@ -3,6 +3,7 @@
         xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
         xmlns:svc="using:SupermercadoERP.Desktop.Services"
         xmlns:panels="using:SupermercadoERP.Desktop.Views.Panels"
+        xmlns:controls="using:SupermercadoERP.Desktop.Views.Controls"
         x:Class="SupermercadoERP.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="SafiePOS - Punto de Venta"
@@ -51,9 +52,10 @@
                                 </StackPanel>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                            <StackPanel x:Name="PanelEstadoHeader" Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                 <!-- Badge permanente cuando ARCA no está en PRODUCCION -->
-                                <Border IsVisible="{Binding MostrarAvisoModoFiscal}"
+                                <Border x:Name="BadgeModoFiscalHeader"
+                                        IsVisible="{Binding MostrarAvisoModoFiscal}"
                                         Background="{DynamicResource WarnBg}"
                                         BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1.5"
                                         CornerRadius="999" Padding="10,4" VerticalAlignment="Center"
@@ -104,6 +106,17 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconMonitor}" Width="13" Height="13"/>
                                         <TextBlock Text="Visor" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Botón Guía Interactiva (visible para Admin, Supervisor y Cajero) -->
+                                <Button x:Name="BtnGuiaNav"
+                                        Command="{Binding AbrirPanelGuiaCommand}"
+                                        Classes="nav-pill" Padding="10,5"
+                                        ToolTip.Tip="Abrir o repetir la visita guiada interactiva">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="?" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource InfoText}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Guía" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
 
@@ -186,49 +199,49 @@
                                         <TextBlock Text="POS / Caja" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelVentasCommand}" Classes="nav-pill">
+                                <Button x:Name="BtnNavVentas" Command="{Binding AbrirPanelVentasCommand}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosReceipt}" Width="13" Height="13"/>
                                         <TextBlock Text="Ventas" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AlternarPanelCajaCommand}" Classes="nav-pill">
+                                <Button x:Name="BtnNavCaja" Command="{Binding AlternarPanelCajaCommand}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosWallet}" Width="13" Height="13"/>
                                         <TextBlock Text="Caja y Arqueos" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelProductosCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavProductos" Command="{Binding AbrirPanelProductosCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13"/>
                                         <TextBlock Text="Productos" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelStockCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavStock" Command="{Binding AbrirPanelStockCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosBox}" Width="13" Height="13"/>
                                         <TextBlock Text="Stock e Inventario" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelClientesCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavClientes" Command="{Binding AbrirPanelClientesCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosUser}" Width="13" Height="13"/>
                                         <TextBlock Text="Clientes" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelDashboardCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
+                                <Button x:Name="BtnNavDashboard" Command="{Binding AbrirPanelDashboardCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosChart}" Width="13" Height="13"/>
                                         <TextBlock Text="Dashboard" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirPanelMantenimientoCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
+                                <Button x:Name="BtnNavConfiguracion" Command="{Binding AbrirPanelMantenimientoCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosBackup}" Width="13" Height="13"/>
                                         <TextBlock Text="Configuración" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Command="{Binding AbrirMiPinSupervisorCommand}" IsVisible="{Binding EsSupervisor}" Classes="nav-pill">
+                                <Button x:Name="BtnNavMiPin" Command="{Binding AbrirMiPinSupervisorCommand}" IsVisible="{Binding EsSupervisor}" Classes="nav-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconShield}" Width="13" Height="13"/>
                                         <TextBlock Text="Mi PIN" VerticalAlignment="Center"/>
@@ -236,7 +249,7 @@
                                 </Button>
 
                                 <!-- Menú desplegable Gestión para módulos administrativos -->
-                                <Button Classes="nav-pill" IsVisible="{Binding PuedeGestionOperativa}">
+                                <Button x:Name="BtnNavMas" Classes="nav-pill" IsVisible="{Binding PuedeGestionOperativa}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosGrid}" Width="13" Height="13"/>
                                         <TextBlock Text="Más ▾" VerticalAlignment="Center"/>
@@ -277,11 +290,12 @@
                         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
 
                             <!-- Buscador protagonista -->
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding PuedeEditarPos}">
+                            <Grid x:Name="PanelBuscadorPos" Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding PuedeEditarPos}">
                                 <TextBox Grid.Column="0"
                                          x:Name="TxtBuscarPos"
                                          Text="{Binding CodigoBarrasInput}"
                                          KeyDown="OnBuscarPosKeyDown"
+                                         GotFocus="OnBuscarPosGotFocus"
                                          PlaceholderText="[F2] Escaneá código de barras o buscá producto (↑ ↓ Enter para elegir)..."
                                          Height="44" FontSize="14.5" VerticalContentAlignment="Center"
                                          CornerRadius="10">
@@ -328,7 +342,7 @@
                             </Border>
 
                             <!-- Tabla de Carrito -->
-                            <Grid Grid.Row="2" RowDefinitions="Auto,*">
+                            <Grid x:Name="PanelCarritoPos" Grid.Row="2" RowDefinitions="Auto,*">
                                 <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,1" Padding="10,8">
                                     <Grid ColumnDefinitions="*,112,88,70,98,32" ColumnSpacing="6">
                                         <TextBlock Grid.Column="0" Text="PRODUCTO" FontSize="11" FontWeight="Bold" LetterSpacing="0.5" Foreground="{DynamicResource TextMuted}"/>
@@ -477,7 +491,7 @@
                                     </StackPanel>
 
                                     <!-- Medios de pago en tiles con estado .active brillante -->
-                                    <StackPanel Spacing="6">
+                                    <StackPanel x:Name="PanelMediosPagoPos" Spacing="6">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Grid.Column="0" Text="MEDIO DE PAGO" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="{Binding MedioPagoSeleccionado.Nombre}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
@@ -657,7 +671,7 @@
                                             <TextBlock Text="Balanza" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button Grid.Column="1" Command="{Binding SuspenderVentaCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                    <Button x:Name="BtnEsperaPos" Grid.Column="1" Command="{Binding SuspenderVentaCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <PathIcon Data="{StaticResource IconPause}" Width="11" Height="11"/>
                                             <TextBlock Text="Espera [F6]" VerticalAlignment="Center"/>
@@ -671,7 +685,7 @@
                                     </Button>
                                 </Grid>
 
-                                <Button Command="{Binding CobrarCommand}"
+                                <Button x:Name="BtnCobrarPos" Command="{Binding CobrarCommand}"
                                         Classes="btn-primary"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                         Height="52" FontSize="15.5" FontWeight="Bold" CornerRadius="10">
@@ -859,6 +873,12 @@
 
             <!-- Panel Admin: Tarjetas, Promociones y Resumen por Tarjeta -->
             <panels:TarjetasPanelView/>
+
+            <!-- Panel Centro de Guías Interactivas -->
+            <panels:GuiaPanelView/>
+
+            <!-- Overlay Spotlight de Visita Guiada -->
+            <controls:GuidedTourOverlay/>
 
             <!-- Modal Consulta Rápida de Precio (F3) -->
             <Border IsVisible="{Binding MostrarModalConsultaPrecio}"

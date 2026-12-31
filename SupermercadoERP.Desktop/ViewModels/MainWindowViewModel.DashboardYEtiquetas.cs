@@ -41,6 +41,7 @@ public partial class MainWindowViewModel
     private async Task AbrirPanelDashboardAsync()
     {
         if (!EsAdmin) return;
+        NotificarInteraccionGuia("ABRIR_DASHBOARD");
         MostrarPanelCaja = false;
         MostrarPanelUsuarios = false;
         MostrarPanelCategorias = false;
