@@ -1,0 +1,191 @@
+================================================================================
+SAFIEPOS (SupermercadoERP) — CONTEXTO DEL PROYECTO Y REGLAS DE CONDUCTA
+================================================================================
+Última actualización: 2026-12-30
+Último commit previo a este archivo: b374fae (rama main)
+Estado de tests: 106/106 pasando contra PostgreSQL real (0 errores, 0 omitidos)
+Repositorio: https://github.com/matiicarabajal-design/SupermercadoERP
+
+================================================================================
+1. REGLAS DE CONDUCTA AUTOMÁTICAS PARA EL ASISTENTE (LEER SIEMPRE AL INICIAR)
+================================================================================
+1. BITÁCORA AUTOMÁTICA DE VISITA GUIADA (`docs/visita-guiada-cambios.txt`):
+   - Cada vez que se agregue, modifique o elimine una funcionalidad importante
+     que cambie el flujo diario de CAJERO, SUPERVISOR o ADMIN, registrar
+     automáticamente una entrada en la sección
+     "PENDIENTES DE INCORPORAR A LA VISITA GUIADA" de
+     `docs/visita-guiada-cambios.txt` (indicando fecha, rol, qué cambió,
+     pantalla/x:Name y qué actualizar en el tour).
+   - Cuando el usuario diga "Pongamos al día la visita guiada con todo lo que
+     vinimos cambiando del sistema" (o similar), leer ese archivo, actualizar
+     `GuidedTourService.cs`, `MainWindowViewModel.Guia.cs`, `MainWindow.axaml`
+     y `GuidedTourTests.cs`, correr tests y mover los ítems al historial.
+
+2. MANTENIMIENTO DE ESTE CONTEXTO (`docs/contexto-proyecto.txt`):
+   - Al cerrar hitos relevantes (nuevas migraciones, módulos importantes,
+     cambios de arquitectura o resolución de pendientes), mantener al día
+     este archivo.
+
+3. REGLAS TÉCNICAS INNEGOCIABLES DEL PROYECTO:
+   - Validar toda regla de negocio y seguridad EN EL SERVIDOR (API/Repos),
+     nunca solo en la pantalla Desktop.
+   - Todo cambio de esquema de base de datos va en una nueva migración SQL
+     idempotente en `SupermercadoERP.Api/Migrations/` (actualmente hasta 023),
+     sin romper datos existentes.
+   - Para corregir fallas críticas: primero reproducirlas con un test contra
+     PostgreSQL real verificando que falle antes de tocar código de producción.
+   - Los tests contra PostgreSQL NUNCA deben aprobarse en falso si PostgreSQL
+     no está disponible (deben fallar u omitirse explícitamente).
+   - No subir secretos ni `appsettings.Development.json` al repositorio.
+   - Al finalizar cambios en Linux que el usuario vaya a probar localmente,
+     compilar, correr toda la suite (`dotnet test`) y, si corresponde,
+     republicar `publish/linux-x64/{api,desktop}`.
+   - Idioma de comunicación y UI: español rioplatense / argentino, cultura
+     `es-AR` en Desktop (`Program.cs`) e `InvariantCulture` en parsing/SQL.
+
+================================================================================
+2. ARQUITECTURA Y STACK ACTUAL
+================================================================================
+Solución .NET 11 (`SupermercadoERP.sln`):
+- `SupermercadoERP.Domain`: entidades y lógica de dominio.
+- `SupermercadoERP.Application`: DTOs, interfaces, políticas (`PasswordPolicy`,
+  `PoliticasAnulacionFiado`, `FefoAllocator`).
+- `SupermercadoERP.Infrastructure`: repositorios PostgreSQL con `Npgsql`.
+- `SupermercadoERP.Api`: ASP.NET Core Web API (25 controllers), Kestrel HTTPS
+  en LAN (TLS 1.2/1.3) o IPC local Unix socket, servicio de Windows nativo
+  (`--windows-service` en `WindowsServiceLifetime.cs`), `ServerPaths.cs`,
+  migrador automático (`DatabaseMigrator.cs`, migraciones `001`..`023`),
+  `AfipService`, `MercadoPagoService`, `BackupService`, `AuditoriaService`,
+  `SupervisorTokenService`.
+- `SupermercadoERP.Desktop`: app Avalonia UI 11 (MVVM con CommunityToolkit),
+  tema claro/oscuro, visor cliente 2da pantalla, tickets térmicos ESC/POS y A4,
+  impresión de etiquetas EAN-13, balanza serial/EAN pesable, persistencia de
+  estado POS (`pos-state.json`), visita guiada interactiva (`GuidedTourOverlay`).
+- `SupermercadoERP.Tests`: 106 tests xUnit (unitarios + integración real contra
+  PostgreSQL efímero vía `PostgresTestDatabase.cs`, incluida prueba de carga
+  de 10 cajas simultáneas sobre HTTPS).
+- `installer/`: instalador unificado Inno Setup (`SafiePOS.iss`) que instala
+  rol **Servidor** (PostgreSQL aislado en `127.0.0.1:5433` + API HTTPS en
+  puerto `5443` como servicios Windows + certificado TLS autofirmado + Firewall
+  + backups/restore PS 5.1) o rol **Caja** (solo Desktop con pinning SHA-256).
+
+================================================================================
+3. HITOS YA COMPLETADOS Y VERIFICADOS
+================================================================================
+A. Producción Multicaja (Fases 1 a 4):
+   - Seguridad: sin secretos en repo, validación estricta de `Jwt:Key`,
+     contraseñas >= 8 chars con letras y números, cambio obligatorio de clave
+     en primer ingreso (`debe_cambiar_password`), bloqueo tras 5 intentos y
+     rate limiting `auth-strict`.
+   - Multicaja: índices únicos parciales de caja abierta por terminal y usuario
+     (migración `020`), propiedad estricta de caja (`FOR SHARE`), servicios
+     Windows `SafiePOS-PostgreSQL` y `SafiePOS-Api`, resiliencia ante cortes de
+     red con banner y monitor `/api/v1/health`.
+   - Consistencia (migración `021`): `monto_recibido`/`vuelto` en ventas con
+     efectivo neto en `pagos.monto` para arqueo exacto; blindaje SOAP de ARCA y
+     modo `SIMULADO` inconfundible (`DOCUMENTO NO VÁLIDO COMO FACTURA`).
+   - Operación: backups automáticos con `.sha256`, réplica verificada a carpeta
+     externa (`backup_carpeta_externa`), scripts `backup-server.ps1` y
+     `restore-server.ps1`, prueba de carga real de 10 cajas (200/200 ventas,
+     diferencia de arqueo `$0,00`).
+
+B. Validación en Windows + PIN individual + Cultura es-AR:
+   - Fixes reales de PowerShell 5.1 / .NET 4.8 en `setup-server.ps1` (RNG,
+     UTF-8 sin BOM, ACL de `pgdata` para `initdb.exe`, `Get-NetAdapter`,
+     `HashAlgorithmName::SHA256`, `Start-Process sc.exe`, `Start-Transcript`
+     con `try/finally`) y `RunOnceId` en `SafiePOS.iss`.
+   - PIN personal único por supervisor/admin (`409 Conflict` ante duplicados,
+     incluso contra supervisores inactivos; limpieza automática al degradar a
+     `CAJERO`), botón `Mi PIN` para `SUPERVISOR`, columna `PIN` en Usuarios,
+     auditoría con supervisor, cajero, motivo, caja/terminal e IP.
+   - Cultura `es-AR` fija en `Program.cs` y `CustomerDisplayViewModel`.
+
+C. Corrección de 5 fallas críticas (reproducidas antes en Postgres real):
+   - Migración `022_idempotencia_devoluciones_y_anulacion_caja.sql`:
+     1) Huella SHA-256 canónica (`ventas.idempotency_hash`) rechazando reintentos
+        con carrito modificado (`409`), `GET /api/v1/ventas/por-idempotency-key/{key}`,
+        bloqueo completo de edición POS mientras haya cobro pendiente (también
+        tras reiniciar la app) y consulta obligatoria al servidor antes de
+        liberar manualmente.
+     2) Devoluciones de ventas fiadas (`devoluciones.monto_descontado_cc`):
+        primero reducen la deuda pendiente de la venta; solo se devuelve dinero
+        por la parte efectivamente pagada y el arqueo descuenta solo el efectivo
+        que realmente salió.
+     3) Anulación de ventas de caja cerrada (`anulada_post_cierre`,
+        `caja_anulacion_id`, categoría `'ANULACION'` en `movimientos_caja`):
+        mantiene intacto el arqueo ya cerrado, exige caja abierta propia para
+        efectivo y registra allí el egreso.
+     4) Devoluciones en efectivo exigen caja abierta perteneciente al usuario
+        que devuelve (`403` si es caja ajena).
+   - Migración `023_politica_anulacion_fiado_pagado.sql`:
+     5) Anulación de fiados pagados en parte: permite `clientes.saldo_actual`
+        negativo (saldo a favor) e implementa las 4 políticas configurables
+        (`ELEGIBLE`, `SALDO_A_FAVOR`, `DEVOLVER_EFECTIVO`, `SOLO_DEVOLUCIONES`),
+        elegibles en el instalador Windows (`SafiePOS.iss` -> `setup-server.ps1`
+        -> `pending-install-policy.txt` -> `Program.cs`) y editables luego por
+        `ADMIN` en *Configuración -> Operación de Piso*.
+
+D. Visita guiada interactiva por rol:
+   - Overlay spotlight (`GuidedTourOverlay`) con recorte geométrico real
+     (`CombinedGeometry.Exclude`), aro pulsante, flecha titilante y tarjeta
+     auto-posicionada.
+   - 8 pasos del flujo diario para `CAJERO`, `SUPERVISOR` y `ADMIN`, arranque
+     automático en el primer ingreso por usuario (`guia-estado.json`), botón
+     `? Guía` siempre disponible (con capacitación de otros roles para `ADMIN`)
+     y bitácora viva en `docs/visita-guiada-cambios.txt`.
+
+E. Dashboard interactivo + Auditoría + 9 nuevos flags antifraude:
+   - Tarjetas clickeables en `DashboardPanelView` (`LOTES EN ALERTA` ->
+     `Productos -> Vencimientos / Lotes` tab 4; `STOCK BAJO` -> `Reportes ->
+     Faltantes y Reposición` tab 1; `VENTAS DE HOY` -> `Ventas`; y badge de
+     vencimientos del header -> `Vencimientos / Lotes`).
+   - Tarjeta `CONTROL ANTIFRAUDE (HOY)` con chips clickeables por categoría que
+     abren la nueva ventana `AuditoriaPanelView` (`Más ▾ -> Auditoría y
+     Antifraude`) prefiltrada, con búsqueda libre y registro inmutable.
+   - 9 nuevos eventos auditados en servidor/POS: `ANULAR_VENTA`,
+     `DEVOLUCION_VENTA`, `DESCUENTO_ALTO_VENTA`, `DIFERENCIA_ARQUEO_CAJA`,
+     `EGRESO_CAJA_MANUAL`, `BAJA_PRECIO_PRODUCTO`, `BAJA_PRODUCTO`,
+     `AJUSTE_STOCK_NEGATIVO`, `AJUSTE_CREDITO_CLIENTE` y `VACIAR_CARRITO`.
+
+================================================================================
+4. PENDIENTES CONOCIDOS (PARA PRÓXIMAS SESIONES)
+================================================================================
+A. Hallazgos auditados de pagos combinados y facturación ARCA (reportados,
+   aún sin corregir):
+   1. `AfipService.EmitirNotaCreditoVentaAsync`: prorratea globalmente y envía
+      toda la base a alícuota IVA 21% (`Id = 5`) en vez de calcular por ítems
+      devueltos / alícuotas reales (21%, 10,5%, exento).
+   2. `AfipService.EmitirFacturaVentaAsync` / `FiscalContingenciaService`: no
+      verifican `v.estado = 'COMPLETADA'`, pudiendo facturar una venta ya
+      anulada que quedó en contingencia.
+   3. Fallo de NC automática al anular/devolver no se encola en contingencia,
+      no hay endpoint para reintentar NC parcial de un `devolucion_id` puntual
+      y Desktop ignora `advertenciaFiscal` al anular.
+   4. Devoluciones parciales que suman el 100% dejan `estado_fiscal='FACTURADA'`.
+   5. `ReporteRepository`: Resumen Diario, Rentabilidad y Libro IVA Ventas no
+      descuentan devoluciones parciales / Notas de Crédito, y Libro IVA no
+      descuenta `v.descuento` general en neto/IVA.
+   6. Devoluciones sobre pagos combinados: no limitan devolver todo en Efectivo
+      cuando se cobró mayormente con Tarjeta/QR ni registran referencia de
+      reversa electrónica.
+   7. Anulaciones de pagos combinados: sin registro de contracargo pendiente
+      para pagos electrónicos, y anular efectivo de caja abierta de otro cajero
+      descuenta su arqueo sin confirmación explícita.
+
+B. Visita guiada:
+   - Hay 1 ítem pendiente ya anotado en `docs/visita-guiada-cambios.txt`
+     (Dashboard clickeable + nueva ventana `AuditoriaPanelView`).
+
+C. Salida a producción (último ~10%):
+   - Probar ARCA/AFIP Homologación con certificado `.pfx` real (Factura A/B/C,
+     NC total/parcial, QR y revisión contable de IVA).
+   - Conectar y probar periféricos físicos reales (impresora térmica ESC/POS,
+     cajón de dinero, lector de barras, balanza, visor 2da pantalla).
+   - En Windows: hacer `git pull`, republicar `win-x64`, recompilar
+     `installer/SafiePOS.iss` con `ISCC.exe` y validar la nueva pantalla de
+     política de fiados del asistente.
+   - Evaluar implementación del modo offline (`docs/diseno-modo-offline.md`) si
+     el local no cuenta con red cableada estable + UPS.
+   - Prueba con catálogo masivo real (5.000–15.000 productos) y simulacro real
+     de `restore-server.ps1` + upgrade in-place.
+================================================================================
