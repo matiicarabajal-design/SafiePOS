@@ -30,9 +30,10 @@ Guía práctica paso a paso para dejar el sistema listo y verificado en un comer
 - [ ] Pedir a cada `SUPERVISOR` que ingrese y defina su **PIN personal único** desde el botón `Mi PIN` (o asignarlo desde *Usuarios y Roles*).
 - [ ] Verificar en *Configuración → Operación de Piso*:
   - Política de venta sin stock (permitir con auditoría o bloquear).
-  - Arqueo ciego para cajeros.
+  - Arqueo ciego para cajeros y `Modo Cajero ON/OFF` para `ADMIN`.
   - Tope ARCA de Consumidor Final sin DNI/CUIT (actualizar si cambia la normativa vigente).
   - Política de anulación de fiados pagados en parte.
+  - Umbrales del **Monitor de Cajas en Vivo** (`Activa`, `Parada`, `Sin señal`) y **Tope de efectivo en cajón** para sugerir retiros de seguridad.
 - [ ] Abrir **Configuración → Puesta en Producción** para ver el **semáforo en vivo** evaluado por el servidor (claves, PINs, ARCA/.pfx, backups locales, carpeta externa, catálogo y esquema BD) y usar los botones **Ir a resolver →** hasta llevar los 7 controles a verde.
 - [ ] Usar `? Guía` (el `ADMIN` puede lanzar los recorridos de `CAJERO` y `SUPERVISOR`) para capacitar al equipo en 2 minutos.
 
@@ -76,4 +77,18 @@ Guía práctica paso a paso para dejar el sistema listo y verificado en un comer
 - [ ] Ejecutar un backup manual desde *Configuración → Mantenimiento y Backups*, verificar su integridad `.sha256` y confirmar que se haya replicado en la carpeta externa.
 - [ ] Realizar al menos **un simulacro completo de restauración** usando `restore-server.ps1` en una PC de prueba (y verificar que levante la API y aparezcan todas las ventas y usuarios).
 - [ ] Cargar el catálogo real del local (5.000–15.000 productos vía importación CSV en *Productos*) y verificar tiempos de búsqueda y escaneo en caja.
-- [ ] Red y energía: confirmar cableado estable + UPS en servidor y cajas (si el local sufre cortes frecuentes de LAN, evaluar el diseño en [diseno-modo-offline.md](diseno-modo-offline.md)).
+- [ ] Red, energía y prueba de Modo Offline: confirmar IP fija + cableado Ethernet + UPS en la PC Servidor. Hacer una prueba controlada desconectando la red de una Caja con turno abierto, cobrar 1 venta en Modo Offline (ticket provisorio sin CAE), reconectar y verificar la sincronización automática.
+
+---
+
+## 6. Actualizaciones futuras en producción (Upgrade seguro in-place)
+
+El instalador `SafiePOS-Setup-1.2.0.exe` (y posteriores) soporta actualizaciones directamente encima de una instalación en funcionamiento sin perder datos ni periféricos:
+
+1. **En la PC Servidor**:
+   - Ejecutar el nuevo instalador en rol **Servidor** (el asistente lo preselecciona automáticamente al detectar `server.json`).
+   - Antes de copiar los binarios nuevos, el instalador intenta un respaldo automático (`backup-server.ps1`) y detiene limpiamente `SafiePOS-Api` y `SafiePOS-PostgreSQL`.
+   - Al terminar la copia, `setup-server.ps1` reinicia ambos servicios y la API ejecuta de forma automática e idempotente las migraciones SQL nuevas sin tocar `pgdata`, certificados ni configuración fiscal.
+2. **En cada PC Caja**:
+   - Cerrar SafiePOS y ejecutar el nuevo instalador en rol **Caja**.
+   - El asistente precarga la URL HTTPS, huella SHA-256 y número de caja existentes, y **preserva intacta** la configuración local de impresora, balanza y Mercado Pago QR en `terminal.json`.

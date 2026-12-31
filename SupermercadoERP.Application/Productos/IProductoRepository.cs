@@ -1,3 +1,4 @@
+using SupermercadoERP.Application.Common;
 using SupermercadoERP.Domain.Entities;
 
 namespace SupermercadoERP.Application.Productos;
@@ -5,6 +6,9 @@ namespace SupermercadoERP.Application.Productos;
 public interface IProductoRepository
 {
     Task<List<Producto>> ObtenerTodosAsync();
+    Task<List<Producto>> ObtenerConPrecioModificadoAsync(DateTimeOffset desdeUtc, int limite = 500);
+    Task<ResultadoPaginadoDto<Producto>> BuscarPaginadoAsync(
+        string? busqueda = null, long? categoriaId = null, bool soloActivos = true, int page = 1, int pageSize = 50);
     Task<Producto?> ObtenerPorIdAsync(long id);
     Task<Producto?> ObtenerPorCodigoBarrasAsync(string codigoBarras);
     Task<long> CrearAsync(CrearProductoDto dto);

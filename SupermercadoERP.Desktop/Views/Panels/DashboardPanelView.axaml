@@ -4,11 +4,8 @@
              xmlns:svc="using:SupermercadoERP.Desktop.Services"
              x:Class="SupermercadoERP.Desktop.Views.Panels.DashboardPanelView"
              x:DataType="vm:MainWindowViewModel">
-    <Border Grid.Column="1"
-            IsVisible="{Binding MostrarPanelDashboard}"
-            Background="{DynamicResource BgCanvas}"
-            Padding="24"
-            ZIndex="45">
+    <Border Background="{DynamicResource BgCanvas}"
+            Padding="24,20">
         <ScrollViewer>
             <StackPanel Spacing="18" MaxWidth="1280" HorizontalAlignment="Stretch">
                 <!-- Encabezado -->
@@ -23,10 +20,12 @@
                             <TextBlock Text="Actualizar" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
-                    <Button Grid.Column="2" Command="{Binding CerrarPanelDashboardCommand}" Classes="btn-primary" Height="38" Padding="18,0" CornerRadius="9">
+                    <Button Grid.Column="2" Command="{Binding EntrarAlPosComoAdminCommand}"
+                            IsVisible="{Binding MostrarBotonIrAPosDesdeDashboard}"
+                            Classes="btn-primary" Height="38" Padding="18,0" CornerRadius="9">
                         <StackPanel Orientation="Horizontal" Spacing="7">
                             <PathIcon Data="{StaticResource IconCart}" Width="15" Height="15" Foreground="White"/>
-                            <TextBlock Text="Ir al POS" VerticalAlignment="Center"/>
+                            <TextBlock Text="Abrir POS / Caja" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -111,6 +110,54 @@
                     </Button>
                 </Grid>
 
+                <!-- Monitor de Cajas en Vivo (estado real de todas las terminales) -->
+                <Border Classes="card" Padding="18">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="MONITOR DE CAJAS EN VIVO" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}"/>
+                                <TextBlock Text="{Binding MonitorCajasResumenTexto}" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="Actualizar monitor" Command="{Binding CargarMonitorCajasCommand}" Classes="btn-secondary" Height="30" Padding="12,0" FontSize="11"/>
+                        </Grid>
+
+                        <ItemsControl ItemsSource="{Binding MonitorCajas}" IsVisible="{Binding HayCajasEnMonitor}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" ItemSpacing="10" LineSpacing="10"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:MonitorCajaCardItem">
+                                    <Border Width="255" Background="{DynamicResource BgSurfaceAlt}"
+                                            BorderBrush="{Binding BordeHex}" BorderThickness="1.4"
+                                            CornerRadius="11" Padding="12,10">
+                                        <StackPanel Spacing="5">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                <TextBlock Grid.Column="0" Text="{Binding Nombre}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <Border Grid.Column="1" Background="{Binding BadgeBgHex}" CornerRadius="999" Padding="8,2.5" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding EtiquetaEstado}" FontSize="9.5" FontWeight="Bold" LetterSpacing="0.7" Foreground="{Binding BadgeFgHex}"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBlock Text="{Binding DetalleEstado}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                                            <Border IsVisible="{Binding AlertaRetiroEfectivo}" Background="{DynamicResource WarnBg}" CornerRadius="6" Padding="7,3">
+                                                <TextBlock Text="{Binding TextoAlertaRetiro}" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource WarnText}" TextWrapping="Wrap"/>
+                                            </Border>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                <TextBlock Grid.Column="0" Text="{Binding CajeroTexto}" FontSize="11" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                                    <Button Content="Arqueo" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).InspeccionarCajaDesdeMonitorCommand}" CommandParameter="{Binding}" Classes="btn-secondary" Padding="7,2" FontSize="10"/>
+                                                    <Button Content="✕" ToolTip.Tip="Ocultar terminal inactiva del monitor" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).OcultarTerminalMonitorCommand}" CommandParameter="{Binding}" IsVisible="{Binding !TieneCajaAbierta}" Classes="btn-danger" Padding="6,2" FontSize="10"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <!-- Fila intermedia: Ventas por Medio de Pago (Barras) + Control Antifraude -->
                 <Grid ColumnDefinitions="1.35*,1*" ColumnSpacing="14">
                     <Border Grid.Column="0" Classes="card" Padding="18">
@@ -169,7 +216,16 @@
                                     </Button>
                                 </Grid>
                                 <TextBlock Text="{Binding DashAlertasDetalleTexto}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                <ItemsControl ItemsSource="{Binding DashChipsAntifraude}">
+
+                                <!-- Estado sereno cuando hoy no hubo eventos antifraude -->
+                                <Border IsVisible="{Binding !HayAlertasAntifraudeHoy}"
+                                        Background="{DynamicResource SuccessBg}" BorderBrush="{DynamicResource SuccessBorder}" BorderThickness="1"
+                                        CornerRadius="8" Padding="11,7">
+                                    <TextBlock Text="Todo normal hoy · 0 alertas antifraude" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource SuccessText}"/>
+                                </Border>
+
+                                <!-- Solo se muestran categorías con alertas > 0 -->
+                                <ItemsControl ItemsSource="{Binding DashChipsAntifraude}" IsVisible="{Binding HayAlertasAntifraudeHoy}">
                                     <ItemsControl.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6"/>
@@ -194,42 +250,19 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Accesos rápidos -->
+                        <!-- Salud Operativa (Alertas tempranas: ARCA .pfx, Backups, Contingencia y Contracargos) -->
                         <Border Classes="card" Padding="18">
-                            <StackPanel Spacing="12">
-                                <TextBlock Text="Accesos rápidos de gestión" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
-                                    <Button Command="{Binding AbrirRecepcionRapidaDesdeDashboardCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13"/>
-                                            <TextBlock Text="Recepción rápida" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding AbrirPanelStockCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconPosBox}" Width="13" Height="13"/>
-                                            <TextBlock Text="Stock e Inventario" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding AbrirPanelReportesCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconPosChart}" Width="13" Height="13"/>
-                                            <TextBlock Text="Rentabilidad y Gastos" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding AbrirPanelFiscalCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconLandmark}" Width="13" Height="13"/>
-                                            <TextBlock Text="Facturación ARCA" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding AbrirPanelMantenimientoCommand}" Classes="btn-secondary" Height="36" Padding="14,0">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <PathIcon Data="{StaticResource IconPosBackup}" Width="13" Height="13"/>
-                                            <TextBlock Text="Configuración" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
-                                </WrapPanel>
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Grid.Column="0" Text="SALUD OPERATIVA Y ALERTAS TEMPRANAS" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource TextMuted}" LetterSpacing="0.9" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="Semáforo producción →"
+                                            Command="{Binding AbrirSemaforoProduccionDesdeDashboardCommand}"
+                                            Classes="btn-secondary" Height="28" Padding="10,0" FontSize="11"/>
+                                </Grid>
+                                <TextBlock Text="{Binding DashSaludProgresoTexto}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
+                                <TextBlock Text="{Binding DashSaludArcaTexto}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding DashSaludBackupTexto}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding DashSaludPendientesTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

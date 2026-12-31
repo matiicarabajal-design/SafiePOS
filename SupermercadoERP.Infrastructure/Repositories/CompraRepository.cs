@@ -129,12 +129,18 @@ public class CompraRepository : ICompraRepository
 
         const string sqlCosto = """
             UPDATE productos
-            SET precio_costo = @costo_unitario
+            SET precio_costo = @costo_unitario,
+                costo_actual = @costo_unitario,
+                precio_venta = COALESCE(@nuevo_precio_venta, precio_venta),
+                actualizado_en = now()
             WHERE id = @producto_id;
             """;
 
         foreach (var item in dto.Items)
         {
+            if (item.NuevoPrecioVenta.HasValue && item.NuevoPrecioVenta.Value <= 0m)
+                throw new InvalidOperationException($"El nuevo precio de venta del producto #{item.ProductoId} debe ser mayor a cero.");
+
             var subtotal = item.Cantidad * item.CostoUnitario;
 
             await using var cmdDet = new NpgsqlCommand(sqlDetalle, conn, tx);
@@ -163,10 +169,47 @@ public class CompraRepository : ICompraRepository
             await using var cmdCosto = new NpgsqlCommand(sqlCosto, conn, tx);
             cmdCosto.Parameters.AddWithValue("producto_id", item.ProductoId);
             cmdCosto.Parameters.AddWithValue("costo_unitario", item.CostoUnitario);
+            cmdCosto.Parameters.Add(new NpgsqlParameter("nuevo_precio_venta", NpgsqlTypes.NpgsqlDbType.Numeric)
+            {
+                Value = item.NuevoPrecioVenta.HasValue ? item.NuevoPrecioVenta.Value : DBNull.Value
+            });
             await cmdCosto.ExecuteNonQueryAsync();
         }
 
         await tx.CommitAsync();
         return compraId;
+    }
+
+    public async Task<List<AlertaMargenCompraDto>> EvaluarAlertasMargenAsync(IEnumerable<long> productoIds)
+    {
+        var ids = productoIds.Distinct().ToArray();
+        var alertas = new List<AlertaMargenCompraDto>();
+        if (ids.Length == 0) return alertas;
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT id, descripcion, GREATEST(costo_actual, precio_costo) AS costo, precio_venta
+            FROM public.productos
+            WHERE id = ANY(@ids)
+              AND GREATEST(costo_actual, precio_costo) > 0
+              AND precio_venta <= GREATEST(costo_actual, precio_costo)
+            ORDER BY descripcion;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("ids", ids);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            alertas.Add(new AlertaMargenCompraDto(
+                r.GetInt64(0),
+                r.GetString(1),
+                r.GetDecimal(2),
+                r.GetDecimal(3)));
+        }
+
+        return alertas;
     }
 }

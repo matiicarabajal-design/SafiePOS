@@ -8,7 +8,7 @@ using SupermercadoERP.Desktop.Views;
 
 namespace SupermercadoERP.Desktop;
 
-public partial class App : Application
+public partial class App : Avalonia.Application
 {
     public override void Initialize()
     {

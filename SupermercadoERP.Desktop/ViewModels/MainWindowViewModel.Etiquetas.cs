@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using SupermercadoERP.Desktop.Services;
@@ -80,7 +81,30 @@ public partial class MainWindowViewModel
     {
         EtiquetasBusquedaTexto = string.Empty;
         EtiquetasCategoriaFiltro = null;
+        MensajeEtiquetas = string.Empty;
         ActualizarListaEtiquetas();
+    }
+
+    [RelayCommand]
+    private async Task CargarPreciosModificadosHoyAsync()
+    {
+        MensajeEtiquetas = "Consultando cambios de precio de hoy en el servidor...";
+        var inicioHoy = new DateTimeOffset(DateTime.Today, DateTimeOffset.Now.Offset);
+        var modificados = await _api.ObtenerProductosPreciosModificadosAsync(inicioHoy);
+
+        EtiquetasFiltradas.Clear();
+        foreach (var prod in modificados.OrderBy(p => p.Descripcion))
+            EtiquetasFiltradas.Add(new EtiquetaItem(prod, seleccionado: true));
+
+        if (modificados.Count == 0)
+        {
+            MensajeEtiquetas = "No se registraron cambios de precio hoy. Tocá 'Limpiar' para volver al catálogo completo.";
+            MostrarToast("Etiquetas de góndola", "No hay cambios de precio registrados hoy.", ToastTipo.Info);
+            return;
+        }
+
+        MensajeEtiquetas = $"{modificados.Count} producto(s) con cambio de precio hoy ya seleccionados. Tocá 'Generar hoja A4' para imprimir sus etiquetas.";
+        MostrarToast("Etiquetas listas", $"{modificados.Count} precio(s) modificado(s) hoy cargados y seleccionados.", ToastTipo.Exito);
     }
 
     [RelayCommand]

@@ -81,6 +81,14 @@ public partial class MainWindowViewModel
                     // VerificarSaludAsync ya notifica la desconexión
                 }
 
+                if (ServidorConectado && EstaAutenticado)
+                {
+                    _ = SincronizarCatalogoOfflineAsync();
+                    _ = EnviarHeartbeatMonitorAsync(ct);
+                    if (MostrarBackOfficeShell)
+                        _ = CargarMonitorCajasInternoAsync(ct);
+                }
+
                 var intervalo = ServidorConectado
                     ? TimeSpan.FromSeconds(10)
                     : TimeSpan.FromSeconds(4);
@@ -111,6 +119,7 @@ public partial class MainWindowViewModel
                         ? "Volvió la conexión con el servidor. Presioná 'Reintentar cobro' para completar la venta sin duplicarla."
                         : "Se restableció la conexión con el servidor.",
                     ToastTipo.Exito);
+                _ = SincronizarColaOfflineAsync();
             }
         });
     }

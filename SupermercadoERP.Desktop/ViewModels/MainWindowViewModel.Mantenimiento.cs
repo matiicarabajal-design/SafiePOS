@@ -50,7 +50,7 @@ public partial class MainWindowViewModel
         if (!EsAdmin) return;
         LimpiarMensaje();
         CerrarTodosLosModales();
-        MantenimientoTabSeleccionado = 0;
+        MantenimientoTabSeleccionado = 0; // Operación de Piso
         MostrarPanelMantenimiento = true;
         NotificarInteraccionGuia("ABRIR_CONFIGURACION");
         await CargarMantenimientoAsync();
@@ -63,7 +63,7 @@ public partial class MainWindowViewModel
         LimpiarMensaje();
         CerrarTodosLosModales();
         MensajePinSupervisor = string.Empty;
-        MantenimientoTabSeleccionado = 2;
+        MantenimientoTabSeleccionado = 3; // Seguridad y PIN
         MostrarPanelMantenimiento = true;
         NotificarInteraccionGuia("ABRIR_MI_PIN");
     }
@@ -134,16 +134,16 @@ public partial class MainWindowViewModel
         if (item is null || !EsAdmin) return;
         switch (item.AccionDestino)
         {
-            case "BACKUPS":
+            case "OPERACION_PISO":
                 MantenimientoTabSeleccionado = 0;
                 break;
-            case "SEGURIDAD_PIN":
-                MantenimientoTabSeleccionado = 2;
+            case "TERMINAL":
+                MantenimientoTabSeleccionado = 1;
                 break;
-            case "OPERACION_PISO":
+            case "SEGURIDAD_PIN":
                 MantenimientoTabSeleccionado = 3;
                 break;
-            case "TERMINAL":
+            case "BACKUPS":
                 MantenimientoTabSeleccionado = 4;
                 break;
             case "FISCAL":
@@ -162,7 +162,7 @@ public partial class MainWindowViewModel
     private void IrATabTerminalPerifericos()
     {
         if (!EsAdmin) return;
-        MantenimientoTabSeleccionado = 4;
+        MantenimientoTabSeleccionado = 1;
     }
 
     [RelayCommand]

@@ -1,9 +1,9 @@
 ================================================================================
 SAFIEPOS (SupermercadoERP) — CONTEXTO DEL PROYECTO Y REGLAS DE CONDUCTA
 ================================================================================
-Última actualización: 2026-12-30
-Último commit previo a esta sesión: b374fae (rama main)
-Estado de tests: 117/117 pasando contra PostgreSQL real (0 errores, 0 omitidos)
+Última actualización: 2026-12-31
+Último commit previo a esta sesión: 2c002a7 (rama main)
+Estado de tests: 138/138 pasando contra PostgreSQL real (0 errores, 0 omitidos)
 Repositorio: https://github.com/matiicarabajal-design/SupermercadoERP
 
 ================================================================================
@@ -30,7 +30,7 @@ Repositorio: https://github.com/matiicarabajal-design/SupermercadoERP
    - Validar toda regla de negocio y seguridad EN EL SERVIDOR (API/Repos),
      nunca solo en la pantalla Desktop.
    - Todo cambio de esquema de base de datos va en una nueva migración SQL
-     idempotente en `SupermercadoERP.Api/Migrations/` (actualmente hasta 025),
+     idempotente en `SupermercadoERP.Api/Migrations/` (actualmente hasta 031),
      sin romper datos existentes.
    - Para corregir fallas críticas: primero reproducirlas con un test contra
      PostgreSQL real verificando que falle antes de tocar código de producción.
@@ -54,16 +54,21 @@ Solución .NET 11 (`SupermercadoERP.sln`):
 - `SupermercadoERP.Api`: ASP.NET Core Web API (25 controllers), Kestrel HTTPS
   en LAN (TLS 1.2/1.3) o IPC local Unix socket, servicio de Windows nativo
   (`--windows-service` en `WindowsServiceLifetime.cs`), `ServerPaths.cs`,
-  migrador automático (`DatabaseMigrator.cs`, migraciones `001`..`025`),
+  migrador automático (`DatabaseMigrator.cs`, migraciones `001`..`031`),
   `AfipService`, `MercadoPagoService`, `BackupService`, `AuditoriaService`,
-  `SupervisorTokenService`.
-- `SupermercadoERP.Desktop`: app Avalonia UI 11 (MVVM con CommunityToolkit),
-  tema claro/oscuro, visor cliente 2da pantalla, tickets térmicos ESC/POS y A4,
+  `SupervisorTokenService`, `SyncController`.
+- `SupermercadoERP.Desktop`: app Avalonia UI 12 (MVVM con CommunityToolkit),
+  diseño corporativo Propuesta D (`Slate & Teal Precision`) en tema claro/oscuro,
+  Back-Office Ejecutivo dedicado para `ADMIN` (con `Modo Cajero ON/OFF`),
+  almacén local SQLite (`OfflineStoreService`) para Modo Offline con cola FIFO,
+  visor cliente 2da pantalla, tickets térmicos ESC/POS (ventas, arqueo Z/X,
+  recibo Cta. Cte., devolución/NC, comprobante provisorio offline) y A4,
   impresión de etiquetas EAN-13, balanza serial/EAN pesable, persistencia de
-  estado POS (`pos-state.json`), visita guiada interactiva (`GuidedTourOverlay`).
-- `SupermercadoERP.Tests`: 117 tests xUnit (unitarios + integración real contra
-  PostgreSQL efímero vía `PostgresTestDatabase.cs`, incluida prueba de carga
-  de 10 cajas simultáneas sobre HTTPS y catálogo masivo de 10.000 productos).
+  estado POS (`pos-state.json`), visita guiada interactiva v1.5 (`GuidedTourOverlay`).
+- `SupermercadoERP.Tests`: 138 tests xUnit (unitarios + integración real contra
+  PostgreSQL efímero vía `PostgresTestDatabase.cs` y SQLite local, incluida
+  prueba de carga de 10 cajas simultáneas sobre HTTPS y catálogo masivo de
+  10.000 productos).
 - `installer/`: instalador unificado Inno Setup (`SafiePOS.iss`) que instala
   rol **Servidor** (PostgreSQL aislado en `127.0.0.1:5433` + API HTTPS en
   puerto `5443` como servicios Windows + certificado TLS autofirmado + Firewall
@@ -200,6 +205,134 @@ G. Visita guiada actualizada a v1.1 + Kit de Puesta en Producción (Bloque C):
    - Script unificado Windows `installer/build-windows-installer.ps1` (PS 5.1)
      + guía paso a paso `docs/checklist-puesta-en-produccion.md`.
 
+H. Plan de Evolución Fases 1 a 4 + Rediseño Propuesta D y Back-Office ADMIN
+   (migración `026_modo_cajero_admin.sql`, visita guiada v1.2):
+   - Fase 1 (Buscadores y paginación en servidor):
+     * `GET /api/v1/ventas/buscar` (`VentaRepository.BuscarAsync`) filtrando por
+       `#id`/ticket, cliente, rango de fechas, estado y medio de pago con
+       paginación real (`ResultadoPaginadoDto<T>`) + filtros y paginación en
+       `VentasPanelView`.
+     * `GET /api/v1/productos/buscar` (`ProductoRepository.BuscarPaginadoAsync`)
+       usando índices de migración `025` y `producto_codigos_alternativos` +
+       catálogo paginado en `ProductosPanelView`.
+   - Fase 2 (Comprobantes térmicos ESC/POS faltantes + fix reimpresión):
+     * `TicketService`: `SeleccionarFacturaPrincipal` / `SeleccionarNotaCredito`
+       (evita mezclar una NC parcial en la reimpresión de Factura), más
+       comprobantes térmicos de **Arqueo/Cierre de Caja (Z/X)**, **Recibo de
+       pago en Cuenta Corriente** y **Devolución / Nota de Crédito**, cableados
+       en `CajaPanelView`, `ClientesPanelView` y `VentasPanelView`.
+   - Fase 3 (Multicaja QR, alertas tempranas, selector `.pfx` y CSV Auditoría):
+     * `MercadoPagoExternalPosId` por terminal en `terminal.json` y override en
+       `MercadoPagoService.CrearOrdenQrAsync` / `MercadoPagoController` para
+       operar QR dinámico independiente en cada caja.
+     * Alertas tempranas de salud operativa en `DashboardPanelView` (ARCA `.pfx`,
+       backups, contingencia y contracargos pendientes) con acceso directo al
+       semáforo de producción.
+     * Botón `Examinar...` nativo (`StorageProvider.OpenFilePickerAsync`) para
+       elegir el archivo `.pfx` en `FiscalPanelView`.
+     * Exportación CSV de auditoría en `AuditoriaPanelView`.
+   - Fase 4 (Rediseño visual Propuesta D + Back-Office Ejecutivo ADMIN):
+     * Paleta corporativa **Propuesta D (`Slate & Teal Precision`)** en modos
+       Claro y Oscuro (`App.axaml`, `ThemeStyles.axaml`, `LoginView`,
+       `CustomerDisplayWindow`, `MainWindow`), conservando la mascota
+       `safiepos-logo.png` optimizada de 3,75 MB a 114 KB (512x512).
+     * Mejoras de usabilidad POS: tiles de pago neutros con estado `.active`
+       Teal, `+ Mixto` en 6ta celda, `Lista de precios` etiquetada junto a
+       Cliente, vuelto integrado en el card petrol total, barra de atajos
+       completa (`F2`, `F3`, `F6`, `F8`, `Esc`) y menú lateral vertical en
+       `ProductosPanelView` eliminando las pestañas en doble fila.
+     * **Back-Office dedicado para `ADMIN`** con sidebar izquierdo petrol fijo y
+       switch persistido en servidor `admin_modo_cajero` (migración `026`,
+       **OFF por defecto**) en *Configuración -> Operación de Piso*: cuando está
+       OFF el ADMIN trabaja 100% en Back-Office; si se activa ON habilita el
+       botón `Abrir POS / Caja` y `<- Back-Office`. `CAJERO` y `SUPERVISOR`
+       mantienen la vista POS rápida.
+     * Visita guiada actualizada a **v1.2** con `docs/visita-guiada-cambios.txt`
+       sin pendientes.
+
+I. Simplificación UX, Combos/Mix & Match, Imputación Cta. Cte. y Modo Offline
+   (migraciones `027`, `028`, `029`, visita guiada v1.3):
+   - Fase A (Limpieza y revelación progresiva de UI):
+     * `ProductosPanelView`: simplificado de 10 a 5 secciones en sidebar
+       (`Catálogo`, `Recepción rápida` promovida a 2da, `Precios y Etiquetas`,
+       `Importar / CSV`, `Categorías y EANs`).
+     * `StockPanelView`: módulo físico unificado con 4 secciones (`Movimientos`,
+       `Vencimientos / Lotes`, `Faltantes y Reposición`, `Inventario Físico`);
+       `ReportesPanelView` queda 100% financiero/impositivo.
+     * `TarjetasPanelView` -> `Promociones, Combos y Tarjetas` unificado;
+       `MantenimientoPanelView` con sidebar vertical ordenado; `Dashboard`
+       sin accesos redundantes del sidebar y mostrando solo alertas antifraude > 0.
+     * POS progresivo: `Lista de precios` solo si hay >1 lista, `Cliente`
+       compacto auto-expandible, `Balanza` solo si hay puerto configurado,
+       `QR MP` solo si está habilitado y accesos rápidos sin código configurables
+       en servidor (`configuracion_operativa.accesos_rapidos_pos`, migración 027).
+   - Fase B (Combos y Promociones Cruzadas — migración `027`):
+     * `PromocionComboMotor` compartido (`Application`) + tablas `promocion_combos`
+       y `promocion_combo_items` soportando `MIX_N_X_M` (ej. 3x2 combinando sabores),
+       `COMBO_FIJO` (ej. Fernet + Coca precio fijo) y `SEGUNDA_UNIDAD` al X%,
+       evaluados automáticamente en el POS con badge de ahorro.
+   - Fase C (Imputación por comprobante en Cuenta Corriente — migración `028`):
+     * `ventas.saldo_pendiente_cc` y `cliente_imputaciones`; por defecto los pagos
+       cancelan FIFO automático en 1 clic, con opción desplegable para imputar
+       comprobantes específicos (`GET /api/v1/clientes/{id}/comprobantes-pendientes`)
+       validada en servidor.
+   - Fase D (Modo Offline en Cajas — migración `029`):
+     * `OfflineStoreService` (SQLite local por caja) + `GET /api/v1/sync/catalogo`
+       (delta sync cada 5 min) + `POST /api/v1/ventas/sincronizar-offline`
+       idempotente con auditoría de stock negativo / diferencia de precio y
+       conciliación de caja cerrada (`conflictos_offline`), comprobante térmico
+       provisorio sin CAE y bloqueo de cierre de caja mientras haya cola pendiente.
+     * **Panel Operativo de Turno para `SUPERVISOR`** (`SupervisorHomePanelView` +
+       `GET /api/v1/dashboard/resumen-operativo` acotado en servidor a cajas abiertas,
+       stock bajo, vencimientos y contracargos — sin métricas financieras de `ADMIN`):
+       ingresa directo al Back-Office Operativo (sin pop-up automático de Productos)
+       con botón `Abrir POS / Caja` siempre habilitado a 1 clic y `<- Panel Supervisor`.
+     * Visita guiada actualizada a **v1.3** con `docs/visita-guiada-cambios.txt`
+       sin pendientes.
+
+J. Monitor de Cajas en Vivo (migración `030_monitor_terminales_cajas.sql`,
+   visita guiada v1.4):
+   - Nueva tabla `public.terminales_estado` + columnas configurables en
+     `public.configuracion_operativa` (`monitor_activa_segundos` default 30s,
+     `monitor_parada_minutos` default 3 min, `monitor_offline_segundos` default 45s).
+   - Endpoints `POST /api/v1/cajas/heartbeat`, `GET /api/v1/cajas/monitor`
+     (`ADMIN,SUPERVISOR`) y `DELETE /api/v1/cajas/monitor/{sucursalId}/{numeroCaja}`
+     (`ADMIN`); `ObtenerHistorial` y `ObtenerMovimientos` habilitados también
+     para `SUPERVISOR` para inspeccionar el arqueo de cualquier caja.
+   - Evaluación 100% en servidor (`MonitorCajaEvaluador`) usando reloj PostgreSQL
+     `NOW()` con 5 estados (`ACTIVA`, `LIBRE`, `PARADA`, `SIN_CONEXION`,
+     `CERRADA`). Los heartbeats ociosos cada 10s actualizan solo
+     `ultimo_heartbeat_en` y NO reinician `ultima_actividad_en`, evitando falsos
+     positivos de caja activa.
+   - Paneles visuales en vivo en `SupervisorHomePanelView` y `DashboardPanelView`
+     con botón `Arqueo` (1 clic), botón `✕` para ocultar terminales cerradas
+     (`ADMIN`) y umbrales editables en *Configuración -> Operación de Piso*.
+   - Visita guiada actualizada a **v1.4** con `docs/visita-guiada-cambios.txt`
+     sin pendientes.
+
+K. Cierre de Producción v1.2 (migración `031_operacion_piso_y_etiquetas_precio.sql`,
+   visita guiada v1.5):
+   - Etiquetas de góndola de precios modificados hoy: columna
+     `productos.precio_actualizado_en` + trigger SQL `trg_productos_precio_actualizado`
+     (solo se actualiza al crear o modificar `precio_venta`), endpoint
+     `GET /api/v1/productos/precios-modificados` y botón `Precios mod. hoy` en
+     *Productos → Precios y Etiquetas → Etiquetas de góndola* (carga y pre-tilda
+     para imprimir hoja A4 en 1 clic).
+   - Alerta de retiro de efectivo en Monitor de Cajas en Vivo: columna
+     `configuracion_operativa.monitor_tope_efectivo` (0 = desactivado), cálculo
+     en servidor del efectivo real en cajón (`efectivo_actual`) y badge
+     `⚠ Retiro sugerido` en `SupervisorHomePanelView` y `DashboardPanelView`.
+   - Alerta de venta a pérdida en Compras: aviso inline y sugerencia de nuevo
+     precio de venta en `ComprasPanelView` + soporte server-side de
+     `NuevoPrecioVenta` opcional en `CompraRepository` y `alertasMargen` en
+     `POST /api/v1/compras` (actualizando también `precio_actualizado_en` para
+     etiquetas).
+   - Upgrade seguro in-place en `installer/SafiePOS.iss` (v1.2.0):
+     `CloseApplications=yes`, `PrepareToInstall` respalda y detiene
+     `SafiePOS-Api` y `SafiePOS-PostgreSQL` antes de copiar binarios nuevos,
+     precarga configuración previa en el wizard y preserva periféricos locales
+     en `terminal.json` al actualizar PCs Caja.
+
 ================================================================================
 4. PENDIENTES EXTERNOS DE CAMPO (SOLO EN EL LOCAL REAL)
 ================================================================================
@@ -212,6 +345,9 @@ restan las validaciones físicas del comercio que implanta el sistema (ver
 - Probar periféricos físicos del local (impresora ESC/POS, cajón, lector,
   balanza, visor 2da pantalla) desde *Configuración -> Terminal e Impresora*.
 - En Windows: ejecutar `installer/build-windows-installer.ps1` para generar el
-  instalador actualizado y hacer simulacro real de `restore-server.ps1`.
-- Evaluar modo offline (`docs/diseno-modo-offline.md`) si no hay LAN + UPS.
+  instalador `v1.2.0` (con actualización in-place segura) y hacer simulacro real
+  de `restore-server.ps1`.
+- Modo Offline en cajas ya implementado (migración `029`, SQLite local + cola
+  FIFO); mantener UPS en la PC Servidor y probar un corte de red controlado
+  antes de abrir al público.
 ================================================================================

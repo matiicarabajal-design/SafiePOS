@@ -89,12 +89,14 @@ public class MercadoPagoService
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task<OrdenQrMercadoPagoResultado> CrearOrdenQrAsync(decimal monto, string? titulo, CancellationToken ct)
+    public async Task<OrdenQrMercadoPagoResultado> CrearOrdenQrAsync(
+        decimal monto, string? titulo, CancellationToken ct, string? externalPosIdOverride = null)
     {
         if (monto <= 0m)
             throw new InvalidOperationException("El monto para QR debe ser mayor a cero.");
 
-        var (hab, token, userId, posId) = await LeerCredencialesAsync();
+        var (hab, token, userId, posIdGlobal) = await LeerCredencialesAsync();
+        var posId = !string.IsNullOrWhiteSpace(externalPosIdOverride) ? externalPosIdOverride.Trim() : posIdGlobal;
         var externalRef = $"SAFIE-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
         if (!hab || string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(posId))

@@ -10,9 +10,66 @@ using SupermercadoERP.Desktop.Services;
 namespace SupermercadoERP.Desktop.ViewModels;
 
 public record PoliticaAnulacionFiadoOpcion(string Codigo, string Titulo);
+public record AccesoRapidoPosItem(string Etiqueta, string Filtro);
 
 public partial class MainWindowViewModel
 {
+    public ObservableCollection<AccesoRapidoPosItem> AccesosRapidosPos { get; } = new()
+    {
+        new("Panadería", "Pan"),
+        new("Verdulería", "Verdura"),
+        new("Bolsa", "Bolsa"),
+        new("Hielo", "Hielo"),
+        new("Carnicería", "Carne"),
+        new("Bebidas", "Bebida")
+    };
+
+    [ObservableProperty] private string _accesosRapidosPosTexto =
+        "Panadería:Pan,Verdulería:Verdura,Bolsa:Bolsa,Hielo:Hielo,Carnicería:Carne,Bebidas:Bebida";
+
+    public bool HayAccesosRapidosPos => AccesosRapidosPos.Count > 0;
+
+    // Revelación progresiva en POS (ocultar controles no usados para cajero)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarSelectorClienteExpandidoPos))]
+    private bool _clientePosExpandidoManual;
+
+    public bool MostrarSelectorListaPreciosPos => ListasPrecios.Count > 1;
+    public bool MostrarBotonBalanzaPos => !string.IsNullOrWhiteSpace(TermBalanzaPuertoTexto);
+    public bool MostrarBloqueQrMpPos => EsMedioQr && MpHabilitado;
+    public bool MostrarSelectorClienteExpandidoPos =>
+        ClientePosExpandidoManual || EsMedioCtaCte || MostrarAdvertenciaTopeDniArca ||
+        (ClientePosSeleccionado is not null && ClientePosSeleccionado.Id > 0);
+    public string ClientePosResumenTexto =>
+        ClientePosSeleccionado is not null && ClientePosSeleccionado.Id > 0
+            ? ClientePosSeleccionado.EtiquetaPos
+            : "Consumidor Final";
+
+    [RelayCommand]
+    private void AlternarSelectorClientePos()
+    {
+        ClientePosExpandidoManual = !ClientePosExpandidoManual;
+        if (ClientePosExpandidoManual)
+            _ = CargarClientesPosSiNecesarioAsync();
+    }
+
+    private void ParsearAccesosRapidosPos(string? raw)
+    {
+        AccesosRapidosPos.Clear();
+        var texto = (raw ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(texto))
+        {
+            foreach (var parte in texto.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var sep = parte.IndexOf(':');
+                var etiqueta = sep > 0 ? parte[..sep].Trim() : parte.Trim();
+                var filtro = sep > 0 ? parte[(sep + 1)..].Trim() : etiqueta;
+                if (!string.IsNullOrWhiteSpace(etiqueta))
+                    AccesosRapidosPos.Add(new AccesoRapidoPosItem(etiqueta, string.IsNullOrWhiteSpace(filtro) ? etiqueta : filtro));
+            }
+        }
+        OnPropertyChanged(nameof(HayAccesosRapidosPos));
+    }
     public ObservableCollection<PoliticaAnulacionFiadoOpcion> PoliticasAnulacionFiado { get; } = new()
     {
         new("ELEGIBLE", "Elegir al anular (saldo a favor o devolver efectivo)"),
@@ -41,7 +98,93 @@ public partial class MainWindowViewModel
 
     [ObservableProperty] private string _topeConsumidorFinalSinDniTexto = "344488";
     [ObservableProperty] private bool _facturarAutomaticoAlCobrar;
+    [ObservableProperty] private string _monitorActivaSegundosTexto = "30";
+    [ObservableProperty] private string _monitorParadaMinutosTexto = "3";
+    [ObservableProperty] private string _monitorOfflineSegundosTexto = "45";
+    [ObservableProperty] private string _monitorTopeEfectivoTexto = "0";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeAdmin))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeSupervisor))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
+    [NotifyPropertyChangedFor(nameof(MostrarBotonIrAPosDesdeDashboard))]
+    [NotifyPropertyChangedFor(nameof(PuedeAbrirPosDesdeBackOffice))]
+    [NotifyPropertyChangedFor(nameof(MostrarAvisoModoCajeroOffAdmin))]
+    [NotifyPropertyChangedFor(nameof(TextoEstadoModoCajeroAdmin))]
+    private bool _adminModoCajero;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeAdmin))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeSupervisor))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
+    private bool _adminEnVistaPos;
+
+    partial void OnAdminModoCajeroChanged(bool value)
+    {
+        if (!value && EsAdmin)
+            AdminEnVistaPos = false;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeAdmin))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeSupervisor))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
+    private bool _guiaForzarVistaPos;
+
+    public bool MostrarBackOfficeAdmin => EstaAutenticado && EsAdmin && !GuiaForzarVistaPos && (!AdminModoCajero || !AdminEnVistaPos);
+    public bool MostrarBackOfficeSupervisor => EstaAutenticado && EsSupervisor && !GuiaForzarVistaPos && !AdminEnVistaPos;
+    public bool MostrarBackOfficeShell => MostrarBackOfficeAdmin || MostrarBackOfficeSupervisor;
+    public bool MostrarVistaPos => EstaAutenticado && !MostrarBackOfficeShell;
+    public bool MostrarBotonIrAPosDesdeDashboard => !EsAdmin || AdminModoCajero;
+    public bool PuedeAbrirPosDesdeBackOffice => EsSupervisor || (EsAdmin && AdminModoCajero);
+    public bool MostrarAvisoModoCajeroOffAdmin => EsAdmin && !AdminModoCajero;
+    public string BadgeRolBackOfficeTexto => EsAdmin ? "ADMIN" : "SUPERVISOR";
+    public string SubtituloRolBackOfficeTexto => EsAdmin ? "Back-Office Ejecutivo" : "Panel Operativo de Piso";
+    public string TextoBotonVolverBackOffice => EsAdmin ? "← Back-Office" : "← Panel Supervisor";
+    public string TextoEstadoModoCajeroAdmin => AdminModoCajero ? "Modo Cajero: ON" : "Modo Cajero: OFF";
+
     [ObservableProperty] private string _mensajeConfigOperativa = string.Empty;
+
+    [RelayCommand]
+    private void EntrarAlPosComoAdmin()
+    {
+        if (!PuedeGestionOperativa) return;
+        if (EsAdmin && !AdminModoCajero)
+        {
+            MostrarToast("Modo Cajero desactivado", "Activalo desde Configuración → Operación de Piso para operar caja como ADMIN.", ToastTipo.Info);
+            return;
+        }
+        CerrarTodosLosModales();
+        AdminEnVistaPos = true;
+    }
+
+    [RelayCommand]
+    private async Task VolverAlBackOfficeAdminAsync()
+    {
+        if (!PuedeGestionOperativa) return;
+        CerrarTodosLosModales();
+        AdminEnVistaPos = false;
+        if (EsAdmin)
+        {
+            MostrarPanelDashboard = true;
+            await CargarDashboardAsync();
+        }
+        else if (EsSupervisor)
+        {
+            await CargarResumenSupervisorAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task AbrirConfigOperacionPisoAsync()
+    {
+        if (!EsAdmin) return;
+        await AbrirPanelMantenimientoAsync();
+        MantenimientoTabSeleccionado = 0; // Operación de Piso
+    }
 
     public bool MostrarArqueoCiegoCajero => HayCajaAbierta && ArqueoCiegoCajero && !PuedeGestionOperativa;
     public bool MostrarDetalleArqueoCaja => HayArqueoCajaActual && (!ArqueoCiegoCajero || PuedeGestionOperativa);
@@ -62,6 +205,7 @@ public partial class MainWindowViewModel
         $"Venta superior a ${TopeConsumidorFinalSinDni:N2}: normativa ARCA exige cliente con DNI/CUIT para facturar.";
 
     // --- Configuración de Terminal, Red e Impresora (local terminal.json) ---
+    [ObservableProperty] private string _termMercadoPagoExternalPosIdTexto = string.Empty;
     public ObservableCollection<string> ModosRedTerminal { get; } = new() { "LOCAL (Servidor / Caja Principal)", "RED_LAN (Caja Secundaria)" };
     public ObservableCollection<string> ModosImpresoraTerminal { get; } = new() { "ARCHIVO", "SISTEMA", "TCP", "DISPOSITIVO" };
 
@@ -91,6 +235,15 @@ public partial class MainWindowViewModel
         TopeConsumidorFinalSinDni = cfg.TopeConsumidorFinalSinDni;
         TopeConsumidorFinalSinDniTexto = cfg.TopeConsumidorFinalSinDni.ToString("0.##", CultureInfo.InvariantCulture);
         FacturarAutomaticoAlCobrar = cfg.FacturarAutomaticoAlCobrar;
+        AdminModoCajero = cfg.AdminModoCajero;
+        if (!AdminModoCajero)
+            AdminEnVistaPos = false;
+        AccesosRapidosPosTexto = cfg.AccesosRapidosPos ?? string.Empty;
+        ParsearAccesosRapidosPos(AccesosRapidosPosTexto);
+        MonitorActivaSegundosTexto = cfg.MonitorActivaSegundos.ToString(CultureInfo.InvariantCulture);
+        MonitorParadaMinutosTexto = cfg.MonitorParadaMinutos.ToString(CultureInfo.InvariantCulture);
+        MonitorOfflineSegundosTexto = cfg.MonitorOfflineSegundos.ToString(CultureInfo.InvariantCulture);
+        MonitorTopeEfectivoTexto = cfg.MonitorTopeEfectivo.ToString("0.##", CultureInfo.InvariantCulture);
         BackupCarpetaExternaTexto = cfg.BackupCarpetaExterna ?? string.Empty;
         var polMatch = PoliticasAnulacionFiado.FirstOrDefault(
             p => string.Equals(p.Codigo, cfg.PoliticaAnulacionFiadoPagado, StringComparison.OrdinalIgnoreCase));
@@ -125,6 +278,10 @@ public partial class MainWindowViewModel
         TermImprimirTicketAlCobrar = actual.ImprimirTicketAlCobrar;
         TermBalanzaPuertoTexto = actual.BalanzaPuerto;
         TermBalanzaBaudTexto = actual.BalanzaBaudRate.ToString();
+        TermMercadoPagoExternalPosIdTexto = actual.MercadoPagoExternalPosId;
+        OnPropertyChanged(nameof(MostrarBotonBalanzaPos));
+        OnPropertyChanged(nameof(MostrarBloqueQrMpPos));
+        OnPropertyChanged(nameof(MostrarSelectorListaPreciosPos));
     }
 
     [RelayCommand]
@@ -139,19 +296,49 @@ public partial class MainWindowViewModel
             return;
         }
 
+        if (!int.TryParse(MonitorActivaSegundosTexto.Trim(), out var monAct) || monAct < 10 || monAct > 300)
+        {
+            MensajeConfigOperativa = "Monitor: segundos para estado ACTIVA debe estar entre 10 y 300.";
+            return;
+        }
+        if (!int.TryParse(MonitorParadaMinutosTexto.Trim(), out var monPar) || monPar < 1 || monPar > 60)
+        {
+            MensajeConfigOperativa = "Monitor: minutos para estado PARADA debe estar entre 1 y 60.";
+            return;
+        }
+        if (!int.TryParse(MonitorOfflineSegundosTexto.Trim(), out var monOff) || monOff < 15 || monOff > 300)
+        {
+            MensajeConfigOperativa = "Monitor: segundos para SIN CONEXIÓN debe estar entre 15 y 300.";
+            return;
+        }
+        if (!TryParseDecimal(MonitorTopeEfectivoTexto, out var monTopeEf) || monTopeEf < 0m)
+        {
+            MensajeConfigOperativa = "Monitor: el tope de efectivo en cajón debe ser >= 0 (0 desactiva la alerta).";
+            return;
+        }
+
         var dto = new ConfiguracionOperativaDto(
             PermitirVentaSinStock,
             ArqueoCiegoCajero,
             tope,
             FacturarAutomaticoAlCobrar,
             string.IsNullOrWhiteSpace(BackupCarpetaExternaTexto) ? null : BackupCarpetaExternaTexto.Trim(),
-            PoliticaAnulacionFiadoSeleccionada?.Codigo ?? "ELEGIBLE");
+            PoliticaAnulacionFiadoSeleccionada?.Codigo ?? "ELEGIBLE",
+            AdminModoCajero,
+            AccesosRapidosPosTexto,
+            monAct,
+            monPar,
+            monOff,
+            monTopeEf);
 
         var (ok, msg) = await _api.GuardarConfiguracionOperativaAsync(dto);
         MensajeConfigOperativa = msg;
         if (ok)
         {
             TopeConsumidorFinalSinDni = tope;
+            ParsearAccesosRapidosPos(AccesosRapidosPosTexto);
+            if (!AdminModoCajero)
+                AdminEnVistaPos = false;
             MostrarToast("Operación de piso", msg, ToastTipo.Exito);
         }
     }
@@ -207,12 +394,14 @@ public partial class MainWindowViewModel
             ImprimirTicketAlCobrar: TermImprimirTicketAlCobrar,
             BalanzaPuerto: (TermBalanzaPuertoTexto ?? string.Empty).Trim(),
             BalanzaBaudRate: baud,
-            ServerCertThumbprint: huella);
+            ServerCertThumbprint: huella,
+            MercadoPagoExternalPosId: (TermMercadoPagoExternalPosIdTexto ?? string.Empty).Trim());
 
         TerminalConfigService.Guardar(nueva);
         _imprimirTicketAlCobrarOverride = nueva.ImprimirTicketAlCobrar;
         OnPropertyChanged(nameof(ImprimirTicketAlCobrar));
         OnPropertyChanged(nameof(TextoImpresionAuto));
+        OnPropertyChanged(nameof(MostrarBotonBalanzaPos));
 
         var cambioRed = !string.Equals(_terminal.ApiUrl, nueva.ApiUrl, StringComparison.OrdinalIgnoreCase)
                         || !string.Equals(_terminal.ServerCertThumbprint, nueva.ServerCertThumbprint, StringComparison.OrdinalIgnoreCase);

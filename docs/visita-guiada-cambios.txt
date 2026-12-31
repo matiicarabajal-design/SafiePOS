@@ -51,7 +51,7 @@ PROTOCOLO AL RECIBIR EL PEDIDO:
    INCORPORADO" indicando fecha y resumen, dejando "PENDIENTES" limpio.
 
 ================================================================================
-BASE ACTUAL DE LA VISITA GUIADA (v1.1 — 2026-12-30)
+BASE ACTUAL DE LA VISITA GUIADA (v1.5 — 2026-12-31)
 ================================================================================
 
 Mecanismo general:
@@ -59,22 +59,23 @@ Mecanismo general:
   superados Setup Inicial y Cambio Obligatorio de Contraseña, y siempre que no
   haya un cobro pendiente de reintento por corte de red).
 - Persiste por `username` en `%APPDATA%/SupermercadoERP/guia-estado.json`.
-- Repetible en cualquier momento desde el botón `? Guía` (`BtnGuiaNav`) en la
-  barra superior (visible para los 3 roles). El ADMIN además puede lanzar la
-  guía de CAJERO o SUPERVISOR para capacitar personal nuevo.
+- Repetible en cualquier momento desde el botón `? Guía` (`BtnGuiaNav` en POS o
+  `BtnSideGuia` en Back-Office ADMIN). El ADMIN además puede lanzar la guía de
+  CAJERO o SUPERVISOR (muestra temporalmente la vista POS) para capacitar
+  personal nuevo.
 - Atajo `Esc` o botón `Saltar guía` permiten salir en cualquier momento.
 
 --- ROL: CAJERO (8 pasos) ---
   1. [Explicativo]  Target: `PanelEstadoHeader`
-     Conexión con servidor, estado de caja y usuario actual (protección ante cortes).
+     Conexión con servidor, estado de caja, usuario actual y Modo Offline automático (ticket provisorio sin CAE y sincronización FIFO al reconectar).
   2. [Interactivo]  Target: `BtnNavCaja` (acción: `ABRIR_CAJA`)
-     Arranque del turno: abrir caja con fondo inicial (vinculada al usuario).
+     Arranque del turno: abrir caja con fondo inicial (vinculada al usuario) e impresión de comprobante térmico de arqueo/cierre.
   3. [Interactivo]  Target: `PanelBuscadorPos` (acción: `ENFOCAR_BUSCADOR`)
      Escaneo de código de barras `[F2]`, búsqueda por nombre, pesables y accesos rápidos.
   4. [Explicativo]  Target: `PanelCarritoPos`
      Control de cantidades, descuento por ítem y quita (descuentos >10% o vaciar piden PIN de supervisor).
   5. [Interactivo]  Target: `PanelMediosPagoPos` (acción: `SELECCIONAR_MEDIO_PAGO`)
-     Medios de pago (Efectivo + billetes rápidos/vuelto, Débito, Crédito, QR, Cta. Cte., Pago Mixto).
+     Medios de pago (Efectivo + billetes rápidos y vuelto integrado en el card total, Débito, Crédito, QR, Cta. Cte., `+ Mixto`).
   6. [Explicativo]  Target: `BtnEsperaPos`
      Poner ticket en espera `[F6]` y retomarlo desde el chip `En espera`.
   7. [Explicativo]  Target: `BtnCobrarPos`
@@ -82,47 +83,50 @@ Mecanismo general:
   8. [Explicativo]  Target: `BtnGuiaNav`
      Cierre de turno desde Caja y Arqueos (arqueo ciego si aplica) y cómo repetir la Guía.
 
---- ROL: SUPERVISOR (8 pasos) ---
-  1. [Interactivo]  Target: `BtnNavMiPin` (acción: `ABRIR_MI_PIN`)
-     Configurar PIN personal único para autorizar operaciones sensibles de cajeros con auditoría completa.
-  2. [Interactivo]  Target: `BtnNavCaja` (acción: `ABRIR_CAJA`)
-     Supervisar arqueos en tiempo real, historial de cajas y movimientos manuales (retiros/refuerzos).
-  3. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
-     Anulaciones (confirmación ante caja abierta ajena), devoluciones parciales con tope de efectivo,
-     referencia de reversa electrónica, reintento de NC y pestaña Contracargos.
-  4. [Interactivo]  Target: `BtnNavClientes` (acción: `ABRIR_CLIENTES`)
-     Cuenta corriente: cobros de deuda, saldos a favor y movimientos por cliente.
-  5. [Interactivo]  Target: `BtnNavStock` (acción: `ABRIR_STOCK`)
-     Reposición, ajustes de stock, lotes/vencimientos (y acceso directo desde aviso superior) e inventario físico.
-  6. [Interactivo]  Target: `BtnNavProductos` (acción: `ABRIR_PRODUCTOS`)
-     Catálogo, precios, códigos alternativos y bultos/packs.
-  7. [Explicativo]  Target: `BtnNavMas`
-     Menú Más: Categorías y Compras/Proveedores.
-  8. [Explicativo]  Target: `BtnGuiaNav`
-     Operar POS cuando cubre caja y repetir la Guía en cualquier momento.
+--- ROL: SUPERVISOR (8 pasos — Panel Operativo de Piso) ---
+  1. [Interactivo]  Target: `BtnSideMiPin` (fallback: `BtnNavMiPin`, acción: `ABRIR_MI_PIN`)
+     Panel Operativo de Turno + configurar PIN personal único para autorizar operaciones sensibles de cajeros.
+  2. [Interactivo]  Target: `BtnSideCaja` (fallback: `BtnNavCaja`, acción: `ABRIR_CAJA`)
+     Monitor de Cajas en Vivo (`ACTIVA` / `LIBRE` / `PARADA` / `SIN CONEXIÓN` / `CERRADA`, más alerta de retiro por tope de efectivo) en el Panel Operativo con acceso en 1 clic al arqueo,
+     más historial de cajas, comprobante térmico de arqueo (Z/X) y movimientos manuales.
+  3. [Interactivo]  Target: `BtnSideVentas` (fallback: `BtnNavVentas`, acción: `ABRIR_VENTAS`)
+     Buscador con filtros (#ticket, cliente, fechas, estado, medio de pago) y paginación, reimpresión limpia sin mezclar Factura con NC,
+     devoluciones parciales con comprobante térmico de devolución/NC, referencia de reversa electrónica y pestaña Contracargos.
+  4. [Interactivo]  Target: `BtnSideClientes` (fallback: `BtnNavClientes`, acción: `ABRIR_CLIENTES`)
+     Cuenta corriente: cobros en 1 clic con imputación FIFO automática o imputación manual por comprobante, recibo térmico y saldos.
+  5. [Interactivo]  Target: `BtnSideStock` (fallback: `BtnNavStock`, acción: `ABRIR_STOCK`)
+     Módulo unificado físico: Movimientos de Stock, Vencimientos / Lotes FEFO, Faltantes y Reposición e Inventario Físico.
+  6. [Interactivo]  Target: `BtnSideProductos` (fallback: `BtnNavProductos`, acción: `ABRIR_PRODUCTOS`)
+     5 secciones ordenadas: Catálogo paginado, Recepción rápida (2da), Precios/Listas/Etiquetas (con botón `Precios mod. hoy`), CSV y Categorías + EANs.
+  7. [Explicativo]  Target: `BtnSideTarjetas` (fallback: `BtnNavMas`)
+     Promociones y Tarjetas (Combos / Mix & Match) y Compras/Proveedores (con alerta de venta a pérdida y actualización de precio en el acto).
+  8. [Explicativo]  Target: `BtnSideGuia` (fallback: `BtnGuiaNav`)
+     Botón directo `Abrir POS / Caja` en 1 clic para cubrir caja (`← Panel Supervisor` para volver) y repetir la Guía.
 
---- ROL: ADMIN (8 pasos) ---
-  1. [Interactivo]  Target: `BtnNavDashboard` (acción: `ABRIR_DASHBOARD`)
-     Tablero interactivo diario: tarjetas clickeables (Lotes, Stock Bajo, Ventas), chips de Control Antifraude
-     y acceso a `Más ▾ -> Auditoría y Antifraude` (`AuditoriaPanelView`).
-  2. [Explicativo]  Target: `BtnNavMas`
+--- ROL: ADMIN (8 pasos — Back-Office Ejecutivo) ---
+  1. [Interactivo]  Target: `BtnSideDashboard` (fallback: `BtnNavDashboard`, acción: `ABRIR_DASHBOARD`)
+     Back-Office Ejecutivo: Monitor de Cajas en Vivo (estado por terminal en tiempo real y limpieza de terminales cerradas),
+     tarjetas clickeables, alertas tempranas de salud operativa (ARCA .pfx, backups, contingencia y contracargos),
+     Control Antifraude (hoy) y exportación CSV desde `Auditoría y Antifraude`.
+  2. [Explicativo]  Target: `BtnSideUsuarios` (fallback: `BtnNavMas`)
      Usuarios y Roles (alta de cajeros/supervisores, cambio obligatorio de clave, PIN individual por supervisor).
-  3. [Interactivo]  Target: `BtnNavConfiguracion` (acción: `ABRIR_CONFIGURACION`)
-     Configuración: Operación de Piso, Backups `.sha256`, Terminal/Impresora/Balanza, Mercado Pago QR
-     y pestaña `Puesta en Producción` (semáforo en vivo con botón `Ir a resolver ->`).
-  4. [Explicativo]  Target: `BadgeModoFiscalHeader` (fallback: `BtnNavMas`)
-     Facturación ARCA/AFIP: modo (SIMULADO/HOMOLOGACION/PRODUCCION), `.pfx`, prueba en 1 clic
-     (`Probar conexión ARCA y .pfx`), comprobantes y cola de contingencia (Facturas y Notas de Crédito).
-  5. [Explicativo]  Target: `BtnNavMas`
-     Tarjetas, promociones, compras/proveedores y categorías.
-  6. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
-     Auditoría de tickets, anulaciones, devoluciones (tope efectivo, referencia de reversa, reintento NC)
-     y conciliación de reversas electrónicas en pestaña Contracargos.
-  7. [Explicativo]  Target: `BtnNavMas`
+  3. [Interactivo]  Target: `BtnSideConfig` (fallback: `BtnNavConfiguracion`, acción: `ABRIR_CONFIGURACION`)
+     Configuración (con sidebar vertical ordenado): Operación de Piso (Modo Cajero ON/OFF, umbrales y tope de efectivo del Monitor de Cajas, accesos rápidos del POS),
+     Terminal/Periféricos/QR Multicaja, Backups `.sha256` y semáforo `Puesta en Producción`.
+  4. [Explicativo]  Target: `BtnSideFiscal` (fallback: `BadgeModoFiscalHeader`)
+     Facturación ARCA/AFIP: selector `.pfx` (`Examinar...`), prueba en 1 clic (`Probar conexión ARCA y .pfx`),
+     comprobantes y cola de contingencia (Facturas y Notas de Crédito).
+  5. [Explicativo]  Target: `BtnSideTarjetas` (fallback: `BtnNavMas`)
+     Módulo unificado `Promociones y Tarjetas` (tarjetas bancarias, promos por cantidad y Combos / Mix & Match),
+     Stock unificado con Lotes + Reposición y Productos en 5 secciones con Categorías + EANs.
+  6. [Interactivo]  Target: `BtnSideVentas` (fallback: `BtnNavVentas`, acción: `ABRIR_VENTAS`)
+     Buscador de ventas con filtros y paginación, reimpresión A4/térmica sin mezclar NC, tickets térmicos de devolución/NC,
+     arqueo y recibo Cta. Cte., y conciliación en pestaña Contracargos.
+  7. [Explicativo]  Target: `BtnSideReportes` (fallback: `BtnNavMas`)
      Cierre del día/mes: Reportes diarios netos, rentabilidad descontando devoluciones, gastos y exportación CSV
      de Libro IVA Ventas (incluyendo Notas de Crédito) y Compras.
-  8. [Explicativo]  Target: `BtnGuiaNav`
-     Centro de Guías: repetir el tour de ADMIN o lanzar los tours de CAJERO/SUPERVISOR para capacitar personal.
+  8. [Explicativo]  Target: `BtnSideGuia` (fallback: `BtnGuiaNav`)
+     Centro de Guías: repetir el tour de ADMIN o lanzar los tours de CAJERO/SUPERVISOR (con vista POS temporal) para capacitar personal.
 
 ================================================================================
 PENDIENTES DE INCORPORAR A LA VISITA GUIADA
@@ -132,6 +136,58 @@ PENDIENTES DE INCORPORAR A LA VISITA GUIADA
 ================================================================================
 HISTORIAL YA INCORPORADO EN LA VISITA GUIADA
 ================================================================================
+- 2026-12-31 (v1.5): Incorporadas mejoras de producción v1.2 (migración 031) en
+  SUPERVISOR (`sup_2_caja`, `sup_6_productos`, `sup_7_mas`) y ADMIN (`admin_3_config`):
+  * Etiquetas de góndola: botón `Precios mod. hoy` alimentado por trigger SQL
+    `trg_productos_precio_actualizado` (`GET /api/v1/productos/precios-modificados`).
+  * Monitor de Cajas en Vivo: alerta `Retiro sugerido` al superar el tope de
+    efectivo configurable en *Operación de Piso* (`monitor_tope_efectivo`).
+  * Compras: alerta inline de venta a pérdida cuando el costo nuevo ≥ precio de
+    venta actual, con actualización opcional del precio de venta en el acto.
+- 2026-12-31 (v1.4): Incorporado **Monitor de Cajas en Vivo** (migración 030) en
+  SUPERVISOR (`sup_2_caja`) y ADMIN (`admin_1_dashboard`, `admin_3_config`):
+  * Tarjetas en tiempo real de todas las cajas/terminales en `SupervisorHomePanelView`
+    y `DashboardPanelView` con 5 estados calculados en servidor usando reloj PostgreSQL:
+    `ACTIVA`, `LIBRE`, `PARADA`, `SIN CONEXIÓN` y `CERRADA`, actualizadas cada 10s
+    sin reiniciar falsamente la última actividad por heartbeats ociosos.
+  * Acceso en 1 clic al arqueo/movimientos de cada caja (también habilitado para
+    `SUPERVISOR` en el servidor), ocultamiento de terminales cerradas para `ADMIN`
+    y umbrales configurables en *Configuración -> Operación de Piso*.
+- 2026-12-31 (v1.3): Incorporadas las Fases A a D en CAJERO, SUPERVISOR y ADMIN:
+  * Fase A (Simplificación y revelación progresiva): `Productos` reducido de 10
+    a 5 secciones (`Recepción rápida` 2da, `Categorías y EANs` unificados),
+    `Stock` unificado (Movimientos, Vencimientos/Lotes, Reposición e Inventario),
+    `Reportes` 100% financiero, `Promociones y Tarjetas` unificado, `Configuración`
+    con sidebar vertical, Dashboard sin accesos redundantes y mostrando solo
+    alertas antifraude > 0, y POS progresivo (Cliente compacto, Lista oculta si
+    hay 1 sola, Balanza/QR MP condicionales y accesos rápidos configurables).
+  * Fase B: Combos y Promos Cruzadas (`MIX_N_X_M`, `COMBO_FIJO`, `SEGUNDA_UNIDAD`,
+    migración 027) evaluados automáticamente en el POS con badge de ahorro.
+  * Fase C: Cuenta Corriente con imputación por comprobante (migración 028),
+    FIFO automático en 1 clic por defecto e imputación manual opcional por factura.
+  * Panel Operativo de Turno dedicado para `SUPERVISOR` (`SupervisorHomePanelView`
+    + `GET /api/v1/dashboard/resumen-operativo` sin datos financieros de `ADMIN`),
+    mismo sidebar petrol acotado a su rol y botón `Abrir POS / Caja` siempre
+    habilitado en 1 clic (`← Panel Supervisor` para volver).
+  * Fase D: Modo Offline en cajas con caché SQLite delta, cola FIFO atómica,
+    comprobante provisorio sin CAE, bloqueo de cierre con cola pendiente,
+    sincronización automática al reconectar y conciliación de conflictos (migración 029).
+- 2026-12-31 (v1.2): Incorporadas las Fases 1 a 4 en CAJERO, SUPERVISOR y ADMIN:
+  * Nuevo Back-Office Ejecutivo dedicado para `ADMIN` con barra lateral fija
+    (`BtnSide*`) y switch `Modo Cajero ON/OFF` (OFF por defecto, migración 026)
+    en Configuración -> Operación de Piso; capacitación de CAJERO/SUPERVISOR
+    desde ADMIN muestra temporalmente el POS.
+  * Rediseño corporativo Propuesta D (`Slate & Teal Precision`) manteniendo la
+    mascota SafiePOS: vuelto integrado en el total card, `+ Mixto` en grilla de
+    pagos, selector de Lista de Precios etiquetado y sidebar vertical en Productos.
+  * Fase 1: Buscador de Ventas con filtros (#id, cliente, fechas, estado, medio)
+    y paginación; catálogo de Productos paginado en servidor.
+  * Fase 2: Comprobantes térmicos ESC/POS de arqueo/cierre de caja (Z/X), recibo
+    de Cuenta Corriente y devolución/Nota de Crédito + fix de reimpresión sin
+    mezclar Factura con NC.
+  * Fase 3: QR Mercado Pago multicaja por terminal (`External POS ID`), alertas
+    tempranas en Dashboard, selector `.pfx` (`Examinar...`) y exportación CSV
+    de Auditoría.
 - 2026-12-30 (v1.1): Incorporados en SUPERVISOR y ADMIN:
   * Dashboard interactivo clickeable (`LOTES EN ALERTA`, `STOCK BAJO`, `VENTAS DE HOY`,
     chips `CONTROL ANTIFRAUDE (HOY)`) + nueva ventana `Más ▾ -> Auditoría y Antifraude`

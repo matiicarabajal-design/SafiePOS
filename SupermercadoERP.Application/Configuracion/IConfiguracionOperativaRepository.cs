@@ -26,7 +26,13 @@ public record ConfiguracionOperativaDto(
     decimal TopeConsumidorFinalSinDni,
     bool FacturarAutomaticoAlCobrar,
     string? BackupCarpetaExterna = null,
-    string PoliticaAnulacionFiadoPagado = PoliticasAnulacionFiado.Elegible
+    string PoliticaAnulacionFiadoPagado = PoliticasAnulacionFiado.Elegible,
+    bool AdminModoCajero = false,
+    string? AccesosRapidosPos = null,
+    int MonitorActivaSegundos = 30,
+    int MonitorParadaMinutos = 3,
+    int MonitorOfflineSegundos = 45,
+    decimal MonitorTopeEfectivo = 0m
 );
 
 public interface IConfiguracionOperativaRepository

@@ -93,4 +93,44 @@ public partial class MainWindowViewModel
 
         AuditoriaResumenTexto = $"{EventosAuditoria.Count} evento(s) mostrado(s) · Filtro: {FiltroAuditoriaSeleccionado?.Titulo}";
     }
+
+    [RelayCommand]
+    private void ExportarAuditoriaCsv()
+    {
+        if (!EsAdmin || EventosAuditoria.Count == 0)
+        {
+            MostrarToast("Exportar Auditoría", "No hay eventos para exportar con el filtro actual.", ToastTipo.Info);
+            return;
+        }
+
+        try
+        {
+            var carpeta = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            if (string.IsNullOrWhiteSpace(carpeta) || !System.IO.Directory.Exists(carpeta))
+                carpeta = AppContext.BaseDirectory;
+
+            var ruta = System.IO.Path.Combine(carpeta, $"auditoria_safiepos_{DateTime.Now:yyyyMMdd_HHmmss}.csv");
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine("Fecha;Operacion;AccionCodigo;Usuario;TerminalOIp;Detalle");
+
+            static string Esc(string? s)
+            {
+                var t = (s ?? string.Empty).Replace("\r", " ").Replace("\n", " ");
+                return t.Contains(';') || t.Contains('"') ? $"\"{t.Replace("\"", "\"\"")}\"" : t;
+            }
+
+            foreach (var ev in EventosAuditoria)
+            {
+                sb.AppendLine($"{Esc(ev.FechaTexto)};{Esc(ev.AccionLegible)};{Esc(ev.Accion)};{Esc(ev.Usuario)};{Esc(ev.TerminalOIpTexto)};{Esc(ev.Detalle)}");
+            }
+
+            System.IO.File.WriteAllText(ruta, sb.ToString(), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            AuditoriaResumenTexto = $"CSV exportado ({EventosAuditoria.Count} filas): {ruta}";
+            MostrarToast("Auditoría exportada", $"Guardado en {System.IO.Path.GetFileName(ruta)}", ToastTipo.Exito);
+        }
+        catch (Exception ex)
+        {
+            MostrarToast("Error al exportar CSV", ex.Message, ToastTipo.Error);
+        }
+    }
 }

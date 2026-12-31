@@ -357,7 +357,9 @@ public partial class MainWindowViewModel
     // ========================================================================
     // 5. MERCADO PAGO QR DINÁMICO (Bloque 3)
     // ========================================================================
-    [ObservableProperty] private bool _mpHabilitado;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarBloqueQrMpPos))]
+    private bool _mpHabilitado;
     [ObservableProperty] private string _mpAccessTokenTexto = string.Empty;
     [ObservableProperty] private string _mpUserIdTexto = string.Empty;
     [ObservableProperty] private string _mpExternalPosIdTexto = string.Empty;
@@ -408,7 +410,9 @@ public partial class MainWindowViewModel
         }
 
         MpEstadoPosTexto = "Enviando monto al QR de mostrador...";
-        var (ok, data, err) = await _api.CrearOrdenQrMercadoPagoAsync(TotalVenta, $"Compra {_terminal.Nombre}");
+        var cfgTerm = TerminalConfigService.CargarOCrear();
+        var posOverride = string.IsNullOrWhiteSpace(cfgTerm.MercadoPagoExternalPosId) ? null : cfgTerm.MercadoPagoExternalPosId;
+        var (ok, data, err) = await _api.CrearOrdenQrMercadoPagoAsync(TotalVenta, $"Compra {_terminal.Nombre}", posOverride);
         if (!ok || data is null)
         {
             MpEstadoPosTexto = err ?? "Error generando orden QR.";
@@ -458,7 +462,7 @@ public partial class MainWindowViewModel
         win.Closed += (_, _) => _visorClienteWindow = null;
 
         // Si hay un segundo monitor conectado, posicionar automáticamente allí
-        if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
+        if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
             desktop.MainWindow?.Screens is { All.Count: > 1 } screens)
         {
             var secundario = screens.All[1];

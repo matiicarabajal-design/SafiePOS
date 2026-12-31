@@ -1,5 +1,6 @@
 using Npgsql;
 using NpgsqlTypes;
+using SupermercadoERP.Application.Common;
 using SupermercadoERP.Application.Productos;
 using SupermercadoERP.Domain.Entities;
 
@@ -207,6 +208,74 @@ public partial class ProductoRepository : IProductoRepository
         }
 
         return lista;
+    }
+
+    public async Task<ResultadoPaginadoDto<Producto>> BuscarPaginadoAsync(
+        string? busqueda = null, long? categoriaId = null, bool soloActivos = true, int page = 1, int pageSize = 50)
+    {
+        var pg = Math.Max(1, page);
+        var sz = Math.Clamp(pageSize, 1, 200);
+        var offset = (pg - 1) * sz;
+        var q = (busqueda ?? string.Empty).Trim();
+        var qExact = string.IsNullOrWhiteSpace(q) ? null : q;
+        var qLike = string.IsNullOrWhiteSpace(q) ? null : $"%{q}%";
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string whereClause = """
+            WHERE (@solo_activos = FALSE OR p.activo = TRUE)
+              AND (@cat_id IS NULL OR p.categoria_id = @cat_id)
+              AND (
+                    @q_like IS NULL
+                    OR LOWER(p.codigo_barras) = LOWER(@q_exact)
+                    OR LOWER(p.descripcion) LIKE LOWER(@q_like)
+                    OR LOWER(COALESCE(p.codigo_barras, '')) LIKE LOWER(@q_like)
+                    OR EXISTS (
+                        SELECT 1 FROM producto_codigos_alternativos a
+                        WHERE a.producto_id = p.id
+                          AND LOWER(a.codigo_barras) = LOWER(@q_exact)
+                    )
+                  )
+            """;
+
+        void AgregarParametros(NpgsqlCommand cmd)
+        {
+            cmd.Parameters.AddWithValue("solo_activos", soloActivos);
+            cmd.Parameters.Add(new NpgsqlParameter("cat_id", NpgsqlDbType.Bigint) { Value = (object?)categoriaId ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("q_exact", NpgsqlDbType.Varchar) { Value = (object?)qExact ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("q_like", NpgsqlDbType.Varchar) { Value = (object?)qLike ?? DBNull.Value });
+        }
+
+        int total;
+        await using (var cmdCount = new NpgsqlCommand($"SELECT COUNT(*) FROM productos p {whereClause};", conn))
+        {
+            AgregarParametros(cmdCount);
+            total = Convert.ToInt32(await cmdCount.ExecuteScalarAsync());
+        }
+
+        var items = new List<Producto>();
+        var sqlItems = $"""
+            SELECT p.id, p.categoria_id, p.codigo_barras, p.descripcion, p.unidad_medida, p.precio_venta, p.activo,
+                   GREATEST(p.costo_actual, p.precio_costo), p.iva_porcentaje, p.stock_minimo
+            FROM productos p
+            {whereClause}
+            ORDER BY p.id DESC
+            LIMIT @limit OFFSET @offset;
+            """;
+
+        await using (var cmdItems = new NpgsqlCommand(sqlItems, conn))
+        {
+            AgregarParametros(cmdItems);
+            cmdItems.Parameters.AddWithValue("limit", sz);
+            cmdItems.Parameters.AddWithValue("offset", offset);
+
+            await using var reader = await cmdItems.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+                items.Add(LeerProductoBasico(reader));
+        }
+
+        return new ResultadoPaginadoDto<Producto>(items, total, pg, sz);
     }
 
     public async Task<long> CrearAsync(CrearProductoDto dto)
@@ -533,5 +602,33 @@ public partial class ProductoRepository : IProductoRepository
         }
 
         return Math.Max(0.01m, Math.Round(calculado, 2, MidpointRounding.AwayFromZero));
+    }
+
+    public async Task<List<Producto>> ObtenerConPrecioModificadoAsync(DateTimeOffset desdeUtc, int limite = 500)
+    {
+        var lista = new List<Producto>();
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT id, categoria_id, codigo_barras, descripcion, unidad_medida, precio_venta, activo,
+                   GREATEST(costo_actual, precio_costo), iva_porcentaje, stock_minimo
+            FROM public.productos
+            WHERE activo = TRUE
+              AND precio_actualizado_en IS NOT NULL
+              AND precio_actualizado_en >= @desde
+            ORDER BY precio_actualizado_en DESC, descripcion ASC
+            LIMIT @limite;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("desde", desdeUtc);
+        cmd.Parameters.AddWithValue("limite", Math.Clamp(limite, 1, 2000));
+
+        await using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+            lista.Add(LeerProductoBasico(reader));
+
+        return lista;
     }
 }

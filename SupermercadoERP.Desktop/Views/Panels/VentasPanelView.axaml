@@ -27,41 +27,70 @@
                 </Grid>
 
                 <Grid Grid.Row="1" ColumnDefinitions="*,430" ColumnSpacing="16">
-                    <!-- Izquierda: listado de ventas recientes -->
+                    <!-- Izquierda: buscador + listado paginado de ventas -->
                     <Border Grid.Column="0" Classes="table-box">
-                        <Grid RowDefinitions="Auto,*">
-                            <Border Grid.Row="0" Classes="table-header">
-                                <Grid ColumnDefinitions="58,108,*,96,120" ColumnSpacing="6">
-                                    <TextBlock Grid.Column="0" Text="ID" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                    <TextBlock Grid.Column="1" Text="Fecha" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                    <TextBlock Grid.Column="2" Text="Total" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
-                                    <TextBlock Grid.Column="3" Text="Estado" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
-                                    <TextBlock Grid.Column="4" Text="Acciones" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                        <Grid RowDefinitions="Auto,Auto,*,Auto">
+                            <!-- Barra de filtros Fase 1 -->
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="8">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,105,105,Auto,Auto" ColumnSpacing="6">
+                                        <TextBox Grid.Column="0" Text="{Binding VentasFiltroTexto}" PlaceholderText="Buscar por #ticket o cliente..." Height="30" FontSize="11" VerticalContentAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Text="{Binding VentasFiltroDesdeTexto}" PlaceholderText="Desde AAAA-MM-DD" Height="30" FontSize="10.5" VerticalContentAlignment="Center"/>
+                                        <TextBox Grid.Column="2" Text="{Binding VentasFiltroHastaTexto}" PlaceholderText="Hasta AAAA-MM-DD" Height="30" FontSize="10.5" VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="3" Content="Buscar" Command="{Binding BuscarVentasCommandEjecutarCommand}" Classes="btn-primary" Height="30" Padding="10,0" FontSize="11"/>
+                                        <Button Grid.Column="4" Content="Limpiar" Command="{Binding LimpiarFiltrosVentasCommand}" Classes="btn-secondary" Height="30" Padding="8,0" FontSize="11"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="135,*,Auto" ColumnSpacing="6">
+                                        <ComboBox Grid.Column="0" ItemsSource="{Binding VentasEstadosFiltro}" SelectedItem="{Binding VentasFiltroEstadoSeleccionado}" Height="28" FontSize="11" HorizontalAlignment="Stretch"/>
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding MediosPago}" SelectedItem="{Binding VentasFiltroMedioSeleccionado}" PlaceholderText="Todos los medios de pago" Height="28" FontSize="11" HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:MedioPagoOpcion">
+                                                    <TextBlock Text="{Binding Nombre}"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2" Text="{Binding VentasPaginacionTexto}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="1" Classes="table-header">
+                                <Grid ColumnDefinitions="54,88,*,88,82,112" ColumnSpacing="6">
+                                    <TextBlock Grid.Column="0" Text="ID" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="1" Text="Fecha" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="2" Text="Cliente / Medios" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBlock Grid.Column="3" Text="Total" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="4" Text="Estado" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                    <TextBlock Grid.Column="5" Text="Acciones" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
                                 </Grid>
                             </Border>
 
-                            <ScrollViewer Grid.Row="1">
+                            <ScrollViewer Grid.Row="2">
                                 <ItemsControl ItemsSource="{Binding VentasRecientes}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="svc:VentaResumenDto">
-                                            <Border Classes="table-row" Padding="10,9">
-                                                <Grid ColumnDefinitions="58,108,*,96,120" ColumnSpacing="6">
-                                                    <TextBlock Grid.Column="0" Text="{Binding Id, StringFormat='#{0}'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding CreadoEn, StringFormat='{}{0:dd/MM HH:mm}'}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding Total, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="3" Text="{Binding Estado}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                                            <Border Classes="table-row" Padding="8,7">
+                                                <Grid ColumnDefinitions="54,88,*,88,82,112" ColumnSpacing="6">
+                                                    <TextBlock Grid.Column="0" Text="{Binding Id, StringFormat='#{0}'}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding CreadoEn, StringFormat='{}{0:dd/MM HH:mm}'}" FontSize="10.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding ClienteTexto}" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding MediosTexto}" FontSize="10" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="3" Text="{Binding Total, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="4" Text="{Binding Estado}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                                                         <Button Content="Ver"
                                                                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).VerDetalleVentaCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}"
-                                                                Padding="8,3" FontSize="11" CornerRadius="4"/>
+                                                                Padding="7,3" FontSize="10.5" CornerRadius="4"/>
                                                         <Button Content="Anular"
                                                                 IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
                                                                 Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).AnularVentaCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{DynamicResource DangerBg}" Foreground="{DynamicResource DangerText}"
-                                                                Padding="8,3" FontSize="11" CornerRadius="4"/>
+                                                                Padding="7,3" FontSize="10.5" CornerRadius="4"/>
                                                     </StackPanel>
                                                 </Grid>
                                             </Border>
@@ -69,6 +98,15 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                             </ScrollViewer>
+
+                            <!-- Paginación inferior -->
+                            <Border Grid.Row="3" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="8,6">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <Button Grid.Column="0" Content="← Anterior" Command="{Binding VentasPaginaAnteriorCommand}" IsEnabled="{Binding VentasTienePaginaAnterior}" Classes="btn-secondary" Height="26" Padding="10,0" FontSize="11"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding VentasPaginacionTexto}" FontSize="11" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="2" Content="Siguiente →" Command="{Binding VentasPaginaSiguienteCommand}" IsEnabled="{Binding VentasTienePaginaSiguiente}" Classes="btn-secondary" Height="26" Padding="10,0" FontSize="11"/>
+                                </Grid>
+                            </Border>
                         </Grid>
                     </Border>
 
@@ -302,13 +340,19 @@
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>
-                                                            <Button Content="Emitir / Reintentar NC ARCA"
-                                                                    IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
-                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReintentarNotaCreditoDevolucionCommand}"
-                                                                    CommandParameter="{Binding}"
-                                                                    HorizontalAlignment="Right"
-                                                                    Padding="8,3" Margin="0,4,0,0" FontSize="10"
-                                                                    Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="4"/>
+                                                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" Margin="0,4,0,0">
+                                                                <Button Content="Imprimir NC / Comp."
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ImprimirComprobanteDevolucionCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Padding="8,3" FontSize="10"
+                                                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="4"/>
+                                                                <Button Content="Emitir / Reintentar NC ARCA"
+                                                                        IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReintentarNotaCreditoDevolucionCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Padding="8,3" FontSize="10"
+                                                                        Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="4"/>
+                                                            </StackPanel>
                                                         </StackPanel>
                                                     </Border>
                                                 </DataTemplate>

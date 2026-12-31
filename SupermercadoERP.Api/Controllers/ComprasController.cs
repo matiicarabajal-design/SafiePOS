@@ -46,10 +46,15 @@ public class ComprasController : ControllerBase
         if (dto.Items.Any(i => i.Cantidad <= 0 || i.CostoUnitario < 0))
             return BadRequest("Todos los ítems deben tener cantidad mayor a cero y costo válido.");
 
+        if (dto.Items.Any(i => i.NuevoPrecioVenta.HasValue && i.NuevoPrecioVenta.Value <= 0m))
+            return BadRequest("Si actualizás el precio de venta desde la compra, debe ser mayor a cero.");
+
         var dtoConUsuario = dto with { UsuarioId = usuarioId.Value };
         var id = await _repository.RegistrarCompraAsync(dtoConUsuario);
         var total = dto.Items.Sum(i => i.Cantidad * i.CostoUnitario);
+        var alertasMargen = await _repository.EvaluarAlertasMargenAsync(dto.Items.Select(i => i.ProductoId));
+        var preciosActualizados = dto.Items.Count(i => i.NuevoPrecioVenta.HasValue && i.NuevoPrecioVenta.Value > 0m);
 
-        return StatusCode(StatusCodes.Status201Created, new { id, total });
+        return StatusCode(StatusCodes.Status201Created, new { id, total, preciosActualizados, alertasMargen });
     }
 }

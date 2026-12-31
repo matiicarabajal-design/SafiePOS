@@ -7,143 +7,333 @@
     <Border IsVisible="{Binding MostrarPanelTarjetas}"
             Grid.ColumnSpan="2"
             Background="{DynamicResource ModalOverlayBg}"
-            Padding="28" ZIndex="50">
-        <Border Classes="modal-card" Padding="24" MaxWidth="1120" MaxHeight="760">
-            <Grid RowDefinitions="Auto,*" RowSpacing="16">
+            Padding="24" ZIndex="50">
+        <Border Classes="modal-card" Padding="24" MaxWidth="1120" MaxHeight="720">
+            <Grid RowDefinitions="Auto,*" RowSpacing="12">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                         <Border Classes="modal-icon">
                             <PathIcon Data="{StaticResource IconPosCard}" Width="18" Height="18" Foreground="{DynamicResource InfoText}"/>
                         </Border>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="Tarjetas, Promociones y Resumen por Medio de Pago" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock Text="Configurá descuentos vigentes por tarjeta o billetera y auditá operaciones cobradas" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock Text="Promociones, Combos y Tarjetas" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Unificado: descuentos bancarios por tarjeta, ofertas por producto/categoría y combos cruzados" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
                         </StackPanel>
                     </StackPanel>
                     <Button Grid.Column="1" Content="✕" Command="{Binding CerrarPanelTarjetasCommand}" Classes="btn-close"/>
                 </Grid>
 
-                <Grid Grid.Row="1" ColumnDefinitions="1.15*,1*" ColumnSpacing="16">
-                    <!-- Izquierda: ABM de Tarjetas y Promociones -->
-                    <Border Grid.Column="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
-                        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
-                            <TextBlock Grid.Row="0" Text="Catálogo de Tarjetas y Promociones" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                <TabControl Grid.Row="1" SelectedIndex="{Binding TarjetasTabIndex}">
 
-                            <Grid Grid.Row="1" ColumnDefinitions="1*,1.2*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
-                                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Medio de pago" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <ComboBox ItemsSource="{Binding MediosPago}" SelectedItem="{Binding TarjetaFormMedioPago}" HorizontalAlignment="Stretch" Height="34">
-                                        <ComboBox.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Nombre}"/>
-                                            </DataTemplate>
-                                        </ComboBox.ItemTemplate>
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Tarjeta / Billetera" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBox Text="{Binding TarjetaFormNombre}" PlaceholderText="Ej. Mastercard Crédito, Mercado Pago" Height="34"/>
-                                </StackPanel>
+                    <!-- 0: Tarjetas y Promociones Bancarias -->
+                    <TabItem Header="Tarjetas y Medios" IsVisible="{Binding EsAdmin}">
+                        <Grid ColumnDefinitions="1.15*,1*" ColumnSpacing="16" Margin="0,10,0,0">
+                            <Border Grid.Column="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                                <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
+                                    <TextBlock Grid.Row="0" Text="Catálogo de Tarjetas y Promos Bancarias" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
 
-                                <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Descuento (%)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBox Text="{Binding TarjetaFormDescuento}" PlaceholderText="0" Height="34"/>
-                                </StackPanel>
-                                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Días vigentes (TODOS o LUN,MAR,JUE)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBox Text="{Binding TarjetaFormDias}" PlaceholderText="TODOS" Height="34"/>
-                                </StackPanel>
+                                    <Grid Grid.Row="1" ColumnDefinitions="1*,1.2*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="8">
+                                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Medio de pago" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <ComboBox ItemsSource="{Binding MediosPago}" SelectedItem="{Binding TarjetaFormMedioPago}" HorizontalAlignment="Stretch" Height="34">
+                                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Nombre}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Tarjeta / Billetera" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <TextBox Text="{Binding TarjetaFormNombre}" PlaceholderText="Ej. Mastercard Crédito, Mercado Pago" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Descuento (%)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <TextBox Text="{Binding TarjetaFormDescuento}" PlaceholderText="0" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Días vigentes (TODOS o LUN,MAR,JUE)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <TextBox Text="{Binding TarjetaFormDias}" PlaceholderText="TODOS" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10">
+                                            <CheckBox Content="Activa" IsChecked="{Binding TarjetaFormActiva}" VerticalAlignment="Center"/>
+                                            <Button Content="Guardar" Command="{Binding GuardarTarjetaCommand}" Classes="btn-primary" Height="34" Padding="16,0"/>
+                                            <Button Content="Nueva" Command="{Binding NuevaTarjetaCommand}" Classes="btn-secondary" Height="34" Padding="12,0"/>
+                                            <TextBlock Text="{Binding MensajePanelTarjetas}" FontSize="12" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
 
-                                <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="10">
-                                    <CheckBox Content="Activa" IsChecked="{Binding TarjetaFormActiva}" VerticalAlignment="Center"/>
-                                    <Button Content="Guardar" Command="{Binding GuardarTarjetaCommand}" Classes="btn-primary" Height="34" Padding="16,0" CornerRadius="8"/>
-                                    <Button Content="Nueva" Command="{Binding NuevaTarjetaCommand}" Classes="btn-secondary" Height="34" Padding="12,0" CornerRadius="8"/>
-                                    <TextBlock Text="{Binding MensajePanelTarjetas}" FontSize="12" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Grid>
-
-                            <ScrollViewer Grid.Row="2">
-                                <ItemsControl ItemsSource="{Binding TarjetasAdmin}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="svc:TarjetaSubmedioDto">
-                                            <Border Classes="table-row" Padding="8,9">
-                                                <Grid ColumnDefinitions="*,110,70,Auto" ColumnSpacing="6">
-                                                    <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{Binding Nombre}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                        <TextBlock Text="{Binding MedioPagoNombre}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                                    </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding PromoResumen}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AccentPrimary}"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding EstadoTexto}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
-                                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
-                                                        <Button Content="Editar"
-                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditarTarjetaCommand}"
-                                                                CommandParameter="{Binding}"
-                                                                Classes="btn-secondary" Padding="8,4" FontSize="11.5"/>
-                                                        <Button Content="Baja"
-                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DesactivarTarjetaCommand}"
-                                                                CommandParameter="{Binding}"
-                                                                Classes="btn-danger" Padding="8,4" FontSize="11.5"/>
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
-
-                    <!-- Derecha: Resumen de Operaciones y Montos por Tarjeta -->
-                    <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
-                        <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
-                            <TextBlock Grid.Row="0" Text="Resumen por Tarjeta / Sub-medio" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-
-                            <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
-                                <StackPanel Grid.Column="0" Spacing="3">
-                                    <TextBlock Text="Desde (YYYY-MM-DD)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBox Text="{Binding ResumenTarjetasDesde}" Height="34"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="3">
-                                    <TextBlock Text="Hasta (YYYY-MM-DD)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                    <TextBox Text="{Binding ResumenTarjetasHasta}" Height="34"/>
-                                </StackPanel>
-                                <Button Grid.Column="2" Content="Consultar" Command="{Binding CargarResumenTarjetasCommand}" Classes="btn-primary" Height="34" Padding="14,0" VerticalAlignment="Bottom" CornerRadius="8"/>
-                            </Grid>
-
-                            <Border Grid.Row="2" Background="{DynamicResource TotalCardBg}" BorderBrush="{DynamicResource TotalCardBorder}" BorderThickness="1" CornerRadius="10" Padding="14,12">
-                                <Grid ColumnDefinitions="*,*">
-                                    <StackPanel Grid.Column="0">
-                                        <TextBlock Text="OPERACIONES" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="#94A3B8"/>
-                                        <TextBlock Text="{Binding ResumenTarjetasTotalOps}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="White"/>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
-                                        <TextBlock Text="MONTO TOTAL" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="#94A3B8" HorizontalAlignment="Right"/>
-                                        <TextBlock Text="{Binding ResumenTarjetasMontoTotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="#34D399"/>
-                                    </StackPanel>
+                                    <ScrollViewer Grid.Row="2">
+                                        <ItemsControl ItemsSource="{Binding TarjetasAdmin}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:TarjetaSubmedioDto">
+                                                    <Border Classes="table-row" Padding="8,9">
+                                                        <Grid ColumnDefinitions="*,110,70,Auto" ColumnSpacing="6">
+                                                            <StackPanel Grid.Column="0">
+                                                                <TextBlock Text="{Binding Nombre}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                                <TextBlock Text="{Binding MedioPagoNombre}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{Binding PromoResumen}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource AccentPrimary}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding EstadoTexto}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
+                                                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                                                                <Button Content="Editar" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EditarTarjetaCommand}" CommandParameter="{Binding}" Classes="btn-secondary" Padding="8,4" FontSize="11.5"/>
+                                                                <Button Content="Baja" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DesactivarTarjetaCommand}" CommandParameter="{Binding}" Classes="btn-danger" Padding="8,4" FontSize="11.5"/>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
                                 </Grid>
                             </Border>
 
-                            <ScrollViewer Grid.Row="3">
-                                <ItemsControl ItemsSource="{Binding ResumenTarjetasDetalle}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="svc:ResumenTarjetaItemDto">
-                                            <Border Classes="table-row" Padding="8,9">
-                                                <Grid ColumnDefinitions="*,75,110" ColumnSpacing="6">
-                                                    <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{Binding TarjetaNombre}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                        <TextBlock Text="{Binding MedioPagoNombre}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
-                                                    </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding CantidadOperaciones, StringFormat='{}{0} ops'}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource TextMuted}"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding MontoTotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource AccentPrimary}"/>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                            <Border Grid.Column="1" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                                <Grid RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
+                                    <TextBlock Grid.Row="0" Text="Resumen por Tarjeta / Sub-medio" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <Grid Grid.Row="1" ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Desde (YYYY-MM-DD)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <TextBox Text="{Binding ResumenTarjetasDesde}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Hasta (YYYY-MM-DD)" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <TextBox Text="{Binding ResumenTarjetasHasta}" Height="34"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Content="Consultar" Command="{Binding CargarResumenTarjetasCommand}" Classes="btn-primary" Height="34" Padding="14,0" VerticalAlignment="Bottom"/>
+                                    </Grid>
+                                    <Border Grid.Row="2" Background="{DynamicResource TotalCardBg}" BorderBrush="{DynamicResource TotalCardBorder}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                                        <Grid ColumnDefinitions="*,*">
+                                            <StackPanel Grid.Column="0">
+                                                <TextBlock Text="OPERACIONES" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="#8AA8B8"/>
+                                                <TextBlock Text="{Binding ResumenTarjetasTotalOps}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="White"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                                <TextBlock Text="MONTO TOTAL" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="#8AA8B8" HorizontalAlignment="Right"/>
+                                                <TextBlock Text="{Binding ResumenTarjetasMontoTotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TotalAccentFg}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="3">
+                                        <ItemsControl ItemsSource="{Binding ResumenTarjetasDetalle}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:ResumenTarjetaItemDto">
+                                                    <Border Classes="table-row" Padding="8,9">
+                                                        <Grid ColumnDefinitions="*,75,110" ColumnSpacing="6">
+                                                            <StackPanel Grid.Column="0">
+                                                                <TextBlock Text="{Binding TarjetaNombre}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                                <TextBlock Text="{Binding MedioPagoNombre}" FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{Binding CantidadOperaciones, StringFormat='{}{0} ops'}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource TextMuted}"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding MontoTotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="{DynamicResource AccentPrimary}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
                         </Grid>
-                    </Border>
-                </Grid>
+                    </TabItem>
+
+                    <!-- 1: Promociones por Producto / Categoría (unificadas desde Productos) -->
+                    <TabItem Header="Promos por Producto" IsVisible="{Binding PuedeGestionOperativa}">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Nueva promoción automática por cantidad (se aplica sola en el POS)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <Grid ColumnDefinitions="2*,150,130,2*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="Nombre" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoNombreTexto}" PlaceholderText="Ej: 2x1 Gaseosas 2.25L" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="Tipo" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding TiposPromocion}" SelectedItem="{Binding PromoTipoSeleccionado}" HorizontalAlignment="Stretch" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="Aplica a" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding AlcancesPromocion}" SelectedItem="{Binding PromoAlcanceSeleccionado}" HorizontalAlignment="Stretch" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="4" IsVisible="{Binding EsPromoPorProducto}">
+                                            <TextBlock Text="Producto" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding Productos}" SelectedItem="{Binding PromoProductoSeleccionado}" HorizontalAlignment="Stretch" Height="34">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="svc:ProductoDto"><TextBlock Text="{Binding Descripcion}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="4" IsVisible="{Binding EsPromoPorCategoria}">
+                                            <TextBlock Text="Categoría" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding Categorias}" SelectedItem="{Binding PromoCategoriaSeleccionada}" HorizontalAlignment="Stretch" Height="34">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="svc:CategoriaDto"><TextBlock Text="{Binding Nombre}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="120,120,140,140,Auto" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="4" IsVisible="{Binding EsPromoNxm}">
+                                            <TextBlock Text="Lleva (N)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoLlevaNTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding EsPromoNxm}">
+                                            <TextBlock Text="Paga (M)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoPagaMTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="0" Spacing="4" IsVisible="{Binding EsPromoPorcentaje}">
+                                            <TextBlock Text="Cant. mínima" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoCantidadMinimaTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding EsPromoPorcentaje}">
+                                            <TextBlock Text="Descuento %" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoDescuentoPorcentajeTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="Desde (AAAA-MM-DD)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoVigenteDesdeTexto}" PlaceholderText="Opcional" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="4">
+                                            <TextBlock Text="Hasta (AAAA-MM-DD)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding PromoVigenteHastaTexto}" PlaceholderText="Opcional" Height="34"/>
+                                        </StackPanel>
+                                        <Button Grid.Column="4" Content="Crear promoción" Command="{Binding CrearPromocionCommand}" Classes="btn-primary" VerticalAlignment="Bottom" Height="34" Padding="16,0"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding MensajePromociones}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="1" Classes="table-box">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" Classes="table-header">
+                                        <Grid ColumnDefinitions="2*,140,140,140,90" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="Promoción" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Tipo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Regla" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="Vigencia" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="4" Text="Acción" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding PromocionesActivas}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:PromocionDto">
+                                                    <Border Classes="table-row" Padding="8,7">
+                                                        <Grid ColumnDefinitions="2*,140,140,140,90" ColumnSpacing="8">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Nombre}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Tipo}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding ReglaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding VigenciaTexto}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <Button Grid.Column="4" Content="Desactivar"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DesactivarPromocionCommand}"
+                                                                    CommandParameter="{Binding}" Classes="btn-danger" Padding="6,3" FontSize="11"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- 2: Combos y Mix & Match (3x2 combinando sabores, Combo fijo A+B, 2da unidad al X%) -->
+                    <TabItem Header="Combos y Mix &amp; Match" IsVisible="{Binding PuedeGestionOperativa}">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="12" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="Nuevo Combo o Promoción Cruzada (se detecta sola al escanear en POS)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+
+                                    <Grid ColumnDefinitions="2*,170,120,120,1.6*" ColumnSpacing="8">
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <TextBlock Text="Nombre" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding ComboNombreTexto}" PlaceholderText="Ej: 3x2 Galletitas (combinables) o Combo Fernet+Coca" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="3">
+                                            <TextBlock Text="Tipo" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding TiposCombo}" SelectedItem="{Binding ComboTipoSeleccionado}" HorizontalAlignment="Stretch" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="3" IsVisible="{Binding EsComboMixNxM}">
+                                            <TextBlock Text="Lleva (N)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding ComboLlevaNTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="3" Spacing="3" IsVisible="{Binding EsComboMixNxM}">
+                                            <TextBlock Text="Paga (M)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding ComboPagaMTexto}" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Spacing="3" IsVisible="{Binding EsComboFijo}">
+                                            <TextBlock Text="Precio fijo del combo ($)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding ComboPrecioFijoTexto}" PlaceholderText="Ej: 13990" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Grid.ColumnSpan="2" Spacing="3" IsVisible="{Binding EsComboSegundaUnidad}">
+                                            <TextBlock Text="Descuento 2da unidad (%)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding ComboPorcentajeSegundaTexto}" PlaceholderText="Ej: 50" Height="34"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="4" Spacing="3" IsVisible="{Binding !EsComboFijo}">
+                                            <TextBlock Text="Categoría (o agregar productos abajo)" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding Categorias}" SelectedItem="{Binding ComboCategoriaSeleccionada}" PlaceholderText="Opcional si elegís productos" HorizontalAlignment="Stretch" Height="34">
+                                                <ComboBox.ItemTemplate><DataTemplate x:DataType="svc:CategoriaDto"><TextBlock Text="{Binding Nombre}"/></DataTemplate></ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Selector para agregar productos al combo / grupo combinable -->
+                                    <Grid ColumnDefinitions="*,80,Auto,Auto" ColumnSpacing="8">
+                                        <ComboBox Grid.Column="0" ItemsSource="{Binding Productos}" SelectedItem="{Binding ComboProductoAgregarSeleccionado}" HorizontalAlignment="Stretch" Height="34">
+                                            <ComboBox.ItemTemplate><DataTemplate x:DataType="svc:ProductoDto"><TextBlock Text="{Binding Descripcion}"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBox Grid.Column="1" Text="{Binding ComboProductoCantidadTexto}" PlaceholderText="Cant." Height="34" HorizontalContentAlignment="Right"/>
+                                        <Button Grid.Column="2" Content="+ Agregar producto" Command="{Binding AgregarItemADraftComboCommand}" Classes="btn-secondary" Height="34" Padding="12,0"/>
+                                        <Button Grid.Column="3" Content="Guardar combo" Command="{Binding CrearComboCommand}" Classes="btn-primary" Height="34" Padding="16,0"/>
+                                    </Grid>
+
+                                    <!-- Chips de productos agregados al combo -->
+                                    <ItemsControl ItemsSource="{Binding ComboItemsDraft}">
+                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ComboItemDraft">
+                                                <Border Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource AccentSoftBorder}" BorderThickness="1" CornerRadius="999" Padding="10,4">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <TextBlock Text="{Binding Etiqueta}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentSoftText}" VerticalAlignment="Center"/>
+                                                        <Button Content="✕" Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).QuitarItemDeDraftComboCommand}" CommandParameter="{Binding}" Background="Transparent" BorderThickness="0" Padding="2,0" FontSize="10" Foreground="{DynamicResource DangerText}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="{Binding MensajeCombos}" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Row="1" Classes="table-box">
+                                <Grid RowDefinitions="Auto,*">
+                                    <Border Grid.Row="0" Classes="table-header">
+                                        <Grid ColumnDefinitions="1.8*,170,2*,90" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="Nombre" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Regla" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Productos / Alcance" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="Acción" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <ScrollViewer Grid.Row="1">
+                                        <ItemsControl ItemsSource="{Binding CombosActivos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="svc:PromocionComboDesktopDto">
+                                                    <Border Classes="table-row" Padding="8,7">
+                                                        <Grid ColumnDefinitions="1.8*,170,2*,90" ColumnSpacing="8">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Nombre}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding ReglaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding DetalleItemsTexto}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                            <Button Grid.Column="3" Content="Desactivar"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DesactivarComboCommand}"
+                                                                    CommandParameter="{Binding}" Classes="btn-danger" Padding="6,3" FontSize="11"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
             </Grid>
         </Border>
     </Border>

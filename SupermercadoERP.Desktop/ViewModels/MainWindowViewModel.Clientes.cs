@@ -10,6 +10,17 @@ using SupermercadoERP.Desktop.Services;
 
 namespace SupermercadoERP.Desktop.ViewModels;
 
+public partial class ComprobanteImputacionItemViewModel : ObservableObject
+{
+    public long VentaId { get; init; }
+    public string FechaTexto { get; init; } = string.Empty;
+    public decimal SaldoPendiente { get; init; }
+    public string EstadoPago { get; init; } = string.Empty;
+    [ObservableProperty] private bool _seleccionado;
+    [ObservableProperty] private string _montoImputarTexto = string.Empty;
+    public string Etiqueta => $"Venta #{VentaId} · {FechaTexto} ({EstadoPago})";
+}
+
 public partial class MainWindowViewModel
 {
     public ObservableCollection<ClienteDto> Clientes { get; } = new();
@@ -112,6 +123,8 @@ public partial class MainWindowViewModel
     // --- Selección de cliente en el POS ---
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MostrarAdvertenciaTopeDniArca))]
+    [NotifyPropertyChangedFor(nameof(MostrarSelectorClienteExpandidoPos))]
+    [NotifyPropertyChangedFor(nameof(ClientePosResumenTexto))]
     private ClienteDto? _clientePosSeleccionado;
 
     public bool MostrarSelectorClientePos =>
@@ -197,12 +210,36 @@ public partial class MainWindowViewModel
         }
     }
 
+    public ObservableCollection<ComprobanteImputacionItemViewModel> ComprobantesPendientesCliente { get; } = new();
+
+    [ObservableProperty]
+    private bool _imputarComprobantesManual;
+
+    public bool HayComprobantesPendientesCliente => ComprobantesPendientesCliente.Count > 0;
+
     private async Task CargarMovimientosClienteAsync(long clienteId)
     {
         var movs = await _api.ObtenerMovimientosClienteAsync(clienteId, 100);
         MovimientosCliente.Clear();
         foreach (var m in movs)
             MovimientosCliente.Add(m);
+
+        var pends = await _api.ObtenerComprobantesPendientesClienteAsync(clienteId);
+        ComprobantesPendientesCliente.Clear();
+        foreach (var p in pends)
+        {
+            ComprobantesPendientesCliente.Add(new ComprobanteImputacionItemViewModel
+            {
+                VentaId = p.VentaId,
+                FechaTexto = p.FechaTexto,
+                SaldoPendiente = p.SaldoPendiente,
+                EstadoPago = p.EstadoPago,
+                Seleccionado = false,
+                MontoImputarTexto = p.SaldoPendiente.ToString("0.##", CultureInfo.InvariantCulture)
+            });
+        }
+        ImputarComprobantesManual = false;
+        OnPropertyChanged(nameof(HayComprobantesPendientesCliente));
     }
 
     [RelayCommand]
@@ -361,11 +398,43 @@ public partial class MainWindowViewModel
             ? CajaActual.Id
             : null;
 
+        List<ImputacionPagoItemRequest>? imputaciones = null;
+        if (ImputarComprobantesManual)
+        {
+            imputaciones = new List<ImputacionPagoItemRequest>();
+            foreach (var it in ComprobantesPendientesCliente.Where(c => c.Seleccionado))
+            {
+                if (!TryParseDecimal(it.MontoImputarTexto, out var impMonto) || impMonto <= 0m)
+                {
+                    MensajeClientes = $"Ingresá un monto válido a imputar en Venta #{it.VentaId}.";
+                    return;
+                }
+                if (impMonto > it.SaldoPendiente)
+                {
+                    MensajeClientes = $"El monto imputado en Venta #{it.VentaId} supera su saldo pendiente (${it.SaldoPendiente:N2}).";
+                    return;
+                }
+                imputaciones.Add(new ImputacionPagoItemRequest(it.VentaId, impMonto));
+            }
+            if (imputaciones.Count == 0)
+            {
+                MensajeClientes = "Tildá al menos un comprobante para imputación manual (o destildá el modo manual para FIFO automático).";
+                return;
+            }
+            var sumaImp = imputaciones.Sum(i => i.Monto);
+            if (sumaImp > monto)
+            {
+                MensajeClientes = $"La suma imputada (${sumaImp:N2}) supera el monto total del pago (${monto:N2}).";
+                return;
+            }
+        }
+
         var req = new RegistrarPagoClienteRequest(
             Monto: monto,
             MedioPagoId: medio.Id,
             CajaId: cajaId,
-            Descripcion: string.IsNullOrWhiteSpace(PagoClienteDescripcionTexto) ? null : PagoClienteDescripcionTexto.Trim()
+            Descripcion: string.IsNullOrWhiteSpace(PagoClienteDescripcionTexto) ? null : PagoClienteDescripcionTexto.Trim(),
+            Imputaciones: imputaciones
         );
 
         var cliId = ClienteSeleccionado.Id;

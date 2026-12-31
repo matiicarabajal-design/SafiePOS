@@ -33,6 +33,18 @@ public class ConfiguracionController : ControllerBase
         if (!PoliticasAnulacionFiado.EsValida(dto.PoliticaAnulacionFiadoPagado))
             return BadRequest(new { mensaje = "Política de anulación de fiado inválida. Valores permitidos: ELEGIBLE, SALDO_A_FAVOR, DEVOLVER_EFECTIVO, SOLO_DEVOLUCIONES." });
 
+        if (dto.MonitorActivaSegundos is < 10 or > 300)
+            return BadRequest(new { mensaje = "El umbral de caja activa debe estar entre 10 y 300 segundos." });
+
+        if (dto.MonitorParadaMinutos is < 1 or > 60)
+            return BadRequest(new { mensaje = "El umbral de caja parada debe estar entre 1 y 60 minutos." });
+
+        if (dto.MonitorOfflineSegundos is < 15 or > 300)
+            return BadRequest(new { mensaje = "El umbral sin conexión debe estar entre 15 y 300 segundos." });
+
+        if (dto.MonitorTopeEfectivo < 0m)
+            return BadRequest(new { mensaje = "El tope de efectivo en cajón no puede ser negativo." });
+
         await _repository.GuardarAsync(dto);
         return Ok(new { mensaje = "Configuración operativa guardada correctamente." });
     }

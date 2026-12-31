@@ -182,9 +182,9 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void IrAPestanaReposicion()
+    private async Task IrAPestanaReposicionAsync()
     {
-        ReportesTabIndex = 1;
+        await AbrirStockBajoDesdeDashboardAsync();
     }
 
     [RelayCommand]

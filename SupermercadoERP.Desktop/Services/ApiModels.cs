@@ -126,6 +126,14 @@ public record RegistrarVentaResponse(
     decimal Total
 );
 
+public record ResultadoPaginadoDto<T>(
+    List<T> Items,
+    int TotalRegistros,
+    int Page,
+    int PageSize,
+    int TotalPaginas = 1
+);
+
 public record VentaResumenDto(
     long Id,
     long SucursalId,
@@ -135,8 +143,14 @@ public record VentaResumenDto(
     decimal Descuento,
     decimal Total,
     string Estado,
-    DateTimeOffset CreadoEn
-);
+    DateTimeOffset CreadoEn,
+    string? ClienteNombre = null,
+    string? MediosPagoResumen = null
+)
+{
+    public string ClienteTexto => string.IsNullOrWhiteSpace(ClienteNombre) ? "Consumidor Final" : ClienteNombre;
+    public string MediosTexto => string.IsNullOrWhiteSpace(MediosPagoResumen) ? "-" : MediosPagoResumen;
+}
 
 public record VentaItemDetalleDto(
     long ProductoId,
@@ -303,7 +317,8 @@ public record CrearProveedorResponse(long Id);
 public record CompraItemRequest(
     long ProductoId,
     decimal Cantidad,
-    decimal CostoUnitario
+    decimal CostoUnitario,
+    decimal? NuevoPrecioVenta = null
 );
 
 public record RegistrarCompraRequest(
@@ -315,9 +330,18 @@ public record RegistrarCompraRequest(
     List<CompraItemRequest> Items
 );
 
+public record AlertaMargenCompraResponse(
+    long ProductoId,
+    string Descripcion,
+    decimal CostoNuevo,
+    decimal PrecioVentaActual
+);
+
 public record RegistrarCompraResponse(
     long Id,
-    decimal Total
+    decimal Total,
+    int PreciosActualizados = 0,
+    List<AlertaMargenCompraResponse>? AlertasMargen = null
 );
 
 public record CompraResumenDto(
@@ -596,11 +620,29 @@ public record MovimientoCuentaCorrienteDto(
     public string MontoConSignoTexto => (Tipo == "CARGO" || Tipo == "AJUSTE_DEBITO") ? $"+${Monto:N2}" : $"-${Monto:N2}";
 }
 
+public record ImputacionPagoItemRequest(
+    long VentaId,
+    decimal Monto
+);
+
+public record ComprobantePendienteClienteDto(
+    long VentaId,
+    DateTimeOffset FechaHora,
+    decimal TotalVenta,
+    decimal MontoFiado,
+    decimal SaldoPendiente,
+    string EstadoPago
+)
+{
+    public string FechaTexto => FechaHora.ToLocalTime().ToString("dd/MM/yy HH:mm");
+}
+
 public record RegistrarPagoClienteRequest(
     decimal Monto,
     short MedioPagoId,
     long? CajaId,
-    string? Descripcion
+    string? Descripcion,
+    List<ImputacionPagoItemRequest>? Imputaciones = null
 );
 
 public record AjustarSaldoClienteRequest(

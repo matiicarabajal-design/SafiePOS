@@ -27,7 +27,7 @@
                 </Grid>
 
                 <!-- Filtros -->
-                <Grid Grid.Row="1" ColumnDefinitions="290,*,Auto" ColumnSpacing="10">
+                <Grid Grid.Row="1" ColumnDefinitions="270,*,Auto,Auto" ColumnSpacing="10">
                     <ComboBox Grid.Column="0"
                               ItemsSource="{Binding FiltrosAuditoria}"
                               SelectedItem="{Binding FiltroAuditoriaSeleccionado}"
@@ -48,7 +48,13 @@
                             Content="Buscar / Actualizar"
                             Command="{Binding CargarAuditoriaCommand}"
                             Classes="btn-primary"
-                            Height="36" Padding="16,0" FontWeight="SemiBold"/>
+                            Height="36" Padding="14,0" FontWeight="SemiBold"/>
+
+                    <Button Grid.Column="3"
+                            Content="Exportar CSV"
+                            Command="{Binding ExportarAuditoriaCsvCommand}"
+                            Classes="btn-secondary"
+                            Height="36" Padding="14,0" FontWeight="SemiBold"/>
                 </Grid>
 
                 <!-- Tabla de eventos -->

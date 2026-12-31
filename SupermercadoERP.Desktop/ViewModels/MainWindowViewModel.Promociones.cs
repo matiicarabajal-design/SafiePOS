@@ -201,8 +201,11 @@ public partial class MainWindowViewModel
 
     private void AplicarPromocionesAlCarrito()
     {
-        if (_aplicandoPromociones || PromocionesActivas.Count == 0 || Carrito.Count == 0)
+        if (_aplicandoPromociones || Carrito.Count == 0)
+        {
+            if (Carrito.Count == 0) ResumenCombosPosTexto = string.Empty;
             return;
+        }
 
         _aplicandoPromociones = true;
         try
@@ -211,10 +214,9 @@ public partial class MainWindowViewModel
             var vigentes = PromocionesActivas.Where(p =>
                 PosCalculationService.EstaPromocionVigente(p.Activa, p.VigenteDesde, p.VigenteHasta, hoy)).ToList();
 
-            if (vigentes.Count == 0) return;
-
             foreach (var item in Carrito)
             {
+                if (vigentes.Count == 0) break;
                 var catId = Productos.FirstOrDefault(p => p.Id == item.ProductoId)?.CategoriaId;
                 decimal mejorDescuento = 0m;
 
@@ -238,6 +240,8 @@ public partial class MainWindowViewModel
                     item.DescuentoTexto = mejorDescuento.ToString("0.00", CultureInfo.InvariantCulture);
                 }
             }
+
+            AplicarCombosCruzadosAlCarrito();
         }
         finally
         {

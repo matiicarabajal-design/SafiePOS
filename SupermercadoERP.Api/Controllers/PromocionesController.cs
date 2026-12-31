@@ -69,4 +69,46 @@ public class PromocionesController : ControllerBase
         if (!ok) return NotFound(new { mensaje = "Promoción no encontrada." });
         return Ok(new { id, activa = false });
     }
+
+    [HttpGet("combos")]
+    public async Task<IActionResult> ListarCombos()
+    {
+        var res = await _repository.ListarCombosAsync();
+        return Ok(res);
+    }
+
+    [HttpPost("combos")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> CrearCombo([FromBody] CrearPromocionComboDto req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Nombre))
+            return BadRequest(new { mensaje = "El nombre del combo/promoción es obligatorio." });
+
+        try
+        {
+            var id = await _repository.CrearComboAsync(req);
+            return Ok(new { id, req.Nombre, req.Tipo });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [HttpDelete("combos/{id:long}")]
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    public async Task<IActionResult> DesactivarCombo(long id)
+    {
+        var ok = await _repository.DesactivarComboAsync(id);
+        if (!ok) return NotFound(new { mensaje = "Combo no encontrado." });
+        return Ok(new { id, activo = false });
+    }
+
+    [HttpPost("combos/evaluar")]
+    public async Task<IActionResult> EvaluarCombos([FromBody] List<CarritoLineaComboInput> lineas)
+    {
+        var combos = await _repository.ListarCombosAsync();
+        var res = PromocionComboMotor.Evaluar(lineas ?? [], combos, DateOnly.FromDateTime(DateTime.Today));
+        return Ok(res);
+    }
 }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
+using SupermercadoERP.Application.Common;
 using SupermercadoERP.Application.Configuracion;
 using SupermercadoERP.Application.Inventario;
 using SupermercadoERP.Application.Ventas;
@@ -94,37 +95,129 @@ public class VentaRepository : IVentaRepository
 
     public async Task<List<VentaResumenDto>> ObtenerRecientesAsync(int limite = 50)
     {
-        var lista = new List<VentaResumenDto>();
+        var pag = await BuscarAsync(new BuscarVentasFiltroDto(Page: 1, PageSize: Math.Clamp(limite, 1, 200)));
+        return pag.Items;
+    }
+
+    public async Task<ResultadoPaginadoDto<VentaResumenDto>> BuscarAsync(BuscarVentasFiltroDto filtro)
+    {
+        var page = Math.Max(1, filtro.Page);
+        var pageSize = Math.Clamp(filtro.PageSize, 1, 200);
+        var offset = (page - 1) * pageSize;
+
+        var q = (filtro.Busqueda ?? string.Empty).Trim();
+        var tienePrefijoHash = q.StartsWith('#');
+        var qSinHash = tienePrefijoHash ? q[1..].Trim() : q;
+        long? idExacto = long.TryParse(qSinHash, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedId)
+            ? parsedId
+            : null;
+        var soloPorId = tienePrefijoHash && idExacto.HasValue;
+        var qLike = (soloPorId || string.IsNullOrWhiteSpace(qSinHash)) ? null : $"%{qSinHash}%";
+
+        DateTimeOffset? desdeUtc = null;
+        if (filtro.Desde.HasValue)
+        {
+            var ini = filtro.Desde.Value.ToDateTime(TimeOnly.MinValue);
+            desdeUtc = new DateTimeOffset(ini, TimeZoneInfo.Local.GetUtcOffset(ini)).ToUniversalTime();
+        }
+
+        DateTimeOffset? hastaUtc = null;
+        if (filtro.Hasta.HasValue)
+        {
+            var fin = filtro.Hasta.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+            hastaUtc = new DateTimeOffset(fin, TimeZoneInfo.Local.GetUtcOffset(fin)).ToUniversalTime();
+        }
+
+        var estado = string.IsNullOrWhiteSpace(filtro.Estado) || filtro.Estado.Equals("TODOS", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : filtro.Estado.Trim().ToUpperInvariant();
+
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
 
-        const string sql = """
-            SELECT id, sucursal_id, caja_id, usuario_id, subtotal, descuento, total, estado, creado_en
-            FROM ventas
-            ORDER BY id DESC
-            LIMIT @limite;
+        const string whereClause = """
+            WHERE (@desde IS NULL OR v.creado_en >= @desde)
+              AND (@hasta IS NULL OR v.creado_en < @hasta)
+              AND (@estado IS NULL OR v.estado = @estado)
+              AND (@cliente_id IS NULL OR v.cliente_id = @cliente_id)
+              AND (@medio_id IS NULL OR EXISTS (
+                    SELECT 1 FROM pagos p2 WHERE p2.venta_id = v.id AND p2.medio_pago_id = @medio_id
+                  ))
+              AND (
+                    (@q_like IS NULL AND @id_exacto IS NULL)
+                    OR (@id_exacto IS NOT NULL AND v.id = @id_exacto)
+                    OR (@q_like IS NOT NULL AND (CAST(v.id AS TEXT) ILIKE @q_like OR COALESCE(c.nombre, 'Consumidor Final') ILIKE @q_like))
+                  )
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("limite", Math.Clamp(limite, 1, 200));
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
+        void AgregarParametros(NpgsqlCommand cmd)
         {
-            lista.Add(new VentaResumenDto(
-                reader.GetInt64(0),
-                reader.GetInt64(1),
-                reader.GetInt64(2),
-                reader.GetInt64(3),
-                reader.GetDecimal(4),
-                reader.GetDecimal(5),
-                reader.GetDecimal(6),
-                reader.GetString(7),
-                reader.GetFieldValue<DateTimeOffset>(8)
-            ));
+            cmd.Parameters.Add(new NpgsqlParameter("desde", NpgsqlDbType.TimestampTz) { Value = (object?)desdeUtc ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("hasta", NpgsqlDbType.TimestampTz) { Value = (object?)hastaUtc ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("estado", NpgsqlDbType.Varchar) { Value = (object?)estado ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("cliente_id", NpgsqlDbType.Bigint) { Value = (object?)filtro.ClienteId ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("medio_id", NpgsqlDbType.Smallint) { Value = (object?)filtro.MedioPagoId ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("q_like", NpgsqlDbType.Varchar) { Value = (object?)qLike ?? DBNull.Value });
+            cmd.Parameters.Add(new NpgsqlParameter("id_exacto", NpgsqlDbType.Bigint) { Value = (object?)idExacto ?? DBNull.Value });
         }
 
-        return lista;
+        int totalRegistros;
+        var sqlCount = $"""
+            SELECT COUNT(*)
+            FROM ventas v
+            LEFT JOIN clientes c ON c.id = v.cliente_id
+            {whereClause};
+            """;
+        await using (var cmdCount = new NpgsqlCommand(sqlCount, conn))
+        {
+            AgregarParametros(cmdCount);
+            totalRegistros = Convert.ToInt32(await cmdCount.ExecuteScalarAsync());
+        }
+
+        var lista = new List<VentaResumenDto>();
+        var sqlItems = $"""
+            SELECT v.id, v.sucursal_id, v.caja_id, v.usuario_id, v.subtotal, v.descuento, v.total,
+                   v.estado, v.creado_en,
+                   COALESCE(c.nombre, 'Consumidor Final') AS cliente_nombre,
+                   COALESCE((
+                       SELECT STRING_AGG(DISTINCT mp.nombre, ' + ' ORDER BY mp.nombre)
+                       FROM pagos pg
+                       INNER JOIN medios_pago mp ON mp.id = pg.medio_pago_id
+                       WHERE pg.venta_id = v.id
+                   ), '') AS medios_resumen
+            FROM ventas v
+            LEFT JOIN clientes c ON c.id = v.cliente_id
+            {whereClause}
+            ORDER BY v.id DESC
+            LIMIT @limit OFFSET @offset;
+            """;
+
+        await using (var cmdItems = new NpgsqlCommand(sqlItems, conn))
+        {
+            AgregarParametros(cmdItems);
+            cmdItems.Parameters.AddWithValue("limit", pageSize);
+            cmdItems.Parameters.AddWithValue("offset", offset);
+
+            await using var reader = await cmdItems.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                lista.Add(new VentaResumenDto(
+                    reader.GetInt64(0),
+                    reader.GetInt64(1),
+                    reader.GetInt64(2),
+                    reader.GetInt64(3),
+                    reader.GetDecimal(4),
+                    reader.GetDecimal(5),
+                    reader.GetDecimal(6),
+                    reader.GetString(7),
+                    reader.GetFieldValue<DateTimeOffset>(8),
+                    reader.IsDBNull(9) ? null : reader.GetString(9),
+                    reader.IsDBNull(10) ? null : reader.GetString(10)
+                ));
+            }
+        }
+
+        return new ResultadoPaginadoDto<VentaResumenDto>(lista, totalRegistros, page, pageSize);
     }
 
     public async Task<VentaDetalleDto?> ObtenerPorIdAsync(long id)
@@ -958,6 +1051,12 @@ public class VentaRepository : IVentaRepository
             cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
             cmdCc.Parameters.AddWithValue("desc", descCc);
             await cmdCc.ExecuteNonQueryAsync();
+
+            await using var cmdUpdSaldoV = new NpgsqlCommand(
+                "UPDATE ventas SET saldo_pendiente_cc = GREATEST(0, saldo_pendiente_cc - @m) WHERE id = @vid;", conn, tx);
+            cmdUpdSaldoV.Parameters.AddWithValue("m", montoDescontadoCc);
+            cmdUpdSaldoV.Parameters.AddWithValue("vid", dto.VentaId);
+            await cmdUpdSaldoV.ExecuteNonQueryAsync();
         }
 
         const string sqlInsertDev = """
@@ -1666,6 +1765,12 @@ public class VentaRepository : IVentaRepository
             cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
             cmdCc.Parameters.AddWithValue("desc", $"Venta fiada #{ventaId}");
             await cmdCc.ExecuteNonQueryAsync();
+
+            await using var cmdSetSaldoV = new NpgsqlCommand(
+                "UPDATE ventas SET saldo_pendiente_cc = @m WHERE id = @vid;", conn, tx);
+            cmdSetSaldoV.Parameters.AddWithValue("m", montoFiado);
+            cmdSetSaldoV.Parameters.AddWithValue("vid", ventaId);
+            await cmdSetSaldoV.ExecuteNonQueryAsync();
         }
 
         if (alertasStockNegativo.Count > 0)
@@ -1750,6 +1855,11 @@ public class VentaRepository : IVentaRepository
         cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
         cmdCc.Parameters.AddWithValue("desc", descripcion);
         await cmdCc.ExecuteNonQueryAsync();
+
+        await using var cmdClearSaldoV = new NpgsqlCommand(
+            "UPDATE ventas SET saldo_pendiente_cc = 0 WHERE id = @vid;", conn, tx);
+        cmdClearSaldoV.Parameters.AddWithValue("vid", ventaId);
+        await cmdClearSaldoV.ExecuteNonQueryAsync();
     }
 
     private static async Task<long> ResolverYValidarCajaAbiertaPropiaAsync(
@@ -1817,5 +1927,363 @@ public class VentaRepository : IVentaRepository
         cmdUpd.Parameters.AddWithValue("cant", cantidad);
         cmdUpd.Parameters.AddWithValue("id", Convert.ToInt64(loteIdObj));
         await cmdUpd.ExecuteNonQueryAsync();
+    }
+
+    public async Task<SupermercadoERP.Application.Offline.SincronizarVentaOfflineResultadoDto> SincronizarVentaOfflineAsync(
+        SupermercadoERP.Application.Offline.SincronizarVentaOfflineRequestDto req)
+    {
+        var dto = req.Venta;
+        if (dto.IdempotencyKey == Guid.Empty)
+            throw new InvalidOperationException("Toda venta offline requiere un idempotency_key único para garantizar idempotencia.");
+
+        if (dto.Items.Count == 0 || dto.Pagos.Count == 0)
+            throw new InvalidOperationException("La venta offline debe contener al menos un ítem y un pago.");
+
+        if (dto.Pagos.Any(p => p.MedioPagoId == MedioPagoCuentaCorriente))
+            throw new InvalidOperationException("No se permiten cobros en Cuenta Corriente durante modo offline.");
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        // 1. Idempotencia estricta: si ya existe en ventas, devolver YA_SINCRONIZADA sin duplicar
+        await using (var cmdIdemp = new NpgsqlCommand(
+            "SELECT id FROM public.ventas WHERE idempotency_key = @k;", conn, tx))
+        {
+            cmdIdemp.Parameters.AddWithValue("k", dto.IdempotencyKey);
+            var existingObj = await cmdIdemp.ExecuteScalarAsync();
+            if (existingObj is not null && existingObj != DBNull.Value)
+            {
+                await tx.CommitAsync();
+                var existId = Convert.ToInt64(existingObj);
+                return new SupermercadoERP.Application.Offline.SincronizarVentaOfflineResultadoDto(
+                    "YA_SINCRONIZADA", existId, null, $"Venta offline ya sincronizada previamente como Venta #{existId}.");
+            }
+        }
+
+        var subtotal = dto.Items.Sum(i => Math.Max(0m, (i.Cantidad * i.PrecioUnitario) - i.Descuento));
+        var total = Math.Max(0m, subtotal - dto.Descuento);
+
+        // 2. Validar caja abierta original (si fue cerrada remotamente mientras la terminal estaba offline -> CONFLICTO)
+        string? cajaEstado = null;
+        long cajaUsuarioId = 0;
+        await using (var cmdCaja = new NpgsqlCommand(
+            "SELECT estado, usuario_id FROM public.cajas WHERE id = @cid FOR SHARE;", conn, tx))
+        {
+            cmdCaja.Parameters.AddWithValue("cid", dto.CajaId);
+            await using var rc = await cmdCaja.ExecuteReaderAsync();
+            if (await rc.ReadAsync())
+            {
+                cajaEstado = rc.GetString(0);
+                cajaUsuarioId = rc.GetInt64(1);
+            }
+        }
+
+        if (!string.Equals(cajaEstado, "ABIERTA", StringComparison.OrdinalIgnoreCase) || cajaUsuarioId != dto.UsuarioId)
+        {
+            var motivoConf = cajaEstado is null
+                ? $"La caja #{dto.CajaId} no existe."
+                : !string.Equals(cajaEstado, "ABIERTA", StringComparison.OrdinalIgnoreCase)
+                    ? $"La caja #{dto.CajaId} fue cerrada antes de sincronizar la venta offline."
+                    : $"La caja #{dto.CajaId} pertenece al usuario #{cajaUsuarioId} y no al usuario #{dto.UsuarioId}.";
+
+            var payloadJson = System.Text.Json.JsonSerializer.Serialize(req);
+            long conflictoId;
+            await using (var cmdConf = new NpgsqlCommand("""
+                INSERT INTO public.conflictos_offline
+                    (terminal_nombre, usuario_id, caja_id_original, idempotency_key, payload_json, total_estimado, motivo)
+                VALUES (@term, @uid, @cid, @key, @payload, @total, @motivo)
+                ON CONFLICT (idempotency_key) DO UPDATE SET motivo = EXCLUDED.motivo
+                RETURNING id;
+                """, conn, tx))
+            {
+                cmdConf.Parameters.AddWithValue("term", string.IsNullOrWhiteSpace(req.TerminalNombre) ? "Caja" : req.TerminalNombre.Trim());
+                cmdConf.Parameters.AddWithValue("uid", dto.UsuarioId);
+                cmdConf.Parameters.AddWithValue("cid", dto.CajaId);
+                cmdConf.Parameters.AddWithValue("key", dto.IdempotencyKey);
+                cmdConf.Parameters.AddWithValue("payload", payloadJson);
+                cmdConf.Parameters.AddWithValue("total", total);
+                cmdConf.Parameters.AddWithValue("motivo", motivoConf);
+                conflictoId = Convert.ToInt64(await cmdConf.ExecuteScalarAsync());
+            }
+
+            await using (var cmdAudC = new NpgsqlCommand("""
+                INSERT INTO public.auditoria_eventos (usuario_id, usuario_nombre, accion, entidad, entidad_id, detalle, terminal_nombre)
+                VALUES (@uid, COALESCE((SELECT username FROM public.usuarios WHERE id = @uid), 'POS'), 'VENTA_OFFLINE_CONFLICTO_CAJA', 'VENTAS', @eid, @det, @term);
+                """, conn, tx))
+            {
+                cmdAudC.Parameters.AddWithValue("uid", dto.UsuarioId);
+                cmdAudC.Parameters.AddWithValue("eid", conflictoId.ToString());
+                cmdAudC.Parameters.AddWithValue("det", $"Conflicto offline #{conflictoId}: {motivoConf} (Total ${total:N2})");
+                cmdAudC.Parameters.AddWithValue("term", string.IsNullOrWhiteSpace(req.TerminalNombre) ? "Caja" : req.TerminalNombre.Trim());
+                await cmdAudC.ExecuteNonQueryAsync();
+            }
+
+            await tx.CommitAsync();
+            return new SupermercadoERP.Application.Offline.SincronizarVentaOfflineResultadoDto(
+                "CONFLICTO", null, conflictoId, motivoConf);
+        }
+
+        // 3. Evaluar alertas de precio/activo y stock (aceptando precio capturado y permitiendo stock negativo auditado)
+        var alertas = new List<string>();
+        var alertasStockNeg = new List<string>();
+        var alertasPrecio = new List<string>();
+
+        decimal totalRecibido = dto.Pagos.Sum(p => p.Monto);
+        decimal montoEfectivoRecibido = dto.Pagos.Where(p => p.MedioPagoId == 1).Sum(p => p.Monto);
+        decimal montoNoEfectivo = totalRecibido - montoEfectivoRecibido;
+        decimal vuelto = montoEfectivoRecibido > 0m && totalRecibido > total && montoNoEfectivo <= total
+            ? Math.Round(totalRecibido - total, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+
+        var idempHash = CalcularHuellaIdempotencia(dto);
+
+        foreach (var item in dto.Items)
+        {
+            await using var cmdProd = new NpgsqlCommand(
+                "SELECT descripcion, precio_venta, activo FROM public.productos WHERE id = @pid;", conn, tx);
+            cmdProd.Parameters.AddWithValue("pid", item.ProductoId);
+            await using var rp = await cmdProd.ExecuteReaderAsync();
+            if (await rp.ReadAsync())
+            {
+                var desc = rp.GetString(0);
+                var precioActual = rp.GetDecimal(1);
+                var activo = rp.GetBoolean(2);
+                if (!activo)
+                    alertasPrecio.Add($"Producto #{item.ProductoId} ('{desc}') desactivado durante corte");
+                if (Math.Abs(precioActual - item.PrecioUnitario) >= 0.01m)
+                    alertasPrecio.Add($"Precio cambiado en '{desc}': cobrado ${item.PrecioUnitario:N2} vs catálogo ${precioActual:N2}");
+            }
+        }
+
+        long ventaId;
+        await using (var cmdV = new NpgsqlCommand("""
+            INSERT INTO public.ventas
+                (sucursal_id, caja_id, usuario_id, cliente_id, subtotal, descuento, total,
+                 monto_recibido, vuelto, estado, idempotency_key, idempotency_hash,
+                 origen_offline, fecha_hora_local)
+            VALUES
+                (@suc, @caja, @uid, @cli, @sub, @desc, @tot,
+                 @rec, @vuelto, 'COMPLETADA', @key, @hash,
+                 TRUE, @flocal)
+            RETURNING id;
+            """, conn, tx))
+        {
+            cmdV.Parameters.AddWithValue("suc", dto.SucursalId);
+            cmdV.Parameters.AddWithValue("caja", dto.CajaId);
+            cmdV.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdV.Parameters.Add(new NpgsqlParameter("cli", NpgsqlDbType.Bigint) { Value = dto.ClienteId.HasValue ? dto.ClienteId.Value : DBNull.Value });
+            cmdV.Parameters.AddWithValue("sub", subtotal);
+            cmdV.Parameters.AddWithValue("desc", dto.Descuento);
+            cmdV.Parameters.AddWithValue("tot", total);
+            cmdV.Parameters.AddWithValue("rec", totalRecibido);
+            cmdV.Parameters.AddWithValue("vuelto", vuelto);
+            cmdV.Parameters.AddWithValue("key", dto.IdempotencyKey);
+            cmdV.Parameters.AddWithValue("hash", idempHash);
+            cmdV.Parameters.AddWithValue("flocal", req.FechaHoraLocal);
+            ventaId = Convert.ToInt64(await cmdV.ExecuteScalarAsync());
+        }
+
+        foreach (var item in dto.Items)
+        {
+            var subItem = Math.Max(0m, (item.Cantidad * item.PrecioUnitario) - item.Descuento);
+            await using (var cmdDet = new NpgsqlCommand("""
+                INSERT INTO public.venta_detalles
+                    (venta_id, producto_id, cantidad, precio_unitario, costo_unitario, iva_porcentaje, descuento, subtotal)
+                VALUES (@vid, @pid, @cant, @pu, @cu, @iva, @desc, @sub);
+                """, conn, tx))
+            {
+                cmdDet.Parameters.AddWithValue("vid", ventaId);
+                cmdDet.Parameters.AddWithValue("pid", item.ProductoId);
+                cmdDet.Parameters.AddWithValue("cant", item.Cantidad);
+                cmdDet.Parameters.AddWithValue("pu", item.PrecioUnitario);
+                cmdDet.Parameters.AddWithValue("cu", item.CostoUnitario);
+                cmdDet.Parameters.AddWithValue("iva", item.IvaPorcentaje);
+                cmdDet.Parameters.AddWithValue("desc", item.Descuento);
+                cmdDet.Parameters.AddWithValue("sub", subItem);
+                await cmdDet.ExecuteNonQueryAsync();
+            }
+
+            // Descontar stock permitiendo negativo (mercadería ya entregada en modo offline)
+            decimal nuevoStock;
+            await using (var cmdStk = new NpgsqlCommand("""
+                INSERT INTO public.stock (sucursal_id, producto_id, cantidad)
+                VALUES (@suc, @pid, -@cant)
+                ON CONFLICT (sucursal_id, producto_id)
+                DO UPDATE SET cantidad = stock.cantidad - @cant, actualizado_en = NOW()
+                RETURNING cantidad;
+                """, conn, tx))
+            {
+                cmdStk.Parameters.AddWithValue("suc", dto.SucursalId);
+                cmdStk.Parameters.AddWithValue("pid", item.ProductoId);
+                cmdStk.Parameters.AddWithValue("cant", item.Cantidad);
+                nuevoStock = Convert.ToDecimal(await cmdStk.ExecuteScalarAsync());
+            }
+
+            if (nuevoStock < 0m)
+                alertasStockNeg.Add($"Prod #{item.ProductoId} quedó en stock {nuevoStock:0.###}");
+
+            await using (var cmdMov = new NpgsqlCommand("""
+                INSERT INTO public.movimientos_stock (sucursal_id, producto_id, usuario_id, tipo, cantidad, motivo)
+                VALUES (@suc, @pid, @uid, 'VENTA', @cant, @mot);
+                """, conn, tx))
+            {
+                cmdMov.Parameters.AddWithValue("suc", dto.SucursalId);
+                cmdMov.Parameters.AddWithValue("pid", item.ProductoId);
+                cmdMov.Parameters.AddWithValue("uid", dto.UsuarioId);
+                cmdMov.Parameters.AddWithValue("cant", -item.Cantidad);
+                cmdMov.Parameters.AddWithValue("mot", $"Venta offline #{ventaId} (seq {req.SecuenciaLocal})");
+                await cmdMov.ExecuteNonQueryAsync();
+            }
+
+            await DescontarLotesFefoAsync(conn, tx, item.ProductoId, item.Cantidad);
+        }
+
+        // Registrar pagos descontando el vuelto del pago en efectivo (consistente con arqueo)
+        var vueltoPendiente = vuelto;
+        foreach (var p in dto.Pagos)
+        {
+            var montoNeto = p.Monto;
+            if (p.MedioPagoId == 1 && vueltoPendiente > 0m)
+            {
+                var descontar = Math.Min(montoNeto, vueltoPendiente);
+                montoNeto -= descontar;
+                vueltoPendiente -= descontar;
+            }
+            if (montoNeto <= 0m) continue;
+
+            await using var cmdPag = new NpgsqlCommand("""
+                INSERT INTO public.pagos (venta_id, medio_pago_id, monto, tarjeta_id)
+                VALUES (@vid, @mp, @monto, @tid);
+                """, conn, tx);
+            cmdPag.Parameters.AddWithValue("vid", ventaId);
+            cmdPag.Parameters.AddWithValue("mp", p.MedioPagoId);
+            cmdPag.Parameters.AddWithValue("monto", montoNeto);
+            cmdPag.Parameters.Add(new NpgsqlParameter("tid", NpgsqlDbType.Bigint) { Value = p.TarjetaId.HasValue ? p.TarjetaId.Value : DBNull.Value });
+            await cmdPag.ExecuteNonQueryAsync();
+        }
+
+        alertas.AddRange(alertasStockNeg);
+        alertas.AddRange(alertasPrecio);
+
+        if (alertas.Count > 0)
+        {
+            await using var cmdUpdAl = new NpgsqlCommand(
+                "UPDATE public.ventas SET alerta_offline = @al WHERE id = @vid;", conn, tx);
+            cmdUpdAl.Parameters.AddWithValue("al", string.Join(" | ", alertas));
+            cmdUpdAl.Parameters.AddWithValue("vid", ventaId);
+            await cmdUpdAl.ExecuteNonQueryAsync();
+        }
+
+        var term = string.IsNullOrWhiteSpace(req.TerminalNombre) ? $"Caja #{dto.CajaId}" : req.TerminalNombre.Trim();
+        await using (var cmdAudSync = new NpgsqlCommand("""
+            INSERT INTO public.auditoria_eventos (usuario_id, usuario_nombre, accion, entidad, entidad_id, detalle, terminal_nombre)
+            VALUES (@uid, COALESCE((SELECT username FROM public.usuarios WHERE id = @uid), 'POS'), 'SINCRONIZACION_OFFLINE', 'VENTAS', @vid, @det, @term);
+            """, conn, tx))
+        {
+            cmdAudSync.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdAudSync.Parameters.AddWithValue("vid", ventaId.ToString());
+            cmdAudSync.Parameters.AddWithValue("det", $"Venta #{ventaId} sincronizada desde modo offline (local {req.FechaHoraLocal:dd/MM/yyyy HH:mm:ss}, seq {req.SecuenciaLocal}, total ${total:N2})");
+            cmdAudSync.Parameters.AddWithValue("term", term);
+            await cmdAudSync.ExecuteNonQueryAsync();
+        }
+
+        if (alertasStockNeg.Count > 0)
+        {
+            await using var cmdAudS = new NpgsqlCommand("""
+                INSERT INTO public.auditoria_eventos (usuario_id, usuario_nombre, accion, entidad, entidad_id, detalle, terminal_nombre)
+                VALUES (@uid, COALESCE((SELECT username FROM public.usuarios WHERE id = @uid), 'POS'), 'VENTA_OFFLINE_STOCK_NEGATIVO', 'VENTAS', @vid, @det, @term);
+                """, conn, tx);
+            cmdAudS.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdAudS.Parameters.AddWithValue("vid", ventaId.ToString());
+            cmdAudS.Parameters.AddWithValue("det", string.Join(" | ", alertasStockNeg));
+            cmdAudS.Parameters.AddWithValue("term", term);
+            await cmdAudS.ExecuteNonQueryAsync();
+        }
+
+        if (alertasPrecio.Count > 0)
+        {
+            await using var cmdAudP = new NpgsqlCommand("""
+                INSERT INTO public.auditoria_eventos (usuario_id, usuario_nombre, accion, entidad, entidad_id, detalle, terminal_nombre)
+                VALUES (@uid, COALESCE((SELECT username FROM public.usuarios WHERE id = @uid), 'POS'), 'VENTA_OFFLINE_PRECIO_DIF', 'VENTAS', @vid, @det, @term);
+                """, conn, tx);
+            cmdAudP.Parameters.AddWithValue("uid", dto.UsuarioId);
+            cmdAudP.Parameters.AddWithValue("vid", ventaId.ToString());
+            cmdAudP.Parameters.AddWithValue("det", string.Join(" | ", alertasPrecio));
+            cmdAudP.Parameters.AddWithValue("term", term);
+            await cmdAudP.ExecuteNonQueryAsync();
+        }
+
+        await tx.CommitAsync();
+        return new SupermercadoERP.Application.Offline.SincronizarVentaOfflineResultadoDto(
+            "SINCRONIZADA", ventaId, null,
+            alertas.Count > 0
+                ? $"Venta #{ventaId} sincronizada con {alertas.Count} alerta(s) auditada(s)."
+                : $"Venta #{ventaId} sincronizada correctamente.",
+            alertas.Count > 0 ? alertas : null);
+    }
+
+    public async Task<List<SupermercadoERP.Application.Offline.ConflictoOfflineDto>> ListarConflictosOfflineAsync(string? estado = null)
+    {
+        var lista = new List<SupermercadoERP.Application.Offline.ConflictoOfflineDto>();
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        var filtroEstado = string.IsNullOrWhiteSpace(estado) ? "" : "WHERE c.estado = @estado";
+        await using var cmd = new NpgsqlCommand($"""
+            SELECT c.id, c.terminal_nombre, c.usuario_id, COALESCE(u.username, 'POS'),
+                   c.caja_id_original, c.idempotency_key, c.total_estimado,
+                   c.motivo, c.estado, c.observacion_resolucion, c.creado_en, c.resuelto_en
+            FROM public.conflictos_offline c
+            LEFT JOIN public.usuarios u ON u.id = c.usuario_id
+            {filtroEstado}
+            ORDER BY c.creado_en DESC, c.id DESC
+            LIMIT 200;
+            """, conn);
+        if (!string.IsNullOrWhiteSpace(estado))
+            cmd.Parameters.AddWithValue("estado", estado.Trim().ToUpperInvariant());
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            lista.Add(new SupermercadoERP.Application.Offline.ConflictoOfflineDto(
+                r.GetInt64(0),
+                r.GetString(1),
+                r.GetInt64(2),
+                r.GetString(3),
+                r.IsDBNull(4) ? null : r.GetInt64(4),
+                r.GetGuid(5),
+                r.GetDecimal(6),
+                r.GetString(7),
+                r.GetString(8),
+                r.IsDBNull(9) ? null : r.GetString(9),
+                r.GetFieldValue<DateTimeOffset>(10),
+                r.IsDBNull(11) ? null : r.GetFieldValue<DateTimeOffset>(11)));
+        }
+
+        return lista;
+    }
+
+    public async Task<bool> ResolverConflictoOfflineAsync(long conflictoId, long usuarioId, string accion, string? observacion = null)
+    {
+        var acc = (accion ?? string.Empty).Trim().ToUpperInvariant();
+        if (acc != "RESUELTO" && acc != "DESCARTADO")
+            throw new InvalidOperationException("Acción inválida. Valores permitidos: RESUELTO o DESCARTADO.");
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE public.conflictos_offline
+            SET estado = @acc,
+                resuelto_por_usuario_id = @uid,
+                observacion_resolucion = @obs,
+                resuelto_en = NOW()
+            WHERE id = @id AND estado = 'PENDIENTE';
+            """, conn);
+        cmd.Parameters.AddWithValue("acc", acc);
+        cmd.Parameters.AddWithValue("uid", usuarioId);
+        cmd.Parameters.AddWithValue("obs", string.IsNullOrWhiteSpace(observacion) ? DBNull.Value : observacion.Trim());
+        cmd.Parameters.AddWithValue("id", conflictoId);
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 }

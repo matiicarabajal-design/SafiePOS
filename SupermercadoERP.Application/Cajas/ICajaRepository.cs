@@ -14,4 +14,7 @@ public interface ICajaRepository
     Task<ArqueoCajaDto?> ObtenerArqueoAsync(long cajaId);
     Task<List<CajaResumenDto>> ObtenerHistorialAsync(int limite = 30, long? usuarioId = null);
     Task<List<CierreCajaExportCsvDto>> ObtenerCierresParaExportarAsync(DateOnly? desde = null, DateOnly? hasta = null, int limite = 200);
+    Task RegistrarHeartbeatAsync(HeartbeatTerminalRequestDto dto, long usuarioId, string? ipOrigen);
+    Task<List<EstadoCajaMonitorDto>> ObtenerMonitorCajasAsync(long sucursalId, MonitorCajaThresholds umbrales);
+    Task<bool> DesactivarTerminalMonitorAsync(long sucursalId, short numeroCaja);
 }

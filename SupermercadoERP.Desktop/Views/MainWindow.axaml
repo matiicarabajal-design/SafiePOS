@@ -6,10 +6,10 @@
         xmlns:controls="using:SupermercadoERP.Desktop.Views.Controls"
         x:Class="SupermercadoERP.Desktop.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="SafiePOS - Punto de Venta"
+        Title="SafiePOS - Sistema Integral de Supermercado"
         Icon="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png"
-        Width="1120" Height="640"
-        MinWidth="900" MinHeight="500"
+        Width="1200" Height="700"
+        MinWidth="960" MinHeight="560"
         Background="{DynamicResource BgCanvas}"
         WindowStartupLocation="CenterScreen">
 
@@ -27,42 +27,302 @@
         <!-- Pantalla de Inicio de Sesión - Split-Screen Comercial SafiePOS -->
         <panels:LoginView/>
 
-        <!-- Pantalla de Punto de Venta (POS) - Diseño Fintech + 3C -->
+        <!-- Aplicación autenticada: Back-Office ADMIN (default OFF Modo Cajero) o Terminal POS -->
         <Grid IsVisible="{Binding EstaAutenticado}">
-            <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
 
-                <!-- 1. Header SafiePOS 24/7: Compacto, limpio y ergonómico -->
-                <Border Grid.Row="0" Background="{DynamicResource BgSurface}"
-                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1"
-                        Padding="16,9">
-                    <StackPanel Spacing="8">
-                        <!-- Fila superior: Marca, estado de caja dinámico y controles de sesión -->
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                                <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="9" Padding="4">
-                                    <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png" Width="28" Height="28" Stretch="Uniform"/>
-                                </Border>
-                                <StackPanel Spacing="0" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="SafiePOS" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                                        <Border Background="{DynamicResource SuccessBg}" BorderBrush="{DynamicResource SuccessBorder}" BorderThickness="1" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
-                                            <TextBlock Text="POS" FontSize="9.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource SuccessText}"/>
-                                        </Border>
+            <!-- ==================== SHELL BACK-OFFICE (ADMIN EJECUTIVO / SUPERVISOR OPERATIVO) ==================== -->
+            <Grid IsVisible="{Binding MostrarBackOfficeShell}" ColumnDefinitions="252,*" Background="{DynamicResource BgCanvas}">
+
+                <!-- Sidebar izquierdo petrol fijo -->
+                <Border Grid.Column="0" Background="{DynamicResource SidebarBg}" BorderBrush="#183847" BorderThickness="0,0,1,0">
+                    <Grid RowDefinitions="Auto,*,Auto">
+
+                        <!-- Cabecera de marca con mascota SafiePOS -->
+                        <Border Grid.Row="0" Padding="16,16,16,14" BorderBrush="#173544" BorderThickness="0,0,0,1">
+                            <StackPanel Spacing="10">
+                                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <Border Width="40" Height="40" CornerRadius="11"
+                                            Background="#143242" BorderBrush="#4D2DD4BF" BorderThickness="1.2" Padding="4">
+                                        <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png" Stretch="Uniform"/>
+                                    </Border>
+                                    <StackPanel Spacing="1" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                            <TextBlock Text="SafiePOS" FontSize="17" FontWeight="Bold" Foreground="#F0F7FA" VerticalAlignment="Center"/>
+                                            <Border Background="#123F3D" BorderBrush="#14B8A6" BorderThickness="1" CornerRadius="5" Padding="5,1" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding BadgeRolBackOfficeTexto}" FontSize="9" FontWeight="Bold" LetterSpacing="0.8" Foreground="#5EEAD4"/>
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding SubtituloRolBackOfficeTexto}" FontSize="11" Foreground="#7A9CAB"/>
                                     </StackPanel>
                                 </StackPanel>
+
+                                <!-- Usuario actual + modo fiscal ARCA -->
+                                <Border Background="#112D3B" BorderBrush="#1D4355" BorderThickness="1" CornerRadius="8" Padding="10,7">
+                                    <StackPanel Spacing="5">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource IconPosUser}" Width="12" Height="12" Foreground="#5EEAD4"/>
+                                            <TextBlock Text="{Binding UsuarioLogueado}" FontSize="11.5" FontWeight="SemiBold" Foreground="#E2EFF5" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                        <Border x:Name="BadgeModoFiscalSide"
+                                                IsVisible="{Binding MostrarAvisoModoFiscal}"
+                                                Background="#3D2207" BorderBrush="#B45309" BorderThickness="1"
+                                                CornerRadius="6" Padding="7,3">
+                                            <TextBlock Text="{Binding TextoAvisoModoFiscal}" FontSize="10.5" FontWeight="Bold" Foreground="#FCD34D" TextTrimming="CharacterEllipsis"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Navegación agrupada por área de gestión y rol -->
+                        <ScrollViewer Grid.Row="1" Padding="10,6">
+                            <StackPanel Spacing="2">
+                                <!-- Sección exclusiva ADMIN -->
+                                <StackPanel IsVisible="{Binding EsAdmin}" Spacing="2">
+                                    <TextBlock Text="DIRECCIÓN" Classes="sidebar-section"/>
+                                    <Button x:Name="BtnSideDashboard" Command="{Binding AbrirPanelDashboardCommand}" Classes="sidebar-nav-btn active">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconPosChart}" Width="14" Height="14"/>
+                                            <TextBlock Text="Dashboard Ejecutivo" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnSideReportes" Command="{Binding AbrirPanelReportesCommand}" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconPosReceipt}" Width="14" Height="14"/>
+                                            <TextBlock Text="{Binding TextoBotonReportes}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnSideAuditoria" Command="{Binding AbrirPanelAuditoriaCommand}" CommandParameter="ANTIFRAUDE" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconShield}" Width="14" Height="14"/>
+                                            <TextBlock Text="Auditoría y Antifraude" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Sección exclusiva SUPERVISOR -->
+                                <StackPanel IsVisible="{Binding EsSupervisor}" Spacing="2">
+                                    <TextBlock Text="SUPERVISIÓN" Classes="sidebar-section"/>
+                                    <Button x:Name="BtnSideResumenSup" Command="{Binding CargarResumenSupervisorCommand}" Classes="sidebar-nav-btn active">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconPosChart}" Width="14" Height="14"/>
+                                            <TextBlock Text="Resumen de Turno" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnSideMiPin" Command="{Binding AbrirMiPinSupervisorCommand}" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconShield}" Width="14" Height="14"/>
+                                            <TextBlock Text="Mi PIN Personal" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Operación comercial (compartida ADMIN y SUPERVISOR) -->
+                                <TextBlock Text="OPERACIÓN COMERCIAL" Classes="sidebar-section"/>
+                                <Button x:Name="BtnSideVentas" Command="{Binding AbrirPanelVentasCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosReceipt}" Width="14" Height="14"/>
+                                        <TextBlock Text="Ventas y Devoluciones" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideCaja" Command="{Binding AlternarPanelCajaCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosWallet}" Width="14" Height="14"/>
+                                        <TextBlock Text="Caja y Arqueos" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideProductos" Command="{Binding AbrirPanelProductosCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconTag}" Width="14" Height="14"/>
+                                        <TextBlock Text="Productos y Precios" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideStock" Command="{Binding AbrirPanelStockCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosBox}" Width="14" Height="14"/>
+                                        <TextBlock Text="Stock e Inventario" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideClientes" Command="{Binding AbrirPanelClientesCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosUser}" Width="14" Height="14"/>
+                                        <TextBlock Text="Clientes y Cta. Cte." VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideCompras" Command="{Binding AbrirPanelComprasCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosBox}" Width="14" Height="14"/>
+                                        <TextBlock Text="Compras y Proveedores" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="BtnSideTarjetas" Command="{Binding AbrirPanelTarjetasCommand}" Classes="sidebar-nav-btn">
+                                    <StackPanel Orientation="Horizontal" Spacing="9">
+                                        <PathIcon Data="{StaticResource IconPosCard}" Width="14" Height="14"/>
+                                        <TextBlock Text="Promociones y Tarjetas" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Sistema & Control (exclusivo ADMIN) -->
+                                <StackPanel IsVisible="{Binding EsAdmin}" Spacing="2">
+                                    <TextBlock Text="SISTEMA &amp; CONTROL" Classes="sidebar-section"/>
+                                    <Button x:Name="BtnSideFiscal" Command="{Binding AbrirPanelFiscalCommand}" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconLandmark}" Width="14" Height="14"/>
+                                            <TextBlock Text="Facturación ARCA / AFIP" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnSideUsuarios" Command="{Binding AbrirPanelUsuariosCommand}" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconPosUser}" Width="14" Height="14"/>
+                                            <TextBlock Text="Usuarios y Roles" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnSideConfig" Command="{Binding AbrirPanelMantenimientoCommand}" Classes="sidebar-nav-btn">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14"/>
+                                            <TextBlock Text="Configuración" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Pie del sidebar: Abrir POS (siempre en SUPERVISOR; en ADMIN si Modo Cajero ON) -->
+                        <Border Grid.Row="2" Padding="12,12" BorderBrush="#173544" BorderThickness="0,1,0,0" Background="#0A1D27">
+                            <StackPanel Spacing="8">
+                                <Button IsVisible="{Binding PuedeAbrirPosDesdeBackOffice}"
+                                        Command="{Binding EntrarAlPosComoAdminCommand}"
+                                        Classes="btn-primary" Height="38" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <PathIcon Data="{StaticResource IconCart}" Width="14" Height="14" Foreground="White"/>
+                                        <TextBlock Text="Abrir POS / Caja" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Solo ADMIN con Modo Cajero OFF -->
+                                <Border IsVisible="{Binding MostrarAvisoModoCajeroOffAdmin}"
+                                        Background="#102936" BorderBrush="#1E4355" BorderThickness="1" CornerRadius="9" Padding="10,8">
+                                    <StackPanel Spacing="5">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Modo Cajero" FontSize="11" FontWeight="SemiBold" Foreground="#9BB8C7"/>
+                                            <TextBlock Grid.Column="1" Text="OFF" FontFamily="{StaticResource MonoFont}" FontSize="10.5" FontWeight="Bold" Foreground="#688899"/>
+                                        </Grid>
+                                        <Button Command="{Binding AbrirConfigOperacionPisoCommand}"
+                                                Background="Transparent" BorderThickness="0" Padding="0"
+                                                Foreground="#2DD4BF" FontSize="11" FontWeight="SemiBold"
+                                                HorizontalAlignment="Left" Cursor="Hand">
+                                            <TextBlock Text="Activar en Configuración →"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Acciones rápidas: Guía, Tema, Salir -->
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
+                                    <Button x:Name="BtnSideGuia" Grid.Column="0" Command="{Binding AbrirPanelGuiaCommand}"
+                                            Classes="header-pill" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            ToolTip.Tip="Abrir Centro de Guías y capacitación">
+                                        <TextBlock Text="? Guía" FontSize="11"/>
+                                    </Button>
+                                    <Button Grid.Column="1" Command="{Binding AlternarTemaCommand}"
+                                            Classes="header-pill" Padding="6,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            ToolTip.Tip="Cambiar tema claro/oscuro">
+                                        <TextBlock Text="{Binding TextoTema}" FontSize="11"/>
+                                    </Button>
+                                    <Button Grid.Column="2" Command="{Binding CerrarSesionCommand}"
+                                            Background="#351317" BorderBrush="#7F1D1D" BorderThickness="1"
+                                            Foreground="#FCA5A5" CornerRadius="999" Padding="6,6"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                            ToolTip.Tip="Cerrar sesión">
+                                        <TextBlock Text="Salir" FontSize="11" FontWeight="SemiBold"/>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Contenido principal del Back-Office -->
+                <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto">
+                    <!-- Banners de alerta superior (conexión o estado) -->
+                    <StackPanel Grid.Row="0" Spacing="6" Margin="24,14,24,0">
+                        <Border IsVisible="{Binding SinConexionServidor}"
+                                Background="{DynamicResource DangerBg}" BorderBrush="{DynamicResource DangerSolidBg}" BorderThickness="1.5"
+                                CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="SIN CONEXIÓN CON EL SERVIDOR — Las operaciones requieren conexión activa" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                                    <TextBlock Text="{Binding DetalleErrorConexion}" FontSize="11.5" Foreground="{DynamicResource DangerText}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Reintentar" Command="{Binding ReintentarConexionCommand}"
+                                        Background="{DynamicResource DangerSolidBg}" Foreground="White" FontWeight="SemiBold" Height="32" Padding="14,0" CornerRadius="6"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Home de Back-Office según rol: Dashboard Ejecutivo (ADMIN) o Panel Operativo de Turno (SUPERVISOR) -->
+                    <Grid Grid.Row="1">
+                        <panels:DashboardPanelView IsVisible="{Binding EsAdmin}"/>
+                        <panels:SupervisorHomePanelView IsVisible="{Binding EsSupervisor}"/>
+                    </Grid>
+
+                    <!-- Pie informativo Back-Office -->
+                    <Border Grid.Row="2" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="24,7">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <TextBlock Grid.Column="0" Text="{Binding TerminalLoginTexto}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="{Binding MensajeEstado}"
+                                       IsVisible="{Binding MensajeEstado, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                       FontSize="11.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="2" Text="{Binding VersionSistemaTexto}" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- ==================== TERMINAL PUNTO DE VENTA (POS — CAJERO / SUPERVISOR / ADMIN MODO CAJERO ON) ==================== -->
+            <Grid IsVisible="{Binding MostrarVistaPos}" RowDefinitions="Auto,*,Auto" Background="{DynamicResource BgCanvas}">
+
+                <!-- 1. Header Petrol Propuesta D: Sobrio, corporativo y de alto contraste -->
+                <Border Grid.Row="0" Background="{DynamicResource HeaderBg}"
+                        BorderBrush="#1C3F52" BorderThickness="0,0,0,1"
+                        Padding="16,9">
+                    <StackPanel Spacing="8">
+                        <!-- Fila superior: Marca + Volver Back-Office (si ADMIN) + Estado de caja y sesión -->
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                <Border Background="#143242" BorderBrush="#4D2DD4BF" BorderThickness="1.2" CornerRadius="9" Padding="4">
+                                    <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png" Width="28" Height="28" Stretch="Uniform"/>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                    <TextBlock Text="SafiePOS" FontSize="16.5" FontWeight="Bold" Foreground="#F0F7FA" VerticalAlignment="Center"/>
+                                    <Border Background="#113F3D" BorderBrush="#14B8A6" BorderThickness="1" CornerRadius="5" Padding="6,1" VerticalAlignment="Center">
+                                        <TextBlock Text="POS" FontSize="9.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="#5EEAD4"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Volver al Back-Office / Panel Supervisor (visible para ADMIN con Modo Cajero ON y SUPERVISOR) -->
+                                <Button IsVisible="{Binding PuedeGestionOperativa}"
+                                        Command="{Binding VolverAlBackOfficeAdminCommand}"
+                                        Classes="header-pill" Margin="6,0,0,0"
+                                        ToolTip.Tip="Volver al panel de gestión">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource IconPosChart}" Width="12" Height="12" Foreground="#5EEAD4"/>
+                                        <TextBlock Text="{Binding TextoBotonVolverBackOffice}" FontSize="11.5" FontWeight="SemiBold" Foreground="#CCFBF1" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
 
                             <StackPanel x:Name="PanelEstadoHeader" Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                                 <!-- Badge permanente cuando ARCA no está en PRODUCCION -->
                                 <Border x:Name="BadgeModoFiscalHeader"
                                         IsVisible="{Binding MostrarAvisoModoFiscal}"
-                                        Background="{DynamicResource WarnBg}"
-                                        BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1.5"
+                                        Background="#3D2207"
+                                        BorderBrush="#D97706" BorderThickness="1.2"
                                         CornerRadius="999" Padding="10,4" VerticalAlignment="Center"
                                         ToolTip.Tip="La facturación no está en modo PRODUCCIÓN ante ARCA. Los comprobantes emitidos no tienen validez fiscal.">
                                     <TextBlock Text="{Binding TextoAvisoModoFiscal}"
                                                FontSize="11" FontWeight="Bold"
-                                               Foreground="{DynamicResource WarnText}" VerticalAlignment="Center"/>
+                                               Foreground="#FCD34D" VerticalAlignment="Center"/>
                                 </Border>
 
                                 <!-- Badge de estado de conexión con el servidor -->
@@ -77,7 +337,7 @@
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Badge dinámico de estado de caja (verde abierta / rojo suave cerrada) -->
+                                <!-- Badge dinámico de estado de caja -->
                                 <Button Command="{Binding AlternarPanelCajaCommand}"
                                         Classes="caja-badge"
                                         Classes.abierta="{Binding HayCajaAbierta}"
@@ -88,21 +348,21 @@
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Alerta de vencimientos (solo si hay) -> abre directo Vencimientos / Lotes -->
+                                <!-- Alerta de vencimientos -->
                                 <Button Command="{Binding AbrirLotesEnAlertaDesdeDashboardCommand}"
                                         IsVisible="{Binding HayAlertaVencimientos}"
-                                        Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1"
+                                        Background="#3D2207" BorderBrush="#B45309" BorderThickness="1"
                                         CornerRadius="999" Padding="10,5"
                                         ToolTip.Tip="Clic para ver exactamente qué lotes están vencidos o por vencer">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <PathIcon Data="{StaticResource IconAlert}" Width="12" Height="12" Foreground="{DynamicResource WarnText}"/>
-                                        <TextBlock Text="{Binding TextoAlertaVencimientos}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"/>
+                                        <PathIcon Data="{StaticResource IconAlert}" Width="12" Height="12" Foreground="#FCD34D"/>
+                                        <TextBlock Text="{Binding TextoAlertaVencimientos}" FontSize="11.5" FontWeight="SemiBold" Foreground="#FCD34D"/>
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Visor de cliente (2da pantalla) -->
+                                <!-- Visor de cliente -->
                                 <Button Command="{Binding AlternarVisorClienteCommand}"
-                                        Classes="nav-pill" Padding="10,5"
+                                        Classes="header-pill" Padding="10,5"
                                         ToolTip.Tip="Abrir / cerrar segunda pantalla para el cliente">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconMonitor}" Width="13" Height="13"/>
@@ -110,20 +370,20 @@
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Botón Guía Interactiva (visible para Admin, Supervisor y Cajero) -->
+                                <!-- Botón Guía Interactiva -->
                                 <Button x:Name="BtnGuiaNav"
                                         Command="{Binding AbrirPanelGuiaCommand}"
-                                        Classes="nav-pill" Padding="10,5"
+                                        Classes="header-pill" Padding="10,5"
                                         ToolTip.Tip="Abrir o repetir la visita guiada interactiva">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <TextBlock Text="?" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource InfoText}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="?" FontSize="12.5" FontWeight="Bold" Foreground="#5EEAD4" VerticalAlignment="Center"/>
                                         <TextBlock Text="Guía" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
 
                                 <!-- Alternar tema claro/oscuro -->
                                 <Button Command="{Binding AlternarTemaCommand}"
-                                        Classes="nav-pill" Padding="10,5"
+                                        Classes="header-pill" Padding="10,5"
                                         ToolTip.Tip="Cambiar tema claro/oscuro">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconTheme}" Width="13" Height="13"/>
@@ -132,15 +392,15 @@
                                 </Button>
 
                                 <!-- Usuario y Cerrar sesión -->
-                                <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="999" Padding="10,4">
+                                <Border Background="#163646" BorderBrush="#254C60" BorderThickness="1" CornerRadius="999" Padding="10,4">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <PathIcon Data="{StaticResource IconPosUser}" Width="12" Height="12" Foreground="{DynamicResource TextMuted}"/>
-                                        <TextBlock Text="{Binding UsuarioLogueado}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                        <PathIcon Data="{StaticResource IconPosUser}" Width="12" Height="12" Foreground="#5EEAD4"/>
+                                        <TextBlock Text="{Binding UsuarioLogueado}" FontSize="12" FontWeight="SemiBold" Foreground="#F0F7FA" VerticalAlignment="Center"/>
                                         <Button Command="{Binding CerrarSesionCommand}"
-                                                Background="Transparent" Foreground="{DynamicResource DangerText}"
+                                                Background="Transparent" Foreground="#FCA5A5"
                                                 Padding="5,2" CornerRadius="6" ToolTip.Tip="Cerrar sesión">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <PathIcon Data="{StaticResource IconPower}" Width="12" Height="12" Foreground="{DynamicResource DangerText}"/>
+                                                <PathIcon Data="{StaticResource IconPower}" Width="12" Height="12" Foreground="#FCA5A5"/>
                                                 <TextBlock Text="Salir" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                             </StackPanel>
                                         </Button>
@@ -169,6 +429,23 @@
                             </Grid>
                         </Border>
 
+                        <!-- Banner de cola offline (solo visible cuando hay ventas guardadas localmente o conflictos) -->
+                        <Border IsVisible="{Binding HayVentasOfflinePendientes}"
+                                Background="{DynamicResource WarnBg}"
+                                BorderBrush="{DynamicResource WarnBorder}"
+                                BorderThickness="1.5"
+                                CornerRadius="8" Padding="12,8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                <TextBlock Grid.Column="0" Text="{Binding TextoBannerOffline}"
+                                           FontSize="12" FontWeight="Bold" Foreground="{DynamicResource WarnText}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                <Button Grid.Column="1" Content="Sincronizar ahora"
+                                        Command="{Binding SincronizarColaOfflineCommand}"
+                                        IsEnabled="{Binding !SincronizandoColaOffline}"
+                                        Classes="btn-primary" Height="30" Padding="14,0" FontSize="11.5" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
                         <!-- Banner de cobro interrumpido protegido por idempotencia -->
                         <Border IsVisible="{Binding HayCobroPendienteReintento}"
                                 Background="{DynamicResource WarnBg}"
@@ -191,80 +468,79 @@
                             </Grid>
                         </Border>
 
-                        <!-- Fila inferior: Navegación tipo píldora limpia y sin duplicados -->
+                        <!-- Fila inferior: Navegación tipo píldora sobre header petrol -->
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
-                                <Button Classes="nav-pill-active">
+                                <Button Classes="header-pill-active">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <PathIcon Data="{StaticResource IconCart}" Width="13" Height="13" Foreground="{DynamicResource NavActiveFg}"/>
+                                        <PathIcon Data="{StaticResource IconCart}" Width="13" Height="13" Foreground="White"/>
                                         <TextBlock Text="POS / Caja" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavVentas" Command="{Binding AbrirPanelVentasCommand}" Classes="nav-pill">
+                                <Button x:Name="BtnNavVentas" Command="{Binding AbrirPanelVentasCommand}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosReceipt}" Width="13" Height="13"/>
                                         <TextBlock Text="Ventas" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavCaja" Command="{Binding AlternarPanelCajaCommand}" Classes="nav-pill">
+                                <Button x:Name="BtnNavCaja" Command="{Binding AlternarPanelCajaCommand}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosWallet}" Width="13" Height="13"/>
                                         <TextBlock Text="Caja y Arqueos" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavProductos" Command="{Binding AbrirPanelProductosCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavProductos" Command="{Binding AbrirPanelProductosCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconTag}" Width="13" Height="13"/>
                                         <TextBlock Text="Productos" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavStock" Command="{Binding AbrirPanelStockCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavStock" Command="{Binding AbrirPanelStockCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosBox}" Width="13" Height="13"/>
                                         <TextBlock Text="Stock e Inventario" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavClientes" Command="{Binding AbrirPanelClientesCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="nav-pill">
+                                <Button x:Name="BtnNavClientes" Command="{Binding AbrirPanelClientesCommand}" IsVisible="{Binding PuedeGestionOperativa}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosUser}" Width="13" Height="13"/>
                                         <TextBlock Text="Clientes" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavDashboard" Command="{Binding AbrirPanelDashboardCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
+                                <Button x:Name="BtnNavDashboard" Command="{Binding AbrirPanelDashboardCommand}" IsVisible="{Binding EsAdmin}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosChart}" Width="13" Height="13"/>
                                         <TextBlock Text="Dashboard" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavConfiguracion" Command="{Binding AbrirPanelMantenimientoCommand}" IsVisible="{Binding EsAdmin}" Classes="nav-pill">
+                                <Button x:Name="BtnNavConfiguracion" Command="{Binding AbrirPanelMantenimientoCommand}" IsVisible="{Binding EsAdmin}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosBackup}" Width="13" Height="13"/>
                                         <TextBlock Text="Configuración" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="BtnNavMiPin" Command="{Binding AbrirMiPinSupervisorCommand}" IsVisible="{Binding EsSupervisor}" Classes="nav-pill">
+                                <Button x:Name="BtnNavMiPin" Command="{Binding AbrirMiPinSupervisorCommand}" IsVisible="{Binding EsSupervisor}" Classes="header-pill">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconShield}" Width="13" Height="13"/>
                                         <TextBlock Text="Mi PIN" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Menú desplegable Gestión para módulos administrativos -->
-                                <Button x:Name="BtnNavMas" Classes="nav-pill" IsVisible="{Binding PuedeGestionOperativa}">
+                                <!-- Menú desplegable Gestión -->
+                                <Button x:Name="BtnNavMas" Classes="header-pill" IsVisible="{Binding PuedeGestionOperativa}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconPosGrid}" Width="13" Height="13"/>
                                         <TextBlock Text="Más ▾" VerticalAlignment="Center"/>
                                     </StackPanel>
                                     <Button.Flyout>
                                         <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                            <MenuItem Header="Categorías" Command="{Binding AbrirPanelCategoriasCommand}"/>
+                                            <MenuItem Header="Promociones y Tarjetas" Command="{Binding AbrirPanelTarjetasCommand}"/>
                                             <MenuItem Header="Compras y Proveedores" Command="{Binding AbrirPanelComprasCommand}"/>
                                             <Separator IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="{Binding TextoBotonReportes}" Command="{Binding AbrirPanelReportesCommand}" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Auditoría y Antifraude" Command="{Binding AbrirPanelAuditoriaCommand}" CommandParameter="ANTIFRAUDE" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Usuarios y Roles" Command="{Binding AbrirPanelUsuariosCommand}" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Facturación ARCA / AFIP" Command="{Binding AbrirPanelFiscalCommand}" IsVisible="{Binding EsAdmin}"/>
-                                            <MenuItem Header="Tarjetas y Promociones" Command="{Binding AbrirPanelTarjetasCommand}" IsVisible="{Binding EsAdmin}"/>
                                         </MenuFlyout>
                                     </Button.Flyout>
                                 </Button>
@@ -273,7 +549,7 @@
                             <!-- Chip de Tickets en Espera -->
                             <Button Grid.Column="1"
                                     Command="{Binding AlternarPanelTicketsEnEsperaCommand}"
-                                    Classes="nav-pill"
+                                    Classes="header-pill"
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <PathIcon Data="{StaticResource IconPause}" Width="11" Height="11"/>
@@ -284,8 +560,8 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 2. Área principal POS: Izquierda (Carrito + Ítems Rápidos) | Derecha (Checkout 3C) -->
-                <Grid Grid.Row="1" ColumnDefinitions="*,395" ColumnSpacing="16" Margin="16,14,16,10">
+                <!-- 2. Área principal POS: Izquierda (Carrito + Ítems Rápidos) | Derecha (Checkout Propuesta D) -->
+                <Grid Grid.Row="1" ColumnDefinitions="*,405" ColumnSpacing="16" Margin="16,14,16,10">
 
                     <!-- Izquierda: Buscador + Carrito + Ítems Rápidos -->
                     <Border Grid.Column="0" Classes="card" Padding="16">
@@ -316,7 +592,7 @@
                                 </Button>
                             </Grid>
 
-                            <!-- Sugerencias de búsqueda rápida (navegable con ↑ ↓ Enter) -->
+                            <!-- Sugerencias de búsqueda rápida -->
                             <Border Grid.Row="1"
                                     IsVisible="{Binding MostrarSugerenciasPos}"
                                     Background="{DynamicResource BgSurfaceAlt}"
@@ -357,13 +633,13 @@
                                 </Border>
 
                                 <Grid Grid.Row="1">
-                                    <!-- Estado vacío ergonómico cuando no hay ítems -->
+                                    <!-- Estado vacío ergonómico -->
                                     <StackPanel IsVisible="{Binding CarritoEstaVacio}"
                                                 VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="20">
                                         <Border Width="56" Height="56" CornerRadius="16"
-                                                Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                                Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource AccentSoftBorder}" BorderThickness="1"
                                                 HorizontalAlignment="Center">
-                                            <PathIcon Data="{StaticResource IconPosBarcode}" Width="26" Height="26" Foreground="{DynamicResource TextMuted}"/>
+                                            <PathIcon Data="{StaticResource IconPosBarcode}" Width="26" Height="26" Foreground="{DynamicResource AccentPrimary}"/>
                                         </Border>
                                         <TextBlock Text="Caja lista para escanear" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Pasá un código de barras por el lector o buscá por nombre" FontSize="12.5" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
@@ -385,86 +661,117 @@
 
                                     <ScrollViewer IsVisible="{Binding !CarritoEstaVacio}" IsEnabled="{Binding PuedeEditarPos}">
                                         <ItemsControl ItemsSource="{Binding Carrito}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:CartItemViewModel">
-                                                <Border Classes="table-row" Padding="10,10">
-                                                    <Grid ColumnDefinitions="*,112,88,70,98,32" ColumnSpacing="6">
-                                                        <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:CartItemViewModel">
+                                                    <Border Classes="table-row" Padding="10,10">
+                                                        <Grid ColumnDefinitions="*,112,88,70,98,32" ColumnSpacing="6">
+                                                            <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="13.5" FontWeight="Medium" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
 
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                            <Button Content="−"
-                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestarCantidadCommand}"
-                                                                    CommandParameter="{Binding}"
-                                                                    Classes="btn-secondary" Width="28" Height="28" Padding="0"
-                                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold"/>
-                                                            <TextBlock Text="{Binding Cantidad, StringFormat='{}{0:0.###}'}"
-                                                                       FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="Bold"
-                                                                       Foreground="{DynamicResource TextPrimary}" MinWidth="28" TextAlignment="Center" VerticalAlignment="Center"/>
-                                                            <Button Content="+"
-                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SumarCantidadCommand}"
-                                                                    CommandParameter="{Binding}"
-                                                                    Classes="btn-secondary" Width="28" Height="28" Padding="0"
-                                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold"/>
-                                                        </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                                <Button Content="−"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).RestarCantidadCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Classes="btn-secondary" Width="28" Height="28" Padding="0"
+                                                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold"/>
+                                                                <TextBlock Text="{Binding Cantidad, StringFormat='{}{0:0.###}'}"
+                                                                           FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource TextPrimary}" MinWidth="28" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                                <Button Content="+"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SumarCantidadCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Classes="btn-secondary" Width="28" Height="28" Padding="0"
+                                                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" FontWeight="Bold"/>
+                                                            </StackPanel>
 
-                                                        <TextBlock Grid.Column="2" Text="{Binding PrecioUnitario, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                        <TextBox Grid.Column="3" Text="{Binding DescuentoTexto}" Height="28" MinWidth="0" Padding="6,2" FontSize="12" HorizontalContentAlignment="Right" VerticalContentAlignment="Center"/>
-                                                        <TextBlock Grid.Column="4" Text="{Binding Subtotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="5"
-                                                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).QuitarItemCommand}"
-                                                                CommandParameter="{Binding}"
-                                                                Classes="btn-danger" Width="30" Height="30" Padding="0"
-                                                                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                                                ToolTip.Tip="Quitar del carrito">
-                                                            <PathIcon Data="{StaticResource IconPosTrash}" Width="14" Height="14"/>
-                                                        </Button>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
+                                                            <TextBlock Grid.Column="2" Text="{Binding PrecioUnitario, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <TextBox Grid.Column="3" Text="{Binding DescuentoTexto}" Height="28" MinWidth="0" Padding="6,2" FontSize="12" HorizontalContentAlignment="Right" VerticalContentAlignment="Center"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding Subtotal, StringFormat='${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <Button Grid.Column="5"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).QuitarItemCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Classes="btn-danger" Width="30" Height="30" Padding="0"
+                                                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                                                    ToolTip.Tip="Quitar del carrito">
+                                                                <PathIcon Data="{StaticResource IconPosTrash}" Width="14" Height="14"/>
+                                                            </Button>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>
                                 </Grid>
                             </Grid>
 
-                            <!-- Resumen de líneas del carrito -->
+                            <!-- Resumen de líneas del carrito + badge de combos aplicados -->
                             <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="4,8,4,0">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Text="{Binding Carrito.Count, StringFormat='{}{0} ítem(s) en carrito'}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding SubtotalVenta, StringFormat='Subtotal: ${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                                </Grid>
+                                <StackPanel Spacing="5">
+                                    <Border IsVisible="{Binding HayCombosAplicadosEnPos}"
+                                            Background="{DynamicResource SuccessBg}" BorderBrush="{DynamicResource SuccessBorder}" BorderThickness="1"
+                                            CornerRadius="7" Padding="10,5">
+                                        <TextBlock Text="{Binding ResumenCombosPosTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessText}" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Grid.Column="0" Text="{Binding Carrito.Count, StringFormat='{}{0} ítem(s) en carrito'}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding SubtotalVenta, StringFormat='Subtotal: ${0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </StackPanel>
                             </Border>
 
-                            <!-- Tira de Ítems Rápidos adaptativa (Claro / Oscuro) -->
-                            <StackPanel Grid.Row="4" Spacing="6" Margin="0,2,0,0" IsEnabled="{Binding PuedeEditarPos}">
+                            <!-- Tira de Ítems Rápidos configurable desde Operación de Piso (se oculta si queda vacía) -->
+                            <StackPanel Grid.Row="4" Spacing="6" Margin="0,2,0,0"
+                                        IsVisible="{Binding HayAccesosRapidosPos}"
+                                        IsEnabled="{Binding PuedeEditarPos}">
                                 <TextBlock Text="ACCESOS RÁPIDOS (SIN CÓDIGO)" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}"/>
-                                <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
-                                    <Button Content="Panadería" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Pan" Classes="quick-item" Background="{DynamicResource QuickAmberBg}" BorderBrush="{DynamicResource QuickAmberBorder}" Foreground="{DynamicResource QuickAmberFg}"/>
-                                    <Button Content="Verdulería" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Verdura" Classes="quick-item" Background="{DynamicResource QuickGreenBg}" BorderBrush="{DynamicResource QuickGreenBorder}" Foreground="{DynamicResource QuickGreenFg}"/>
-                                    <Button Content="Bolsa" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Bolsa" Classes="quick-item" Background="{DynamicResource QuickBlueBg}" BorderBrush="{DynamicResource QuickBlueBorder}" Foreground="{DynamicResource QuickBlueFg}"/>
-                                    <Button Content="Hielo" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Hielo" Classes="quick-item" Background="{DynamicResource QuickCyanBg}" BorderBrush="{DynamicResource QuickCyanBorder}" Foreground="{DynamicResource QuickCyanFg}"/>
-                                    <Button Content="Carnicería" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Carne" Classes="quick-item" Background="{DynamicResource QuickRedBg}" BorderBrush="{DynamicResource QuickRedBorder}" Foreground="{DynamicResource QuickRedFg}"/>
-                                    <Button Content="Bebidas" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Bebida" Classes="quick-item" Background="{DynamicResource QuickPurpleBg}" BorderBrush="{DynamicResource QuickPurpleBorder}" Foreground="{DynamicResource QuickPurpleFg}"/>
-                                </WrapPanel>
+                                <ItemsControl ItemsSource="{Binding AccesosRapidosPos}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AccesoRapidoPosItem">
+                                            <Button Content="{Binding Etiqueta}"
+                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).BuscarItemRapidoCommand}"
+                                                    CommandParameter="{Binding Filtro}"
+                                                    Classes="quick-item"
+                                                    Background="{DynamicResource QuickAmberBg}"
+                                                    BorderBrush="{DynamicResource QuickAmberBorder}"
+                                                    Foreground="{DynamicResource QuickAmberFg}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
                         </Grid>
                     </Border>
 
-                    <!-- Derecha: Panel de Checkout estilo 3C -->
+                    <!-- Derecha: Panel de Checkout Propuesta D -->
                     <Border Grid.Column="1" Classes="card" Padding="16">
                         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
 
-                            <!-- Tarjeta TOTAL A PAGAR adaptativa (Claro / Oscuro) -->
+                            <!-- Tarjeta TOTAL A PAGAR con Vuelto integrado (sin barra amarilla estridente) -->
                             <Border Grid.Row="0" Background="{DynamicResource TotalCardBg}" BorderBrush="{DynamicResource TotalCardBorder}" BorderThickness="1.5" CornerRadius="13" Padding="16,14">
-                                <StackPanel Spacing="3">
+                                <StackPanel Spacing="4">
                                     <Grid ColumnDefinitions="*,Auto">
-                                        <TextBlock Grid.Column="0" Text="TOTAL A PAGAR" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.2" Foreground="#94A3B8"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding Carrito.Count, StringFormat='{}{0} u.'}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="#6EE7B7"/>
+                                        <TextBlock Grid.Column="0" Text="TOTAL A PAGAR" FontSize="10.5" FontWeight="Bold" LetterSpacing="1.2" Foreground="#8AA8B8"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Carrito.Count, StringFormat='{}{0} u.'}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TotalAccentFg}"/>
                                     </Grid>
                                     <TextBlock Text="{Binding TotalVenta, StringFormat='$ {0:N2}'}"
                                                FontFamily="{StaticResource MonoFont}" FontSize="35" FontWeight="Bold" Foreground="#FFFFFF"/>
                                     <TextBlock Text="{Binding SubtotalVenta, StringFormat='Subtotal: ${0:N2}'}"
-                                               FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="#94A3B8"/>
+                                               FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="#8AA8B8"/>
+
+                                    <!-- Vuelto integrado en el card petrol (visible cuando se cobra en efectivo o pago mixto con vuelto) -->
+                                    <Border IsVisible="{Binding EsEfectivo}"
+                                            BorderBrush="#1E4659" BorderThickness="0,1,0,0"
+                                            Padding="0,8,0,0" Margin="0,4,0,0">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="VUELTO" FontSize="11" FontWeight="Bold" LetterSpacing="1" Foreground="#9BB8C7" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Vuelto, StringFormat='$ {0:N2}'}"
+                                                       FontFamily="{StaticResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TotalAccentFg}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
                                 </StackPanel>
                             </Border>
 
@@ -472,71 +779,111 @@
                             <ScrollViewer Grid.Row="1" IsEnabled="{Binding PuedeEditarPos}">
                                 <StackPanel Spacing="11" VerticalAlignment="Top">
 
-                                    <!-- Cliente + Lista de precios -->
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="CLIENTE" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}"/>
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                            <ComboBox Grid.Column="0"
-                                                      ItemsSource="{Binding ClientesPos}"
-                                                      SelectedItem="{Binding ClientePosSeleccionado}"
-                                                      HorizontalAlignment="Stretch">
+                                    <!-- Cliente compacto con revelación progresiva + Lista de precios solo si hay >1 -->
+                                    <StackPanel Spacing="6">
+                                        <!-- Resumen compacto de cliente cuando es Consumidor Final y no está expandido -->
+                                        <Border IsVisible="{Binding !MostrarSelectorClienteExpandidoPos}"
+                                                Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1"
+                                                CornerRadius="8" Padding="10,6">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                    <PathIcon Data="{StaticResource IconPosUser}" Width="12" Height="12" Foreground="{DynamicResource TextMuted}"/>
+                                                    <TextBlock Text="{Binding ClientePosResumenTexto}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="Cambiar" Command="{Binding AlternarSelectorClientePosCommand}"
+                                                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource AccentPrimary}"
+                                                        FontSize="11.5" FontWeight="SemiBold" Padding="6,2"/>
+                                            </Grid>
+                                        </Border>
+
+                                        <!-- Selector completo de cliente (auto-visible en Cta. Cte., tope ARCA o al tocar Cambiar) -->
+                                        <StackPanel Spacing="4" IsVisible="{Binding MostrarSelectorClienteExpandidoPos}">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Grid.Column="0" Text="CLIENTE" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                                <Button Grid.Column="1" Content="Ocultar" Command="{Binding AlternarSelectorClientePosCommand}"
+                                                        IsVisible="{Binding !EsMedioCtaCte}"
+                                                        Background="Transparent" BorderThickness="0" Foreground="{DynamicResource TextMuted}"
+                                                        FontSize="10.5" Padding="4,0"/>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                                                <ComboBox Grid.Column="0"
+                                                          ItemsSource="{Binding ClientesPos}"
+                                                          SelectedItem="{Binding ClientePosSeleccionado}"
+                                                          HorizontalAlignment="Stretch" Height="34">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="svc:ClienteDto">
+                                                            <TextBlock Text="{Binding EtiquetaPos}" TextTrimming="CharacterEllipsis"/>
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <Button Grid.Column="1" Command="{Binding RefrescarClientesPosCommand}" Classes="btn-secondary" Width="32" Height="34" Padding="0" HorizontalContentAlignment="Center" ToolTip.Tip="Actualizar clientes">
+                                                    <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13"/>
+                                                </Button>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <!-- Lista de precios solo visible si el comercio configuró más de 1 lista -->
+                                        <StackPanel Spacing="4" IsVisible="{Binding MostrarSelectorListaPreciosPos}">
+                                            <TextBlock Text="LISTA DE PRECIOS" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}"/>
+                                            <ComboBox ItemsSource="{Binding ListasPrecios}"
+                                                      SelectedItem="{Binding ListaPrecioPosSeleccionada}"
+                                                      HorizontalAlignment="Stretch" Height="34" FontSize="12"
+                                                      ToolTip.Tip="Lista de precios aplicada a la venta">
                                                 <ComboBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="svc:ClienteDto">
+                                                    <DataTemplate x:DataType="svc:ListaPrecioDto">
                                                         <TextBlock Text="{Binding EtiquetaPos}" TextTrimming="CharacterEllipsis"/>
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
-                                            <Button Grid.Column="1" Command="{Binding RefrescarClientesPosCommand}" Classes="btn-secondary" Width="34" Height="34" Padding="0" HorizontalContentAlignment="Center" ToolTip.Tip="Actualizar clientes">
-                                                <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14"/>
-                                            </Button>
-                                        </Grid>
+                                        </StackPanel>
                                     </StackPanel>
 
-                                    <!-- Medios de pago en tiles con estado .active brillante -->
+                                    <!-- Medios de pago sobrios (inactivos neutros, activo en Teal) + Pago Mixto en 6ta celda -->
                                     <StackPanel x:Name="PanelMediosPagoPos" Spacing="6">
                                         <Grid ColumnDefinitions="*,Auto">
                                             <TextBlock Grid.Column="0" Text="MEDIO DE PAGO" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="1" Text="{Binding MedioPagoSeleccionado.Nombre}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
                                         </Grid>
+
                                         <UniformGrid Columns="3" Rows="2" RowSpacing="6" ColumnSpacing="6">
                                             <Button Command="{Binding SeleccionarMedioPagoCommand}" CommandParameter="EFECTIVO" Classes="pay-tile pay-efectivo" Classes.active="{Binding EsMedioEfectivo}">
                                                 <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource IconPosCash}" Width="17" Height="17" HorizontalAlignment="Center"/>
+                                                    <PathIcon Data="{StaticResource IconPosCash}" Width="16" Height="16" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Efectivo" FontSize="11" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding SeleccionarMedioPagoCommand}" CommandParameter="DEBITO" Classes="pay-tile pay-debito" Classes.active="{Binding EsMedioDebito}">
                                                 <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource IconPosCard}" Width="17" Height="17" HorizontalAlignment="Center"/>
+                                                    <PathIcon Data="{StaticResource IconPosCard}" Width="16" Height="16" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Débito" FontSize="11" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding SeleccionarMedioPagoCommand}" CommandParameter="CREDITO" Classes="pay-tile pay-credito" Classes.active="{Binding EsMedioCredito}">
                                                 <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource IconPosCard}" Width="17" Height="17" HorizontalAlignment="Center"/>
+                                                    <PathIcon Data="{StaticResource IconPosCard}" Width="16" Height="16" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Crédito" FontSize="11" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding SeleccionarMedioPagoCommand}" CommandParameter="QR" Classes="pay-tile pay-qr" Classes.active="{Binding EsMedioQr}">
                                                 <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource IconPosQr}" Width="17" Height="17" HorizontalAlignment="Center"/>
+                                                    <PathIcon Data="{StaticResource IconPosQr}" Width="16" Height="16" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="QR / Transf." FontSize="11" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Command="{Binding SeleccionarMedioPagoCommand}" CommandParameter="CTACTE" Classes="pay-tile pay-ctacte" Classes.active="{Binding EsMedioCtaCte}">
                                                 <StackPanel Spacing="4" HorizontalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource IconPosUser}" Width="17" Height="17" HorizontalAlignment="Center"/>
+                                                    <PathIcon Data="{StaticResource IconPosUser}" Width="16" Height="16" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Cta. Cte." FontSize="11" HorizontalAlignment="Center"/>
                                                 </StackPanel>
                                             </Button>
-                                            <ComboBox ItemsSource="{Binding ListasPrecios}" SelectedItem="{Binding ListaPrecioPosSeleccionada}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" FontSize="11" ToolTip.Tip="Lista de precios">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate x:DataType="svc:ListaPrecioDto">
-                                                        <TextBlock Text="{Binding EtiquetaPos}" FontSize="11"/>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
+                                            <Button Command="{Binding AlternarPagoMixtoPosCommand}" Classes="pay-tile" Classes.active="{Binding MostrarPagoMixtoPos}">
+                                                <StackPanel Spacing="4" HorizontalAlignment="Center">
+                                                    <PathIcon Data="{StaticResource IconPosWallet}" Width="16" Height="16" HorizontalAlignment="Center"/>
+                                                    <TextBlock Text="+ Mixto" FontSize="11" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
                                         </UniformGrid>
+
                                         <!-- Selector de Tarjeta / Billetera y Promo vigente -->
                                         <StackPanel Spacing="5" Margin="0,6,0,0" IsVisible="{Binding HayTarjetasParaMedioActual}">
                                             <TextBlock Text="Tarjeta / Billetera" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"/>
@@ -550,14 +897,14 @@
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
                                             <Border IsVisible="{Binding TienePromoTarjetaActiva}"
-                                                    Background="#14532D" BorderBrush="#22C55E" BorderThickness="1"
+                                                    Background="{DynamicResource SuccessBg}" BorderBrush="{DynamicResource SuccessBorder}" BorderThickness="1"
                                                     CornerRadius="6" Padding="8,4">
-                                                <TextBlock Text="{Binding PromoTarjetaActivaTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="#BBF7D0"/>
+                                                <TextBlock Text="{Binding PromoTarjetaActivaTexto}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessText}"/>
                                             </Border>
                                         </StackPanel>
 
-                                        <!-- Cobro QR Dinámico Mercado Pago -->
-                                        <Border IsVisible="{Binding EsMedioQr}" Margin="0,6,0,0"
+                                        <!-- Cobro QR Dinámico Mercado Pago (solo visible si MP está habilitado) -->
+                                        <Border IsVisible="{Binding MostrarBloqueQrMpPos}" Margin="0,6,0,0"
                                                 Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}"
                                                 BorderThickness="1" CornerRadius="8" Padding="8">
                                             <StackPanel Spacing="6">
@@ -570,11 +917,8 @@
                                         </Border>
                                     </StackPanel>
 
-                                    <!-- Botones discretos: + Descuento y + Pago mixto -->
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
-                                        <Button Grid.Column="0" Content="+ Descuento" Command="{Binding AlternarDescuentoPosCommand}" Classes="btn-secondary" Height="30" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-                                        <Button Grid.Column="1" Content="+ Pago mixto" Command="{Binding AlternarPagoMixtoPosCommand}" Classes="btn-secondary" Height="30" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-                                    </Grid>
+                                    <!-- Botón discreto de descuento general -->
+                                    <Button Content="+ Descuento general" Command="{Binding AlternarDescuentoPosCommand}" Classes="btn-secondary" Height="30" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
 
                                     <!-- Sección Descuento (desplegable) -->
                                     <Border IsVisible="{Binding MostrarDescuentoPos}" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10">
@@ -614,7 +958,7 @@
                                         </StackPanel>
                                     </Border>
 
-                                    <!-- Billetes rápidos + Efectivo recibido + Vuelto en Ámbar -->
+                                    <!-- Billetes rápidos + Efectivo recibido -->
                                     <StackPanel Spacing="6" IsVisible="{Binding EsEfectivo}">
                                         <TextBlock Text="BILLETES RÁPIDOS" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource TextMuted}"/>
                                         <UniformGrid Columns="3" Rows="2" RowSpacing="5" ColumnSpacing="5">
@@ -628,14 +972,6 @@
 
                                         <TextBlock Text="EFECTIVO RECIBIDO" FontSize="10.5" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
                                         <TextBox Text="{Binding MontoRecibidoTexto}" PlaceholderText="$ 0,00" FontFamily="{StaticResource MonoFont}" FontSize="16" FontWeight="Bold" Height="38" VerticalContentAlignment="Center"/>
-
-                                        <!-- Barra de VUELTO en Ámbar (3C) -->
-                                        <Border Background="#FACC15" CornerRadius="10" Padding="14,10" Margin="0,2,0,0">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Grid.Column="0" Text="VUELTO:" FontSize="12.5" FontWeight="Bold" LetterSpacing="0.6" Foreground="#422006" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding Vuelto, StringFormat='$ {0:N2}'}" FontFamily="{StaticResource MonoFont}" FontSize="20" FontWeight="Bold" Foreground="#422006" VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </Border>
                                     </StackPanel>
 
                                     <!-- Panel desplegable de Tickets en Espera -->
@@ -658,7 +994,7 @@
                                 </StackPanel>
                             </ScrollViewer>
 
-                            <!-- Pie del Checkout: Acciones rápidas + Botón COBRAR gigante -->
+                            <!-- Pie del Checkout: Acciones rápidas + Botón COBRAR -->
                             <StackPanel Grid.Row="2" Spacing="8">
                                 <Border IsVisible="{Binding MostrarAdvertenciaTopeDniArca}"
                                         Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnBorder}"
@@ -666,26 +1002,26 @@
                                     <TextBlock Text="{Binding TextoAdvertenciaTopeDniArca}"
                                                FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" TextWrapping="Wrap"/>
                                 </Border>
-                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" IsEnabled="{Binding PuedeEditarPos}">
-                                    <Button Grid.Column="0" Command="{Binding LeerPesoBalanzaEnPosCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                <UniformGrid Rows="1" ColumnSpacing="6" IsEnabled="{Binding PuedeEditarPos}">
+                                    <Button IsVisible="{Binding MostrarBotonBalanzaPos}" Command="{Binding LeerPesoBalanzaEnPosCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <PathIcon Data="{StaticResource IconScale}" Width="13" Height="13"/>
                                             <TextBlock Text="Balanza" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button x:Name="BtnEsperaPos" Grid.Column="1" Command="{Binding SuspenderVentaCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                    <Button x:Name="BtnEsperaPos" Command="{Binding SuspenderVentaCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <PathIcon Data="{StaticResource IconPause}" Width="11" Height="11"/>
                                             <TextBlock Text="Espera [F6]" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
-                                    <Button Grid.Column="2" Command="{Binding VaciarCarritoCommand}" Classes="btn-danger" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                                    <Button Command="{Binding VaciarCarritoCommand}" Classes="btn-danger" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <PathIcon Data="{StaticResource IconPosTrash}" Width="12" Height="12"/>
                                             <TextBlock Text="Vaciar" VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Button>
-                                </Grid>
+                                </UniformGrid>
 
                                 <Button x:Name="BtnCobrarPos" Command="{Binding CobrarCommand}"
                                         Classes="btn-primary"
@@ -712,53 +1048,50 @@
                     </Border>
                 </Grid>
 
-            <!-- Barra inferior fija: atajos de teclado + estado -->
-            <Border Grid.Row="2" Background="{DynamicResource BgSurface}"
-                    BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
-                    Padding="20,7">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Border Classes="keycap">
-                                <TextBlock Text="F2" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                            </Border>
-                            <TextBlock Text="Buscar" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <!-- Barra inferior fija: atajos de teclado completos + estado -->
+                <Border Grid.Row="2" Background="{DynamicResource BgSurface}"
+                        BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0"
+                        Padding="20,7">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Classes="keycap"><TextBlock Text="F2" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                <TextBlock Text="Buscar" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Classes="keycap"><TextBlock Text="F3" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                <TextBlock Text="Precio" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Classes="keycap"><TextBlock Text="F6" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                <TextBlock Text="Espera" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Classes="keycap"><TextBlock Text="F8" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                <TextBlock Text="Cobrar" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Classes="keycap"><TextBlock Text="Esc" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/></Border>
+                                <TextBlock Text="Cerrar / Limpiar" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Border Classes="keycap">
-                                <TextBlock Text="F8" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                            </Border>
-                            <TextBlock Text="Cobrar" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal" Spacing="5">
-                            <Border Classes="keycap">
-                                <TextBlock Text="Ctrl+B" FontFamily="{StaticResource MonoFont}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                            </Border>
-                            <TextBlock Text="Panel" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding MensajeEstado}"
-                               IsVisible="{Binding MensajeEstado, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                               FontSize="12" FontWeight="Medium"
-                               Foreground="{DynamicResource TextPrimary}"
-                               HorizontalAlignment="Right" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"/>
-                </Grid>
-            </Border>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding MensajeEstado}"
+                                   IsVisible="{Binding MensajeEstado, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                   FontSize="12" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </Grid>
+                </Border>
             </Grid>
 
-
-
-            <!-- Panel modal de Compras y Proveedores -->
+            <!-- ==================== PANELES MODALES COMPARTIDOS (BACK-OFFICE Y POS) ==================== -->
             <panels:ComprasPanelView/>
 
             <!-- Modal confirmación desactivar producto -->
-            <Border Grid.ColumnSpan="2"
-                    Background="{DynamicResource ModalOverlayBg}"
+            <Border Background="{DynamicResource ModalOverlayBg}"
                     IsVisible="{Binding MostrarConfirmarEliminarProducto}"
                     HorizontalAlignment="Stretch"
                     VerticalAlignment="Stretch"
@@ -806,8 +1139,7 @@
             </Border>
 
             <!-- Modal de Autorización de Supervisor -->
-            <Border Grid.ColumnSpan="2"
-                    Background="{DynamicResource ModalOverlayBg}"
+            <Border Background="{DynamicResource ModalOverlayBg}"
                     IsVisible="{Binding MostrarModalPinSupervisor}"
                     Padding="24" ZIndex="96">
                 <Border Classes="modal-card"
@@ -843,43 +1175,18 @@
                 </Border>
             </Border>
 
-            <!-- Panel modal de Mantenimiento y Backups -->
             <panels:MantenimientoPanelView/>
-
-            <!-- Panel modal de Reportes -->
             <panels:ReportesPanelView/>
-
             <panels:UsuariosPanelView/>
-
-            <!-- Panel modal de Gestión de Caja -->
             <panels:CajaPanelView/>
-
-            <!-- Panel modal de Gestión de Categorías -->
             <panels:CategoriasPanelView/>
-
-            <!-- Panel modal de Gestión de Productos -->
             <panels:ProductosPanelView/>
-
-            <!-- Panel modal de Gestión de Stock -->
             <panels:StockPanelView/>
-
-            <!-- Panel modal de Historial de Ventas -->
             <panels:VentasPanelView/>
-
-            <!-- Panel modal de Clientes y Cuenta Corriente -->
             <panels:ClientesPanelView/>
-            <!-- Panel modal de Facturación Electrónica (ARCA/AFIP) -->
             <panels:FiscalPanelView/>
-            <!-- Panel Dashboard Ejecutivo (Admin) -->
-            <panels:DashboardPanelView/>
-
-            <!-- Panel Admin: Tarjetas, Promociones y Resumen por Tarjeta -->
             <panels:TarjetasPanelView/>
-
-            <!-- Panel Admin: Auditoría y Control Antifraude -->
             <panels:AuditoriaPanelView/>
-
-            <!-- Panel Centro de Guías Interactivas -->
             <panels:GuiaPanelView/>
 
             <!-- Overlay Spotlight de Visita Guiada -->
@@ -887,7 +1194,6 @@
 
             <!-- Modal Consulta Rápida de Precio (F3) -->
             <Border IsVisible="{Binding MostrarModalConsultaPrecio}"
-                    Grid.ColumnSpan="2"
                     Background="{DynamicResource ModalOverlayBg}"
                     Padding="24" ZIndex="60">
                 <Border Classes="modal-card"
@@ -920,9 +1226,9 @@
                                 BorderThickness="1" CornerRadius="14" Padding="22,20">
                             <StackPanel Spacing="6" HorizontalAlignment="Center">
                                 <TextBlock Text="{Binding ConsultaPrecioNombre}" FontSize="16" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" TextAlignment="Center"/>
-                                <TextBlock Text="{Binding ConsultaPrecioCodigo}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center"/>
-                                <TextBlock Text="{Binding ConsultaPrecioValor}" FontFamily="{StaticResource MonoFont}" FontSize="42" FontWeight="Bold" Foreground="#34D399" HorizontalAlignment="Center" Margin="0,6,0,2"/>
-                                <TextBlock Text="{Binding ConsultaPrecioDetalle}" FontSize="12" Foreground="#CBD5E1" HorizontalAlignment="Center"/>
+                                <TextBlock Text="{Binding ConsultaPrecioCodigo}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="#8AA8B8" HorizontalAlignment="Center"/>
+                                <TextBlock Text="{Binding ConsultaPrecioValor}" FontFamily="{StaticResource MonoFont}" FontSize="42" FontWeight="Bold" Foreground="{DynamicResource TotalAccentFg}" HorizontalAlignment="Center" Margin="0,6,0,2"/>
+                                <TextBlock Text="{Binding ConsultaPrecioDetalle}" FontSize="12" Foreground="#CBDCE4" HorizontalAlignment="Center"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -931,7 +1237,6 @@
 
             <!-- Notificaciones Toast flotantes -->
             <ItemsControl ItemsSource="{Binding Toasts}"
-                          Grid.Column="1"
                           HorizontalAlignment="Right"
                           VerticalAlignment="Top"
                           Margin="0,16,18,0"

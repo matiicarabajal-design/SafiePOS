@@ -3,7 +3,15 @@ namespace SupermercadoERP.Application.Compras;
 public record CompraItemDto(
     long ProductoId,
     decimal Cantidad,
-    decimal CostoUnitario
+    decimal CostoUnitario,
+    decimal? NuevoPrecioVenta = null
+);
+
+public record AlertaMargenCompraDto(
+    long ProductoId,
+    string Descripcion,
+    decimal CostoNuevo,
+    decimal PrecioVentaActual
 );
 
 public record RegistrarCompraDto(

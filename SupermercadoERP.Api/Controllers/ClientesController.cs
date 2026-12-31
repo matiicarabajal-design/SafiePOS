@@ -116,6 +116,13 @@ public class ClientesController : ControllerBase
         return Ok(movs);
     }
 
+    [HttpGet("{id:long}/comprobantes-pendientes")]
+    public async Task<IActionResult> ObtenerComprobantesPendientes(long id)
+    {
+        var pend = await _repository.ObtenerComprobantesPendientesAsync(id);
+        return Ok(pend);
+    }
+
     [Authorize(Roles = "ADMIN,SUPERVISOR")]
     [HttpPost("{id:long}/pagos")]
     public async Task<IActionResult> RegistrarPago(long id, [FromBody] RegistrarPagoClienteRequestDto dto)
@@ -135,7 +142,8 @@ public class ClientesController : ControllerBase
                 Monto: dto.Monto,
                 MedioPagoId: dto.MedioPagoId,
                 CajaId: dto.CajaId,
-                Descripcion: dto.Descripcion
+                Descripcion: dto.Descripcion,
+                Imputaciones: dto.Imputaciones
             ));
             return StatusCode(StatusCodes.Status201Created, res);
         }

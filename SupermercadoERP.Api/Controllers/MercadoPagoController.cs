@@ -16,7 +16,7 @@ public class MercadoPagoController : ControllerBase
         _service = service;
     }
 
-    public record CrearOrdenQrRequest(decimal Monto, string? Titulo = null);
+    public record CrearOrdenQrRequest(decimal Monto, string? Titulo = null, string? ExternalPosId = null);
 
     [HttpGet("config")]
     [Authorize(Roles = "ADMIN")]
@@ -35,7 +35,7 @@ public class MercadoPagoController : ControllerBase
     public async Task<ActionResult<OrdenQrMercadoPagoResultado>> CrearOrdenQr(
         [FromBody] CrearOrdenQrRequest req, CancellationToken ct)
     {
-        var res = await _service.CrearOrdenQrAsync(req.Monto, req.Titulo, ct);
+        var res = await _service.CrearOrdenQrAsync(req.Monto, req.Titulo, ct, req.ExternalPosId);
         return Ok(res);
     }
 

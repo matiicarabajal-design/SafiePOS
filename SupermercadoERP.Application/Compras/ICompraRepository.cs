@@ -4,4 +4,5 @@ public interface ICompraRepository
 {
     Task<List<CompraResumenDto>> ObtenerRecientesAsync(int limite = 50);
     Task<long> RegistrarCompraAsync(RegistrarCompraDto dto);
+    Task<List<AlertaMargenCompraDto>> EvaluarAlertasMargenAsync(IEnumerable<long> productoIds);
 }

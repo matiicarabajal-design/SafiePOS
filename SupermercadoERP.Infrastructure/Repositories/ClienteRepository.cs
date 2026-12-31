@@ -215,6 +215,45 @@ public class ClienteRepository : IClienteRepository
         return lista;
     }
 
+    public async Task<List<ComprobantePendienteClienteDto>> ObtenerComprobantesPendientesAsync(long clienteId)
+    {
+        var lista = new List<ComprobantePendienteClienteDto>();
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT v.id,
+                   v.creado_en,
+                   v.total,
+                   COALESCE((SELECT SUM(p.monto) FROM pagos p WHERE p.venta_id = v.id AND p.medio_pago_id = 6), v.saldo_pendiente_cc) AS monto_fiado,
+                   v.saldo_pendiente_cc
+            FROM ventas v
+            WHERE v.cliente_id = @cid
+              AND v.estado = 'COMPLETADA'
+              AND v.saldo_pendiente_cc > 0
+            ORDER BY v.creado_en ASC, v.id ASC;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("cid", clienteId);
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var montoFiado = r.GetDecimal(3);
+            var saldoPend = r.GetDecimal(4);
+            var estado = saldoPend >= montoFiado ? "PENDIENTE" : "PARCIAL";
+            lista.Add(new ComprobantePendienteClienteDto(
+                r.GetInt64(0),
+                r.GetFieldValue<DateTimeOffset>(1),
+                r.GetDecimal(2),
+                montoFiado,
+                saldoPend,
+                estado));
+        }
+
+        return lista;
+    }
+
     public async Task<MovimientoClienteResultadoDto> RegistrarPagoAsync(RegistrarPagoClienteDto dto)
     {
         if (dto.MedioPagoId == 6)
@@ -289,6 +328,105 @@ public class ClienteRepository : IClienteRepository
             cmdIns.Parameters.AddWithValue("saldo_posterior", saldoPosterior);
             cmdIns.Parameters.AddWithValue("descripcion", descripcion);
             movId = Convert.ToInt64(await cmdIns.ExecuteScalarAsync());
+        }
+
+        // Imputación por comprobante: explícita (si el usuario eligió facturas) o FIFO automático por defecto
+        var imputaciones = dto.Imputaciones?.Where(i => i.Monto > 0m).ToList();
+        if (imputaciones is { Count: > 0 })
+        {
+            var sumaImp = imputaciones.Sum(i => i.Monto);
+            if (sumaImp > dto.Monto)
+                throw new InvalidOperationException($"La suma imputada (${sumaImp:N2}) supera el monto del pago (${dto.Monto:N2}).");
+
+            foreach (var imp in imputaciones.GroupBy(i => i.VentaId).Select(g => new { VentaId = g.Key, Monto = g.Sum(x => x.Monto) }))
+            {
+                await using var cmdLockV = new NpgsqlCommand("""
+                    SELECT cliente_id, estado, saldo_pendiente_cc
+                    FROM ventas
+                    WHERE id = @vid
+                    FOR UPDATE;
+                    """, conn, tx);
+                cmdLockV.Parameters.AddWithValue("vid", imp.VentaId);
+                await using var rv = await cmdLockV.ExecuteReaderAsync();
+                if (!await rv.ReadAsync())
+                    throw new InvalidOperationException($"No existe la venta #{imp.VentaId} para imputar.");
+                var vCliId = rv.IsDBNull(0) ? (long?)null : rv.GetInt64(0);
+                var vEstado = rv.GetString(1);
+                var vSaldo = rv.GetDecimal(2);
+                await rv.DisposeAsync();
+
+                if (vCliId != dto.ClienteId)
+                    throw new InvalidOperationException($"La venta #{imp.VentaId} no pertenece al cliente #{dto.ClienteId}.");
+                if (!string.Equals(vEstado, "COMPLETADA", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"La venta #{imp.VentaId} no está completada y no puede imputarse.");
+                if (imp.Monto > vSaldo)
+                    throw new InvalidOperationException($"El monto imputado (${imp.Monto:N2}) supera el saldo pendiente de la venta #{imp.VentaId} (${vSaldo:N2}).");
+
+                await using (var cmdUpdV = new NpgsqlCommand("""
+                    UPDATE ventas SET saldo_pendiente_cc = saldo_pendiente_cc - @m WHERE id = @vid;
+                    """, conn, tx))
+                {
+                    cmdUpdV.Parameters.AddWithValue("m", imp.Monto);
+                    cmdUpdV.Parameters.AddWithValue("vid", imp.VentaId);
+                    await cmdUpdV.ExecuteNonQueryAsync();
+                }
+
+                await using var cmdImp = new NpgsqlCommand("""
+                    INSERT INTO cliente_imputaciones (cliente_id, movimiento_pago_id, venta_id, monto_imputado)
+                    VALUES (@cid, @mid, @vid, @m);
+                    """, conn, tx);
+                cmdImp.Parameters.AddWithValue("cid", dto.ClienteId);
+                cmdImp.Parameters.AddWithValue("mid", movId);
+                cmdImp.Parameters.AddWithValue("vid", imp.VentaId);
+                cmdImp.Parameters.AddWithValue("m", imp.Monto);
+                await cmdImp.ExecuteNonQueryAsync();
+            }
+        }
+        else
+        {
+            // FIFO automático a las ventas fiadas más antiguas con saldo pendiente
+            var pendientes = new List<(long VentaId, decimal Saldo)>();
+            await using (var cmdPend = new NpgsqlCommand("""
+                SELECT id, saldo_pendiente_cc
+                FROM ventas
+                WHERE cliente_id = @cid AND estado = 'COMPLETADA' AND saldo_pendiente_cc > 0
+                ORDER BY creado_en ASC, id ASC
+                FOR UPDATE;
+                """, conn, tx))
+            {
+                cmdPend.Parameters.AddWithValue("cid", dto.ClienteId);
+                await using var rp = await cmdPend.ExecuteReaderAsync();
+                while (await rp.ReadAsync())
+                    pendientes.Add((rp.GetInt64(0), rp.GetDecimal(1)));
+            }
+
+            var restante = dto.Monto;
+            foreach (var (vid, saldo) in pendientes)
+            {
+                if (restante <= 0m) break;
+                var aplicar = Math.Min(restante, saldo);
+                await using (var cmdUpdV = new NpgsqlCommand(
+                    "UPDATE ventas SET saldo_pendiente_cc = saldo_pendiente_cc - @m WHERE id = @vid;", conn, tx))
+                {
+                    cmdUpdV.Parameters.AddWithValue("m", aplicar);
+                    cmdUpdV.Parameters.AddWithValue("vid", vid);
+                    await cmdUpdV.ExecuteNonQueryAsync();
+                }
+
+                await using (var cmdImp = new NpgsqlCommand("""
+                    INSERT INTO cliente_imputaciones (cliente_id, movimiento_pago_id, venta_id, monto_imputado)
+                    VALUES (@cid, @mid, @vid, @m);
+                    """, conn, tx))
+                {
+                    cmdImp.Parameters.AddWithValue("cid", dto.ClienteId);
+                    cmdImp.Parameters.AddWithValue("mid", movId);
+                    cmdImp.Parameters.AddWithValue("vid", vid);
+                    cmdImp.Parameters.AddWithValue("m", aplicar);
+                    await cmdImp.ExecuteNonQueryAsync();
+                }
+
+                restante -= aplicar;
+            }
         }
 
         await tx.CommitAsync();

@@ -138,8 +138,9 @@ public partial class ApiService
         return ok ? (true, "Configuración de Mercado Pago guardada.") : (false, err ?? "Error al guardar config MP.");
     }
 
-    public Task<(bool Ok, OrdenQrMercadoPagoDto? Data, string? Error)> CrearOrdenQrMercadoPagoAsync(decimal monto, string? titulo = null)
-        => PostAsync<object, OrdenQrMercadoPagoDto>("/api/v1/mercadopago/orden-qr", new { monto, titulo });
+    public Task<(bool Ok, OrdenQrMercadoPagoDto? Data, string? Error)> CrearOrdenQrMercadoPagoAsync(
+        decimal monto, string? titulo = null, string? externalPosId = null)
+        => PostAsync<object, OrdenQrMercadoPagoDto>("/api/v1/mercadopago/orden-qr", new { monto, titulo, externalPosId });
 
     public Task<OrdenQrMercadoPagoDto?> ConsultarEstadoQrMercadoPagoAsync(string externalReference)
         => GetOrDefaultAsync<OrdenQrMercadoPagoDto>($"/api/v1/mercadopago/orden-qr/{Uri.EscapeDataString(externalReference)}/estado");

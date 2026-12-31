@@ -53,9 +53,9 @@ public class CajasController : ControllerBase
     [HttpGet("historial")]
     public async Task<IActionResult> ObtenerHistorial([FromQuery] int limite = 30)
     {
-        var esAdmin = User.IsInRole("ADMIN");
+        var esSupervisorOAdmin = User.IsInRole("ADMIN") || User.IsInRole("SUPERVISOR");
         long? filtroUsuarioId = null;
-        if (!esAdmin)
+        if (!esSupervisorOAdmin)
         {
             var usuarioId = ObtenerUsuarioIdDesdeToken();
             if (usuarioId is null)
@@ -65,6 +65,42 @@ public class CajasController : ControllerBase
 
         var lista = await _repository.ObtenerHistorialAsync(limite, filtroUsuarioId);
         return Ok(lista);
+    }
+
+    [HttpPost("heartbeat")]
+    public async Task<IActionResult> RegistrarHeartbeat([FromBody] HeartbeatTerminalRequestDto dto)
+    {
+        var usuarioId = ObtenerUsuarioIdDesdeToken();
+        if (usuarioId is null)
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+        await _repository.RegistrarHeartbeatAsync(dto, usuarioId.Value, ip);
+        return Ok(new { ok = true, servidorEn = DateTimeOffset.UtcNow });
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("monitor")]
+    public async Task<IActionResult> ObtenerMonitor([FromQuery] long sucursalId = 1)
+    {
+        var cfg = await _configOperativa.ObtenerAsync();
+        var umbrales = new MonitorCajaThresholds(
+            cfg.MonitorActivaSegundos,
+            cfg.MonitorParadaMinutos,
+            cfg.MonitorOfflineSegundos,
+            cfg.MonitorTopeEfectivo);
+        var lista = await _repository.ObtenerMonitorCajasAsync(sucursalId, umbrales);
+        return Ok(lista);
+    }
+
+    [Authorize(Roles = "ADMIN")]
+    [HttpDelete("monitor/{sucursalId:long}/{numeroCaja}")]
+    public async Task<IActionResult> DesactivarTerminalMonitor(long sucursalId, short numeroCaja)
+    {
+        var ok = await _repository.DesactivarTerminalMonitorAsync(sucursalId, numeroCaja);
+        if (!ok)
+            return NotFound(new { mensaje = $"No se encontró la terminal Caja #{numeroCaja} en el monitor." });
+        return Ok(new { ok = true });
     }
 
     [HttpPost("abrir")]
@@ -203,11 +239,11 @@ public class CajasController : ControllerBase
         if (caja is null)
             return NotFound(new { mensaje = $"No existe una caja con ID {id}." });
 
-        var esAdmin = User.IsInRole("ADMIN");
-        if (!esAdmin && caja.UsuarioId != usuarioId.Value)
+        var esSupervisorOAdmin = User.IsInRole("ADMIN") || User.IsInRole("SUPERVISOR");
+        if (!esSupervisorOAdmin && caja.UsuarioId != usuarioId.Value)
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
-                mensaje = "Solo el cajero de esta caja o un ADMIN puede consultar sus movimientos."
+                mensaje = "Solo el cajero de esta caja o un ADMIN/SUPERVISOR puede consultar sus movimientos."
             });
 
         var movimientos = await _repository.ObtenerMovimientosAsync(id);

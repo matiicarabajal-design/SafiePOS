@@ -5,38 +5,38 @@
              x:DataType="vm:MainWindowViewModel">
     <Grid IsVisible="{Binding MostrarLogin}" ColumnDefinitions="1.15*,0.85*">
 
-        <!-- Panel Izquierdo: Identidad de marca y estado de terminal -->
+        <!-- Panel Izquierdo: Propuesta D (Slate & Teal Precision) + Mascota SafiePOS -->
         <Border Grid.Column="0" Padding="48">
             <Border.Background>
                 <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                    <GradientStop Color="#090F1D" Offset="0"/>
-                    <GradientStop Color="#111C31" Offset="0.55"/>
-                    <GradientStop Color="#1B2A44" Offset="1"/>
+                    <GradientStop Color="#081A23" Offset="0"/>
+                    <GradientStop Color="#0E2733" Offset="0.52"/>
+                    <GradientStop Color="#143A4A" Offset="1"/>
                 </LinearGradientBrush>
             </Border.Background>
 
             <Grid RowDefinitions="Auto,*,Auto">
                 <!-- Badge superior de estado -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10">
-                    <Border Background="#1A10B981" BorderBrush="#4D10B981" BorderThickness="1"
+                    <Border Background="#1A14B8A6" BorderBrush="#4D14B8A6" BorderThickness="1"
                             CornerRadius="999" Padding="12,5">
                         <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                            <Ellipse Width="8" Height="8" Fill="#10B981"/>
-                            <TextBlock Text="Sistema listo para operar" FontSize="12" FontWeight="SemiBold" Foreground="#D1FAE5"/>
+                            <Ellipse Width="8" Height="8" Fill="#14B8A6"/>
+                            <TextBlock Text="Sistema listo para operar" FontSize="12" FontWeight="SemiBold" Foreground="#99F6E4"/>
                         </StackPanel>
                     </Border>
-                    <Border Background="#1A94A3B8" BorderBrush="#3394A3B8" BorderThickness="1"
+                    <Border Background="#1894B4C2" BorderBrush="#3394B4C2" BorderThickness="1"
                             CornerRadius="999" Padding="12,5">
-                        <TextBlock Text="{Binding TerminalLoginTexto}" FontSize="12" Foreground="#CBD5E1"/>
+                        <TextBlock Text="{Binding TerminalLoginTexto}" FontSize="12" Foreground="#CBDCE4"/>
                     </Border>
                 </StackPanel>
 
-                <!-- Identidad central -->
+                <!-- Identidad central con medallón Petrol & Teal -->
                 <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="18">
-                    <Border Width="184" Height="184" CornerRadius="36"
-                            Background="#14FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1"
-                            Padding="18" HorizontalAlignment="Center"
-                            BoxShadow="0 20 50 0 #40000000">
+                    <Border Width="178" Height="178" CornerRadius="36"
+                            Background="#142C39" BorderBrush="#4D2DD4BF" BorderThickness="1.5"
+                            Padding="16" HorizontalAlignment="Center"
+                            BoxShadow="0 20 50 0 #4A000000">
                         <Image Source="avares://SupermercadoERP.Desktop/Assets/safiepos-logo.png"
                                Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
@@ -46,28 +46,28 @@
                                    Foreground="White" LetterSpacing="0.5"
                                    HorizontalAlignment="Center"/>
                         <TextBlock Text="Gestión Integral y Punto de Venta para Supermercados"
-                                   FontSize="15" Foreground="#94A3B8"
+                                   FontSize="15" Foreground="#9BB8C7"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
                     <!-- Chips de capacidades -->
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
-                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
-                            <TextBlock Text="Caja rápida F2 / F8" FontSize="11.5" Foreground="#CBD5E1"/>
+                        <Border Background="#162DD4BF" BorderBrush="#362DD4BF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="Caja rápida F2 / F8" FontSize="11.5" Foreground="#CCFBF1"/>
                         </Border>
-                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
-                            <TextBlock Text="ARCA / AFIP" FontSize="11.5" Foreground="#CBD5E1"/>
+                        <Border Background="#162DD4BF" BorderBrush="#362DD4BF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="ARCA / AFIP" FontSize="11.5" Foreground="#CCFBF1"/>
                         </Border>
-                        <Border Background="#18FFFFFF" BorderBrush="#28FFFFFF" BorderThickness="1" CornerRadius="999" Padding="12,5">
-                            <TextBlock Text="Stock FEFO &amp; Lotes" FontSize="11.5" Foreground="#CBD5E1"/>
+                        <Border Background="#162DD4BF" BorderBrush="#362DD4BF" BorderThickness="1" CornerRadius="999" Padding="12,5">
+                            <TextBlock Text="Back-Office &amp; Lotes FEFO" FontSize="11.5" Foreground="#CCFBF1"/>
                         </Border>
                     </StackPanel>
                 </StackPanel>
 
                 <!-- Footer izquierdo -->
                 <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0" Text="{Binding VersionSistemaTexto}" FontSize="12" Foreground="#64748B"/>
-                    <TextBlock Grid.Column="1" Text="{Binding FechaHoyLoginTexto}" FontSize="12" Foreground="#64748B"/>
+                    <TextBlock Grid.Column="0" Text="{Binding VersionSistemaTexto}" FontSize="12" Foreground="#7A9CAB"/>
+                    <TextBlock Grid.Column="1" Text="{Binding FechaHoyLoginTexto}" FontSize="12" Foreground="#7A9CAB"/>
                 </Grid>
             </Grid>
         </Border>
@@ -98,7 +98,7 @@
                             </Border>
                             <StackPanel Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="Iniciar sesión" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                                <TextBlock Text="Ingresá tus credenciales para abrir turno" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
+                                <TextBlock Text="Ingresá tus credenciales para continuar" FontSize="12.5" Foreground="{DynamicResource TextMuted}"/>
                             </StackPanel>
                         </StackPanel>
 

@@ -1,5 +1,5 @@
 #define MyAppName "SafiePOS"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "SafiePOS"
 #define MyAppExeName "SupermercadoERP.Desktop.exe"
 
@@ -23,6 +23,8 @@ SolidCompression=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -88,6 +90,94 @@ begin
     Result := True
   else
     Result := WizardIsTaskSelected('serverdesktop');
+end;
+
+function LeerJsonStringSimple(const Json, Key, Fallback: String): String;
+var
+  Token, Rest: String;
+  P, Q: Integer;
+begin
+  Result := Fallback;
+  Token := '"' + Key + '"';
+  P := Pos(Token, Json);
+  if P = 0 then Exit;
+  Rest := Copy(Json, P + Length(Token), MaxInt);
+  P := Pos(':', Rest);
+  if P = 0 then Exit;
+  Rest := Trim(Copy(Rest, P + 1, MaxInt));
+  if (Length(Rest) > 0) and (Rest[1] = '"') then
+  begin
+    Rest := Copy(Rest, 2, MaxInt);
+    Q := Pos('"', Rest);
+    if Q > 0 then
+      Result := Copy(Rest, 1, Q - 1);
+  end
+  else
+  begin
+    Q := 1;
+    while (Q <= Length(Rest)) and (Rest[Q] <> ',') and (Rest[Q] <> '}') and (Rest[Q] <> #13) and (Rest[Q] <> #10) do
+      Q := Q + 1;
+    Result := Trim(Copy(Rest, 1, Q - 1));
+  end;
+end;
+
+procedure CargarDefaultsDesdeInstalacionPrevia;
+var
+  TerminalPath, ServerJsonPath: String;
+  ContenidoAnsi: AnsiString;
+  Contenido: String;
+begin
+  // Si ya existe server.json en ProgramData, preseleccionamos Servidor para upgrades in-place
+  ServerJsonPath := ExpandConstant('{commonappdata}\SupermercadoERP\server.json');
+  if FileExists(ServerJsonPath) then
+    RolPage.SelectedValueIndex := 0;
+
+  // Si ya existe terminal.json, precargamos URL, huella, sucursal y caja para no pedirlos de nuevo
+  TerminalPath := ExpandConstant('{userappdata}\SupermercadoERP\terminal.json');
+  if FileExists(TerminalPath) and LoadStringFromFile(TerminalPath, ContenidoAnsi) then
+  begin
+    Contenido := String(ContenidoAnsi);
+    TerminalPage.Values[0] := LeerJsonStringSimple(Contenido, 'SucursalId', '1');
+    TerminalPage.Values[1] := LeerJsonStringSimple(Contenido, 'NumeroCaja', '1');
+    TerminalPage.Values[2] := LeerJsonStringSimple(Contenido, 'Nombre', 'Caja 1');
+    CajaConnPage.Values[0] := LeerJsonStringSimple(Contenido, 'ApiUrl', 'https://192.168.1.10:5443');
+    CajaConnPage.Values[1] := LeerJsonStringSimple(Contenido, 'ServerCertThumbprint', '');
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+  BackupScript, PsCmd: String;
+begin
+  Result := '';
+
+  // Actualización in-place segura en PC Servidor:
+  // 1) Respalda la BD antes de tocar binarios (best-effort si backup-server.ps1 existe y PG está activo).
+  // 2) Detiene los servicios Windows SafiePOS-Api y SafiePOS-PostgreSQL ANTES de copiar los .exe nuevos.
+  // setup-server.ps1 volverá a iniciarlos al finalizar y aplicará automáticamente las migraciones SQL nuevas.
+  if EsInstalacionServidor then
+  begin
+    BackupScript := ExpandConstant('{app}\scripts\backup-server.ps1');
+    if FileExists(BackupScript) then
+    begin
+      Exec('powershell.exe',
+           '-NoProfile -ExecutionPolicy Bypass -File "' + BackupScript + '"',
+           '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
+
+    PsCmd :=
+      '-NoProfile -ExecutionPolicy Bypass -Command "' +
+      'foreach ($s in @(''SafiePOS-Api'',''SafiePOS-PostgreSQL'')) { ' +
+      '  $svc = Get-Service -Name $s -ErrorAction SilentlyContinue; ' +
+      '  if ($svc -and $svc.Status -ne ''Stopped'') { ' +
+      '    Stop-Service -Name $s -Force -ErrorAction SilentlyContinue; ' +
+      '    $svc.WaitForStatus(''Stopped'', [TimeSpan]::FromSeconds(25)); ' +
+      '  } ' +
+      '}"';
+
+    Exec('powershell.exe', PsCmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
 end;
 
 procedure InitializeWizard;
@@ -157,6 +247,8 @@ begin
   TerminalPage.Values[0] := '1';
   TerminalPage.Values[1] := '1';
   TerminalPage.Values[2] := 'Caja 1';
+
+  CargarDefaultsDesdeInstalacionPrevia;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -276,11 +368,12 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  ConfigDir, ConfigFile, JsonContent: String;
-  SucursalId, NumeroCaja: Integer;
+  ConfigDir, ConfigFile, JsonContent, MergePs: String;
+  SucursalId, NumeroCaja, ResultCode: Integer;
   Nombre, ApiUrl, Thumb: String;
 begin
-  // En modo Caja escribimos terminal.json apuntando por HTTPS al Servidor (nunca ipc://local).
+  // En modo Caja escribimos/actualizamos terminal.json apuntando por HTTPS al Servidor (nunca ipc://local).
+  // Si ya existía terminal.json (actualización in-place), preservamos impresora, balanza y MP QR locales.
   // En modo Servidor con Desktop, setup-server.ps1 escribe terminal.json con https://127.0.0.1:<puerto> y la huella generada.
   if (CurStep = ssPostInstall) and EsInstalacionCaja then
   begin
@@ -293,13 +386,33 @@ begin
     ApiUrl := Trim(CajaConnPage.Values[0]);
     Thumb := Trim(CajaConnPage.Values[1]);
 
-    StringChangeEx(Nombre, '"', '\"', True);
-    StringChangeEx(ApiUrl, '"', '\"', True);
-    StringChangeEx(Thumb, '"', '\"', True);
-
     ConfigDir := ExpandConstant('{userappdata}\SupermercadoERP');
     ForceDirectories(ConfigDir);
     ConfigFile := ConfigDir + '\terminal.json';
+
+    if FileExists(ConfigFile) then
+    begin
+      StringChangeEx(Nombre, '''', '''''', True);
+      StringChangeEx(ApiUrl, '''', '''''', True);
+      StringChangeEx(Thumb, '''', '''''', True);
+      MergePs :=
+        '-NoProfile -ExecutionPolicy Bypass -Command "' +
+        '$p = ''' + ConfigFile + '''; ' +
+        '$o = Get-Content -Raw -Path $p | ConvertFrom-Json; ' +
+        '$o | Add-Member -NotePropertyName SucursalId -NotePropertyValue ' + IntToStr(SucursalId) + ' -Force; ' +
+        '$o | Add-Member -NotePropertyName NumeroCaja -NotePropertyValue ' + IntToStr(NumeroCaja) + ' -Force; ' +
+        '$o | Add-Member -NotePropertyName Nombre -NotePropertyValue ''' + Nombre + ''' -Force; ' +
+        '$o | Add-Member -NotePropertyName ApiUrl -NotePropertyValue ''' + ApiUrl + ''' -Force; ' +
+        '$o | Add-Member -NotePropertyName ServerCertThumbprint -NotePropertyValue ''' + Thumb + ''' -Force; ' +
+        '$enc = New-Object System.Text.UTF8Encoding($false); ' +
+        '[System.IO.File]::WriteAllText($p, ($o | ConvertTo-Json -Depth 5), $enc)"';
+      if Exec('powershell.exe', MergePs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+        Exit;
+    end;
+
+    StringChangeEx(Nombre, '"', '\"', True);
+    StringChangeEx(ApiUrl, '"', '\"', True);
+    StringChangeEx(Thumb, '"', '\"', True);
 
     JsonContent :=
       '{' + #13#10 +

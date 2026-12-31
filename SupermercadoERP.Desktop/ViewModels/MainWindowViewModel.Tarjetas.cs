@@ -19,8 +19,9 @@ public partial class MainWindowViewModel
     [ObservableProperty] private bool _tienePromoTarjetaActiva;
     [ObservableProperty] private string _promoTarjetaActivaTexto = "";
 
-    // Panel Admin de Tarjetas y Promociones
+    // Panel Unificado de Promociones, Combos y Tarjetas
     [ObservableProperty] private bool _mostrarPanelTarjetas;
+    [ObservableProperty] private int _tarjetasTabIndex;
     [ObservableProperty] private long? _tarjetaEditId;
     [ObservableProperty] private MedioPagoOpcion? _tarjetaFormMedioPago;
     [ObservableProperty] private string _tarjetaFormNombre = "";
@@ -78,12 +79,19 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private async Task AbrirPanelTarjetasAsync()
     {
-        if (!EsAdmin) return;
+        if (!PuedeGestionOperativa) return;
+        CerrarTodosLosModales();
         MostrarPanelTarjetas = true;
         MensajePanelTarjetas = "";
+        TarjetasTabIndex = EsAdmin ? 0 : 1;
         TarjetaFormMedioPago ??= MediosPago.FirstOrDefault(m => m.Id != 1) ?? MediosPago.FirstOrDefault();
-        await CargarTarjetasAdminAsync();
-        await CargarResumenTarjetasAsync();
+        if (EsAdmin)
+        {
+            await CargarTarjetasAdminAsync();
+            await CargarResumenTarjetasAsync();
+        }
+        await CargarPromocionesAsync();
+        await CargarCombosAsync();
     }
 
     [RelayCommand]

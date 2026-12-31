@@ -72,14 +72,28 @@ public class GuidedTourTests
         var dashStep = Assert.Single(adminSteps, s => s.Id == "admin_1_dashboard");
         Assert.Contains("clickeables", dashStep.Descripcion, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Auditoría y Antifraude", dashStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Back-Office", dashStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var configStep = Assert.Single(adminSteps, s => s.Id == "admin_3_config");
+        Assert.Contains("Modo Cajero", configStep.Descripcion, StringComparison.OrdinalIgnoreCase);
 
         var fiscalStep = Assert.Single(adminSteps, s => s.Id == "admin_4_fiscal");
         Assert.Contains("Notas de Crédito", fiscalStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Examinar", fiscalStep.Descripcion, StringComparison.OrdinalIgnoreCase);
 
         var ventasAdmin = Assert.Single(adminSteps, s => s.Id == "admin_6_ventas");
         Assert.Contains("Contracargos", ventasAdmin.Descripcion, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("paginación", ventasAdmin.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var promosAdmin = Assert.Single(adminSteps, s => s.Id == "admin_5_promos");
+        Assert.Contains("Mix & Match", promosAdmin.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var cajeroSteps = GuidedTourService.ObtenerPasos(TourRol.Cajero);
+        var cajeroHeader = Assert.Single(cajeroSteps, s => s.Id == "cajero_1_header");
+        Assert.Contains("Modo Offline", cajeroHeader.Descripcion, StringComparison.OrdinalIgnoreCase);
 
         var ventasSup = Assert.Single(supSteps, s => s.Id == "sup_3_ventas");
         Assert.Contains("Contracargos", ventasSup.Descripcion, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("paginación", ventasSup.Descripcion, StringComparison.OrdinalIgnoreCase);
     }
 }

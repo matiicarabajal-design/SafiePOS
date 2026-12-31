@@ -17,19 +17,22 @@ public class VentasController : ControllerBase
     private readonly SupervisorTokenService _supervisorTokens;
     private readonly AuditoriaService? _auditoria;
     private readonly FiscalContingenciaService? _contingencia;
+    private readonly SupermercadoERP.Application.Configuracion.IConfiguracionOperativaRepository? _configOperativa;
 
     public VentasController(
         IVentaRepository repository,
         AfipService afip,
         SupervisorTokenService supervisorTokens,
         AuditoriaService? auditoria = null,
-        FiscalContingenciaService? contingencia = null)
+        FiscalContingenciaService? contingencia = null,
+        SupermercadoERP.Application.Configuracion.IConfiguracionOperativaRepository? configOperativa = null)
     {
         _repository = repository;
         _afip = afip;
         _supervisorTokens = supervisorTokens;
         _auditoria = auditoria;
         _contingencia = contingencia;
+        _configOperativa = configOperativa;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -45,6 +48,38 @@ public class VentasController : ControllerBase
     {
         var ventas = await _repository.ObtenerRecientesAsync(limite);
         return Ok(ventas);
+    }
+
+    [HttpGet("buscar")]
+    public async Task<IActionResult> Buscar(
+        [FromQuery] string? q = null,
+        [FromQuery] string? desde = null,
+        [FromQuery] string? hasta = null,
+        [FromQuery] string? estado = null,
+        [FromQuery] short? medioPagoId = null,
+        [FromQuery] long? clienteId = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        DateOnly? fDesde = null;
+        if (!string.IsNullOrWhiteSpace(desde))
+        {
+            if (!DateOnly.TryParse(desde, out var d))
+                return BadRequest(new { mensaje = "Fecha 'desde' inválida. Usá YYYY-MM-DD." });
+            fDesde = d;
+        }
+
+        DateOnly? fHasta = null;
+        if (!string.IsNullOrWhiteSpace(hasta))
+        {
+            if (!DateOnly.TryParse(hasta, out var h))
+                return BadRequest(new { mensaje = "Fecha 'hasta' inválida. Usá YYYY-MM-DD." });
+            fHasta = h;
+        }
+
+        var resultado = await _repository.BuscarAsync(new BuscarVentasFiltroDto(
+            q, fDesde, fHasta, estado, medioPagoId, clienteId, page, pageSize));
+        return Ok(resultado);
     }
 
     [HttpPost]
@@ -336,6 +371,73 @@ public class VentasController : ControllerBase
             }
 
             return Ok(new { resuelto = true, mensaje = $"Contracargo #{contracargoId} marcado como resuelto." });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [HttpPost("sincronizar-offline")]
+    public async Task<IActionResult> SincronizarOffline([FromBody] SupermercadoERP.Application.Offline.SincronizarVentaOfflineRequestDto req)
+    {
+        var usuarioId = ObtenerUsuarioIdDesdeToken();
+        if (usuarioId is null)
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        try
+        {
+            var reqAuth = req with { Venta = req.Venta with { UsuarioId = usuarioId.Value } };
+            var res = await _repository.SincronizarVentaOfflineAsync(reqAuth);
+
+            // Si sincronizó una venta nueva y el comercio tiene facturación automática, encolar en contingencia ARCA
+            if (res.Estado == "SINCRONIZADA" && res.VentaId.HasValue && _contingencia is not null && _configOperativa is not null)
+            {
+                try
+                {
+                    var cfgOp = await _configOperativa.ObtenerAsync();
+                    if (cfgOp.FacturarAutomaticoAlCobrar)
+                    {
+                        await _contingencia.EncolarAsync(res.VentaId.Value, "Venta sincronizada desde modo offline");
+                    }
+                }
+                catch
+                {
+                    // No frenar la sincronización de ventas por un fallo temporal al encolar contingencia fiscal
+                }
+            }
+
+            return Ok(res);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("conflictos-offline")]
+    public async Task<IActionResult> ObtenerConflictosOffline([FromQuery] string? estado = null)
+    {
+        var lista = await _repository.ListarConflictosOfflineAsync(estado);
+        return Ok(lista);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpPost("conflictos-offline/{conflictoId:long}/resolver")]
+    public async Task<IActionResult> ResolverConflictoOffline(
+        long conflictoId,
+        [FromBody] SupermercadoERP.Application.Offline.ResolverConflictoOfflineRequestDto dto)
+    {
+        var usuarioId = ObtenerUsuarioIdDesdeToken();
+        if (usuarioId is null)
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        try
+        {
+            var ok = await _repository.ResolverConflictoOfflineAsync(conflictoId, usuarioId.Value, dto.Accion, dto.Observacion);
+            if (!ok) return NotFound(new { mensaje = $"Conflicto offline #{conflictoId} no encontrado o ya resuelto." });
+            return Ok(new { resuelto = true, mensaje = $"Conflicto offline #{conflictoId} marcado como {dto.Accion}." });
         }
         catch (InvalidOperationException ex)
         {

@@ -291,7 +291,7 @@ public class ProduccionYCatalogoMasivoPostgresTests : IClassFixture<PostgresTest
             Assert.Equal("ADVERTENCIA", Assert.Single(dto1.Items, i => i.Codigo == "BACKUP_EXTERNO").Estado);
             var dbItem = Assert.Single(dto1.Items, i => i.Codigo == "ESQUEMA_BD");
             Assert.Equal("OK", dbItem.Estado);
-            Assert.Contains("025_indices_catalogo_masivo.sql", dbItem.Detalle);
+            Assert.Contains("031_operacion_piso_y_etiquetas_precio.sql", dbItem.Detalle);
 
             // 2. Configurando PRODUCCION + .pfx válido + carpeta externa existente -> ambos pasan a OK
             var pwdProt = protector.Protect(pwdOk);

@@ -122,6 +122,25 @@ public partial class ApiService
         return await response.Content.ReadFromJsonAsync<List<ProductoDto>>() ?? new List<ProductoDto>();
     }
 
+    public async Task<ResultadoPaginadoDto<ProductoDto>?> BuscarProductosPaginadoAsync(
+        string? q = null, long? categoriaId = null, bool soloActivos = true, int page = 1, int pageSize = 50)
+    {
+        var qs = new List<string>
+        {
+            $"soloActivos={(soloActivos ? "true" : "false")}",
+            $"page={Math.Max(1, page)}",
+            $"pageSize={Math.Clamp(pageSize, 1, 200)}"
+        };
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q.Trim())}");
+        if (categoriaId.HasValue && categoriaId.Value > 0) qs.Add($"categoriaId={categoriaId.Value}");
+
+        var response = await _http.GetAsync($"/api/v1/productos/buscar?{string.Join("&", qs)}");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<ResultadoPaginadoDto<ProductoDto>>();
+    }
+
     public async Task<ProductoDto?> BuscarProductoPorCodigoAsync(string codigoBarras)
     {
         var response = await _http.GetAsync($"/api/v1/productos/codigo/{Uri.EscapeDataString(codigoBarras)}");
@@ -257,6 +276,30 @@ public partial class ApiService
 
     public Task<List<VentaResumenDto>> ObtenerVentasRecientesAsync(int limite = 50)
         => GetListAsync<VentaResumenDto>($"/api/v1/ventas?limite={limite}");
+
+    public async Task<ResultadoPaginadoDto<VentaResumenDto>?> BuscarVentasAsync(
+        string? q = null, string? desde = null, string? hasta = null, string? estado = null,
+        short? medioPagoId = null, long? clienteId = null, int page = 1, int pageSize = 40)
+    {
+        var qs = new List<string>
+        {
+            $"page={Math.Max(1, page)}",
+            $"pageSize={Math.Clamp(pageSize, 1, 200)}"
+        };
+        if (!string.IsNullOrWhiteSpace(q)) qs.Add($"q={Uri.EscapeDataString(q.Trim())}");
+        if (!string.IsNullOrWhiteSpace(desde)) qs.Add($"desde={Uri.EscapeDataString(desde.Trim())}");
+        if (!string.IsNullOrWhiteSpace(hasta)) qs.Add($"hasta={Uri.EscapeDataString(hasta.Trim())}");
+        if (!string.IsNullOrWhiteSpace(estado) && !estado.Equals("TODOS", StringComparison.OrdinalIgnoreCase))
+            qs.Add($"estado={Uri.EscapeDataString(estado.Trim())}");
+        if (medioPagoId.HasValue && medioPagoId.Value > 0) qs.Add($"medioPagoId={medioPagoId.Value}");
+        if (clienteId.HasValue && clienteId.Value > 0) qs.Add($"clienteId={clienteId.Value}");
+
+        var response = await _http.GetAsync($"/api/v1/ventas/buscar?{string.Join("&", qs)}");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<ResultadoPaginadoDto<VentaResumenDto>>();
+    }
 
     public async Task<VentaDetalleDto?> ObtenerVentaPorIdAsync(long id)
     {
@@ -648,6 +691,16 @@ public partial class ApiService
             return new List<MovimientoCuentaCorrienteDto>();
 
         return await response.Content.ReadFromJsonAsync<List<MovimientoCuentaCorrienteDto>>() ?? new List<MovimientoCuentaCorrienteDto>();
+    }
+
+    public async Task<List<ComprobantePendienteClienteDto>> ObtenerComprobantesPendientesClienteAsync(long clienteId)
+    {
+        var response = await _http.GetAsync($"/api/v1/clientes/{clienteId}/comprobantes-pendientes");
+        if (!response.IsSuccessStatusCode)
+            return new List<ComprobantePendienteClienteDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<ComprobantePendienteClienteDto>>()
+               ?? new List<ComprobantePendienteClienteDto>();
     }
 
     public async Task<(bool Ok, MovimientoClienteResultadoDto? Data, string? Error)> RegistrarPagoClienteAsync(long clienteId, RegistrarPagoClienteRequest request)

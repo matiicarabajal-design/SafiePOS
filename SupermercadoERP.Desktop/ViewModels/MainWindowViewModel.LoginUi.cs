@@ -16,7 +16,7 @@ public partial class MainWindowViewModel
         ? "Terminal: Caja 01"
         : $"Terminal: {_terminal.Nombre}";
 
-    public string VersionSistemaTexto => "SafiePOS v1.0 • Edición Comercial";
+    public string VersionSistemaTexto => "SafiePOS v1.3 • Edición Comercial";
 
     public string FechaHoyLoginTexto => DateTime.Now.ToString(
         "dddd, dd 'de' MMMM 'de' yyyy",

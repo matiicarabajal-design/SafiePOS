@@ -67,6 +67,31 @@ public class ProductosController : ControllerBase
         return Ok(productos);
     }
 
+    [HttpGet("buscar")]
+    public async Task<IActionResult> BuscarPaginado(
+        [FromQuery] string? q = null,
+        [FromQuery] long? categoriaId = null,
+        [FromQuery] bool soloActivos = true,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50)
+    {
+        var res = await _repository.BuscarPaginadoAsync(q, categoriaId, soloActivos, page, pageSize);
+        return Ok(res);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("precios-modificados")]
+    public async Task<IActionResult> ObtenerConPrecioModificado(
+        [FromQuery] DateTimeOffset? desde = null,
+        [FromQuery] int horas = 24,
+        [FromQuery] int limite = 500)
+    {
+        var horasNorm = Math.Clamp(horas, 1, 24 * 90);
+        var corteUtc = desde?.ToUniversalTime() ?? DateTimeOffset.UtcNow.AddHours(-horasNorm);
+        var lista = await _repository.ObtenerConPrecioModificadoAsync(corteUtc, limite);
+        return Ok(lista);
+    }
+
     [HttpGet("{id:long}")]
     public async Task<IActionResult> ObtenerPorId(long id)
     {

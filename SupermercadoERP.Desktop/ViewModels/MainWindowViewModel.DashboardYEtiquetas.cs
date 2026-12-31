@@ -38,6 +38,7 @@ public partial class MainWindowViewModel
     public ObservableCollection<DashMedioPagoBarra> DashMediosPagoHoy { get; } = new();
     public ObservableCollection<DashAntifraudChip> DashChipsAntifraude { get; } = new();
     public bool HayDashMediosPagoHoy => DashMediosPagoHoy.Count > 0;
+    public bool HayAlertasAntifraudeHoy => DashChipsAntifraude.Count > 0;
     [ObservableProperty] private bool _mostrarPanelDashboard;
     [ObservableProperty] private string _dashVentasHoyTexto = "$ 0,00";
     [ObservableProperty] private string _dashCantidadVentasTexto = "0 tickets hoy";
@@ -48,6 +49,40 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _dashActualizadoTexto = string.Empty;
     [ObservableProperty] private string _dashAlertasAntifraudeTexto = "0 eventos";
     [ObservableProperty] private string _dashAlertasDetalleTexto = "0 ítems quitados · 0 cajón · 0 PINs";
+    [ObservableProperty] private string _dashSaludArcaTexto = "Verificando ARCA...";
+    [ObservableProperty] private string _dashSaludBackupTexto = "Verificando backups...";
+    [ObservableProperty] private string _dashSaludPendientesTexto = "Sin pendientes críticos";
+    [ObservableProperty] private string _dashSaludProgresoTexto = "";
+
+    // --- Panel Operativo de Turno (SUPERVISOR) ---
+    [ObservableProperty] private string _supCajasAbiertasTexto = "0";
+    [ObservableProperty] private string _supStockBajoTexto = "0";
+    [ObservableProperty] private string _supLotesAlertaTexto = "0";
+    [ObservableProperty] private string _supLotesDetalleTexto = "Sin alertas de vencimiento";
+    [ObservableProperty] private string _supContracargosTexto = "0";
+    [ObservableProperty] private string _supResumenActualizadoTexto = "Listo para supervisar el turno";
+
+    [RelayCommand]
+    private async Task CargarResumenSupervisorAsync()
+    {
+        if (!PuedeGestionOperativa) return;
+        var res = await _api.ObtenerResumenOperativoAsync(_terminal.SucursalId);
+        if (res is null)
+        {
+            SupResumenActualizadoTexto = "No se pudo actualizar el resumen operativo.";
+            return;
+        }
+
+        SupCajasAbiertasTexto = res.CajasAbiertas.ToString();
+        SupStockBajoTexto = res.StockBajo.ToString();
+        SupLotesAlertaTexto = (res.LotesVencidos + res.LotesPorVencer).ToString();
+        SupLotesDetalleTexto = res.LotesVencidos > 0
+            ? $"{res.LotesVencidos} vencido(s), {res.LotesPorVencer} en próximos {res.DiasAlerta} días"
+            : $"{res.LotesPorVencer} lote(s) en los próximos {res.DiasAlerta} días";
+        SupContracargosTexto = res.ContracargosPendientes.ToString();
+        SupResumenActualizadoTexto = $"Turno operativo · Actualizado a las {DateTime.Now:HH:mm:ss}";
+        await CargarMonitorCajasAsync();
+    }
 
     private (string Codigo, string Descripcion, decimal Precio)? _ultimoProductoRecibido;
 
@@ -67,6 +102,8 @@ public partial class MainWindowViewModel
         MostrarPanelClientes = false;
         MostrarPanelFiscal = false;
         MostrarPanelAuditoria = false;
+        MostrarPanelMantenimiento = false;
+        AdminEnVistaPos = false;
         MostrarPanelDashboard = true;
 
         await CargarDashboardAsync();
@@ -76,28 +113,28 @@ public partial class MainWindowViewModel
     private async Task AbrirLotesEnAlertaDesdeDashboardAsync()
     {
         if (!PuedeGestionOperativa) return;
-        await AbrirPanelProductosAsync();
-        ProductosTabIndex = 4; // Vencimientos / Lotes
+        await AbrirPanelStockAsync();
+        StockTabIndex = 1; // Vencimientos / Lotes (unificado en Stock e Inventario)
         await CargarLotesPorVencerAsync();
     }
 
     [RelayCommand]
     private async Task AbrirStockBajoDesdeDashboardAsync()
     {
-        if (!EsAdmin)
-        {
-            if (PuedeGestionOperativa)
-                await AbrirPanelStockAsync();
-            return;
-        }
-        await AbrirPanelReportesAsync();
-        ReportesTabIndex = 1; // Faltantes y Reposición
+        if (!PuedeGestionOperativa) return;
+        await AbrirPanelStockAsync();
+        StockTabIndex = 2; // Faltantes y Reposición (unificado en Stock e Inventario)
         await CargarStockBajoReposicionAsync();
     }
 
     [RelayCommand]
     private void CerrarPanelDashboard()
     {
+        if (EsAdmin && AdminModoCajero)
+        {
+            EntrarAlPosComoAdmin();
+            return;
+        }
         MostrarPanelDashboard = false;
     }
 
@@ -132,21 +169,28 @@ public partial class MainWindowViewModel
                 ? "Sin operaciones sospechosas registradas hoy. Tocá cualquier categoría para auditar el historial."
                 : "Tocá una alerta para ver quién la realizó, quién la autorizó, caja e IP.";
 
-            DashChipsAntifraude.Add(new("PIN fallido", aud.PinsFallidos, "PIN_SUPERVISOR_FALLIDO", EsCritico: true));
-            DashChipsAntifraude.Add(new("Dif. arqueo", aud.DiferenciasArqueo, "DIFERENCIA_ARQUEO_CAJA", EsCritico: true));
-            DashChipsAntifraude.Add(new("Anulaciones", aud.Anulaciones, "ANULAR_VENTA", EsCritico: true));
-            DashChipsAntifraude.Add(new("Devoluciones", aud.Devoluciones, "DEVOLUCION_VENTA", EsCritico: false));
-            DashChipsAntifraude.Add(new("Ítems quitados", aud.ItemsQuitados, "QUITAR_ITEM_CARRITO", EsCritico: false));
-            DashChipsAntifraude.Add(new("Carritos vaciados", aud.CarritosVaciados, "VACIAR_CARRITO", EsCritico: false));
-            DashChipsAntifraude.Add(new("Cajón manual", aud.AperturasCajon, "ABRIR_CAJON_MANUAL", EsCritico: false));
-            DashChipsAntifraude.Add(new("Egresos caja", aud.EgresosCaja, "EGRESO_CAJA_MANUAL", EsCritico: false));
-            DashChipsAntifraude.Add(new("PIN autorizado", aud.AutorizacionesPin, "AUTORIZACION_SUPERVISOR", EsCritico: false));
-            DashChipsAntifraude.Add(new("Desc. >10%", aud.DescuentosAltos, "DESCUENTO_ALTO_VENTA", EsCritico: false));
-            DashChipsAntifraude.Add(new("Bajas precio", aud.BajasPrecio, "BAJA_PRECIO_PRODUCTO", EsCritico: true));
-            DashChipsAntifraude.Add(new("Stock - / Merma", aud.AjustesStockNegativo, "AJUSTE_STOCK_NEGATIVO", EsCritico: false));
-            DashChipsAntifraude.Add(new("Crédito Cta.Cte.", aud.AjustesCreditoCliente, "AJUSTE_CREDITO_CLIENTE", EsCritico: true));
-            DashChipsAntifraude.Add(new("Logins fallidos", aud.LoginsFallidos, "LOGIN_FALLIDO", EsCritico: true));
+            void AgregarSiActivo(string etiqueta, long cant, string accion, bool critico)
+            {
+                if (cant > 0)
+                    DashChipsAntifraude.Add(new(etiqueta, cant, accion, EsCritico: critico));
+            }
+
+            AgregarSiActivo("PIN fallido", aud.PinsFallidos, "PIN_SUPERVISOR_FALLIDO", true);
+            AgregarSiActivo("Dif. arqueo", aud.DiferenciasArqueo, "DIFERENCIA_ARQUEO_CAJA", true);
+            AgregarSiActivo("Anulaciones", aud.Anulaciones, "ANULAR_VENTA", true);
+            AgregarSiActivo("Devoluciones", aud.Devoluciones, "DEVOLUCION_VENTA", false);
+            AgregarSiActivo("Ítems quitados", aud.ItemsQuitados, "QUITAR_ITEM_CARRITO", false);
+            AgregarSiActivo("Carritos vaciados", aud.CarritosVaciados, "VACIAR_CARRITO", false);
+            AgregarSiActivo("Cajón manual", aud.AperturasCajon, "ABRIR_CAJON_MANUAL", false);
+            AgregarSiActivo("Egresos caja", aud.EgresosCaja, "EGRESO_CAJA_MANUAL", false);
+            AgregarSiActivo("PIN autorizado", aud.AutorizacionesPin, "AUTORIZACION_SUPERVISOR", false);
+            AgregarSiActivo("Desc. >10%", aud.DescuentosAltos, "DESCUENTO_ALTO_VENTA", false);
+            AgregarSiActivo("Bajas precio", aud.BajasPrecio, "BAJA_PRECIO_PRODUCTO", true);
+            AgregarSiActivo("Stock - / Merma", aud.AjustesStockNegativo, "AJUSTE_STOCK_NEGATIVO", false);
+            AgregarSiActivo("Crédito Cta.Cte.", aud.AjustesCreditoCliente, "AJUSTE_CREDITO_CLIENTE", true);
+            AgregarSiActivo("Logins fallidos", aud.LoginsFallidos, "LOGIN_FALLIDO", true);
         }
+        OnPropertyChanged(nameof(HayAlertasAntifraudeHoy));
 
         var diario = await _api.ObtenerResumenDiarioAsync(DateTime.Now.ToString("yyyy-MM-dd"));
         DashMediosPagoHoy.Clear();
@@ -165,6 +209,34 @@ public partial class MainWindowViewModel
             }
         }
         OnPropertyChanged(nameof(HayDashMediosPagoHoy));
+
+        // Alertas tempranas de salud operativa (ARCA .pfx, backups, contingencia, contracargos)
+        var chk = await _api.ObtenerChecklistProduccionAsync();
+        if (chk is not null)
+        {
+            DashSaludProgresoTexto = $"{chk.Listos}/{chk.Total} controles OK ({chk.Porcentaje}%)";
+            var arcaIt = chk.Items.FirstOrDefault(i => i.Codigo == "ARCA_FISCAL");
+            var bkpIt = chk.Items.FirstOrDefault(i => i.Codigo == "BACKUPS_LOCALES");
+            DashSaludArcaTexto = arcaIt is not null ? $"[{arcaIt.Estado}] {arcaIt.Detalle}" : "ARCA sin evaluar";
+            DashSaludBackupTexto = bkpIt is not null ? $"[{bkpIt.Estado}] {bkpIt.Detalle}" : "Backups sin evaluar";
+        }
+
+        var cont = await _api.ObtenerContingenciaFiscalAsync(50);
+        var contPend = cont.Count(c => string.Equals(c.Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase));
+        var contras = await _api.ObtenerContracargosAsync("PENDIENTE");
+        DashSaludPendientesTexto = (contPend == 0 && contras.Count == 0)
+            ? "0 comprobantes en contingencia · 0 contracargos pendientes"
+            : $"ATENCIÓN: {contPend} comprobante(s) en contingencia ARCA · {contras.Count} contracargo(s) electrónico(s) pendiente(s)";
+
+        await CargarMonitorCajasAsync();
+    }
+
+    [RelayCommand]
+    private async Task AbrirSemaforoProduccionDesdeDashboardAsync()
+    {
+        if (!EsAdmin) return;
+        await AbrirPanelMantenimientoAsync();
+        MantenimientoTabSeleccionado = 6; // Puesta en Producción
     }
 
     [RelayCommand]

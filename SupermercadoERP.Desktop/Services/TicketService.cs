@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -15,6 +17,267 @@ public static class TicketService
         (string.Equals(comprobante.Modo, "SIMULADO", StringComparison.OrdinalIgnoreCase)
          || (!string.IsNullOrWhiteSpace(comprobante.Cae) &&
              comprobante.Cae.StartsWith("SIMULADO", StringComparison.OrdinalIgnoreCase)));
+
+    public static bool EsFactura(ComprobanteFiscalDto? c) =>
+        c is not null && (c.TipoComprobanteAfip is 1 or 6 or 11);
+
+    public static bool EsNotaCredito(ComprobanteFiscalDto? c) =>
+        c is not null && (c.TipoComprobanteAfip is 3 or 8 or 13);
+
+    public static ComprobanteFiscalDto? SeleccionarFacturaPrincipal(
+        System.Collections.Generic.IEnumerable<ComprobanteFiscalDto> comprobantes, long ventaId)
+    {
+        return comprobantes
+            .Where(c => c.VentaId == ventaId && EsFactura(c) && string.Equals(c.Resultado, "APROBADO", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(c => c.Id)
+            .FirstOrDefault();
+    }
+
+    public static ComprobanteFiscalDto? SeleccionarNotaCredito(
+        System.Collections.Generic.IEnumerable<ComprobanteFiscalDto> comprobantes, long ventaId, decimal? montoEsperado = null)
+    {
+        var ncs = comprobantes
+            .Where(c => c.VentaId == ventaId && EsNotaCredito(c) && string.Equals(c.Resultado, "APROBADO", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(c => c.Id)
+            .ToList();
+
+        if (ncs.Count == 0) return null;
+        if (montoEsperado.HasValue)
+        {
+            var exacta = ncs.FirstOrDefault(c => Math.Abs(c.ImporteTotal - montoEsperado.Value) <= 0.02m);
+            if (exacta is not null) return exacta;
+        }
+        return ncs[0];
+    }
+
+    public static string ConstruirTextoArqueoCaja(
+        ArqueoCajaDto arqueo,
+        int ancho = 42,
+        string nombreComercio = "SUPERMERCADO ERP",
+        ConfiguracionFiscalDto? fiscal = null)
+    {
+        var cultura = new CultureInfo("es-AR");
+        var sep = new string('-', ancho);
+        var sb = new StringBuilder();
+
+        string Centrar(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= ancho) return s[..ancho];
+            return new string(' ', (ancho - s.Length) / 2) + s;
+        }
+
+        string Linea(string izq, string der)
+        {
+            var disp = ancho - der.Length - 1;
+            if (disp < 1) return (izq + " " + der)[..Math.Min(ancho, izq.Length + der.Length + 1)];
+            if (izq.Length > disp) izq = izq[..disp];
+            return izq + new string(' ', ancho - izq.Length - der.Length) + der;
+        }
+
+        var titulo = !string.IsNullOrWhiteSpace(fiscal?.RazonSocial) ? fiscal.RazonSocial : nombreComercio;
+        sb.AppendLine(Centrar(titulo));
+        sb.AppendLine(sep);
+        sb.AppendLine(Centrar(arqueo.EstaCerrada ? "CIERRE DE TURNO / ARQUEO (Z)" : "ARQUEO PARCIAL DE CAJA (X)"));
+        sb.AppendLine(Centrar($"Caja #{arqueo.CajaId} | Terminal #{arqueo.NumeroCaja}"));
+        sb.AppendLine(Centrar($"Cajero: {arqueo.Usuario}"));
+        sb.AppendLine(Linea("Apertura:", arqueo.AbiertaEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm")));
+        if (arqueo.CerradaEn.HasValue)
+            sb.AppendLine(Linea("Cierre:", arqueo.CerradaEn.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm")));
+        sb.AppendLine(sep);
+
+        sb.AppendLine("BALANCE DE EFECTIVO");
+        sb.AppendLine(Linea("Fondo inicial", arqueo.MontoInicial.ToString("C2", cultura)));
+        sb.AppendLine(Linea("Ventas efectivo (+)", arqueo.VentasEfectivo.ToString("C2", cultura)));
+        sb.AppendLine(Linea("Devoluciones efec. (-)", arqueo.DevolucionesEfectivo.ToString("C2", cultura)));
+        if (arqueo.CobrosCuentaCorrienteEfectivo > 0m)
+            sb.AppendLine(Linea("Cobros Cta.Cte. (+)", arqueo.CobrosCuentaCorrienteEfectivo.ToString("C2", cultura)));
+        sb.AppendLine(Linea("Ingresos manuales (+)", arqueo.IngresosManuales.ToString("C2", cultura)));
+        sb.AppendLine(Linea("Egresos manuales (-)", arqueo.EgresosManuales.ToString("C2", cultura)));
+        sb.AppendLine(sep);
+        sb.AppendLine(Linea("ESPERADO EFECTIVO", arqueo.MontoEsperadoEfectivo.ToString("C2", cultura)));
+        if (arqueo.MontoCierre.HasValue)
+            sb.AppendLine(Linea("CONTADO AL CIERRE", arqueo.MontoCierre.Value.ToString("C2", cultura)));
+        if (arqueo.Diferencia.HasValue)
+            sb.AppendLine(Linea("DIFERENCIA", arqueo.Diferencia.Value.ToString("C2", cultura)));
+
+        if (arqueo.MediosPago.Count > 0)
+        {
+            sb.AppendLine(sep);
+            sb.AppendLine("DESGLOSE POR MEDIO DE PAGO");
+            foreach (var mp in arqueo.MediosPago)
+            {
+                if (mp.Ventas == 0m && mp.Devoluciones == 0m) continue;
+                sb.AppendLine(Linea(mp.MedioPago, mp.Neto.ToString("C2", cultura)));
+            }
+            sb.AppendLine(Linea("TOTAL VENTAS NETO", arqueo.TotalVentasNeto.ToString("C2", cultura)));
+        }
+
+        if (arqueo.Movimientos.Count > 0)
+        {
+            sb.AppendLine(sep);
+            sb.AppendLine($"MOVIMIENTOS MANUALES ({arqueo.Movimientos.Count})");
+            foreach (var mov in arqueo.Movimientos)
+            {
+                var signo = string.Equals(mov.Tipo, "INGRESO", StringComparison.OrdinalIgnoreCase) ? "+" : "-";
+                sb.AppendLine(Linea($"{mov.Categoria} {signo}", mov.Monto.ToString("C2", cultura)));
+            }
+        }
+
+        sb.AppendLine(sep);
+        sb.AppendLine();
+        sb.AppendLine("Firma Cajero:  ______________________");
+        sb.AppendLine();
+        sb.AppendLine("Firma Superv.: ______________________");
+        sb.AppendLine(Centrar($"Impreso: {DateTime.Now:dd/MM/yyyy HH:mm}"));
+        return sb.ToString();
+    }
+
+    public static string ConstruirTextoReciboCuentaCorriente(
+        ClienteDto cliente,
+        MovimientoCuentaCorrienteDto mov,
+        int ancho = 42,
+        string nombreComercio = "SUPERMERCADO ERP",
+        ConfiguracionFiscalDto? fiscal = null)
+    {
+        var cultura = new CultureInfo("es-AR");
+        var sep = new string('-', ancho);
+        var sb = new StringBuilder();
+
+        string Centrar(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= ancho) return s[..ancho];
+            return new string(' ', (ancho - s.Length) / 2) + s;
+        }
+
+        string Linea(string izq, string der)
+        {
+            var disp = ancho - der.Length - 1;
+            if (disp < 1) return (izq + " " + der)[..Math.Min(ancho, izq.Length + der.Length + 1)];
+            if (izq.Length > disp) izq = izq[..disp];
+            return izq + new string(' ', ancho - izq.Length - der.Length) + der;
+        }
+
+        var titulo = !string.IsNullOrWhiteSpace(fiscal?.RazonSocial) ? fiscal.RazonSocial : nombreComercio;
+        sb.AppendLine(Centrar(titulo));
+        if (!string.IsNullOrWhiteSpace(fiscal?.Cuit))
+            sb.AppendLine(Centrar($"CUIT: {fiscal.Cuit}"));
+        sb.AppendLine(sep);
+        sb.AppendLine(Centrar("RECIBO DE CUENTA CORRIENTE"));
+        sb.AppendLine(Centrar($"Comprobante Interno #{mov.Id}"));
+        sb.AppendLine(Centrar(mov.CreadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")));
+        sb.AppendLine(sep);
+
+        sb.AppendLine($"Cliente: {cliente.Nombre}");
+        if (!string.IsNullOrWhiteSpace(cliente.DniCuit))
+            sb.AppendLine($"DNI/CUIT: {cliente.DniCuit}");
+        if (!string.IsNullOrWhiteSpace(mov.MedioPago))
+            sb.AppendLine($"Medio de pago: {mov.MedioPago}");
+        sb.AppendLine($"Operador: {mov.Usuario}");
+        if (!string.IsNullOrWhiteSpace(mov.Descripcion))
+            sb.AppendLine($"Detalle: {mov.Descripcion}");
+        sb.AppendLine(sep);
+
+        sb.AppendLine(Linea("Saldo anterior", mov.SaldoAnterior.ToString("C2", cultura)));
+        sb.AppendLine(Linea($"IMPORTE ({mov.Tipo})", mov.Monto.ToString("C2", cultura)));
+        sb.AppendLine(Linea("SALDO ACTUAL", mov.SaldoPosterior.ToString("C2", cultura)));
+        sb.AppendLine(sep);
+        sb.AppendLine(Centrar("DOCUMENTO NO VALIDO COMO FACTURA"));
+        sb.AppendLine(Centrar("Gracias por su pago"));
+        return sb.ToString();
+    }
+
+    public static string ConstruirTextoDevolucionNotaCredito(
+        VentaDetalleDto venta,
+        DevolucionResumenDto devolucion,
+        int ancho = 42,
+        string nombreComercio = "SUPERMERCADO ERP",
+        ConfiguracionFiscalDto? fiscal = null,
+        ComprobanteFiscalDto? notaCredito = null)
+    {
+        var cultura = new CultureInfo("es-AR");
+        var sep = new string('-', ancho);
+        var sb = new StringBuilder();
+
+        string Centrar(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= ancho) return s[..ancho];
+            return new string(' ', (ancho - s.Length) / 2) + s;
+        }
+
+        string Linea(string izq, string der)
+        {
+            var disp = ancho - der.Length - 1;
+            if (disp < 1) return (izq + " " + der)[..Math.Min(ancho, izq.Length + der.Length + 1)];
+            if (izq.Length > disp) izq = izq[..disp];
+            return izq + new string(' ', ancho - izq.Length - der.Length) + der;
+        }
+
+        var titulo = !string.IsNullOrWhiteSpace(fiscal?.RazonSocial) ? fiscal.RazonSocial : nombreComercio;
+        sb.AppendLine(Centrar(titulo));
+        if (!string.IsNullOrWhiteSpace(fiscal?.Cuit))
+            sb.AppendLine(Centrar($"CUIT: {fiscal.Cuit}"));
+
+        var esSimulado = EsComprobanteSimulado(notaCredito);
+        if (esSimulado)
+        {
+            sb.AppendLine(new string('*', ancho));
+            sb.AppendLine(Centrar("DOCUMENTO NO VALIDO COMO FACTURA"));
+            sb.AppendLine(Centrar("MODO SIMULADO - SIN VALIDEZ FISCAL"));
+            sb.AppendLine(new string('*', ancho));
+        }
+
+        sb.AppendLine(sep);
+        if (notaCredito is not null && !esSimulado)
+        {
+            sb.AppendLine(Centrar($"NOTA DE CREDITO {notaCredito.NumeroFormateado}"));
+            sb.AppendLine(Centrar($"Cod. {notaCredito.TipoComprobanteAfip:D3} | Venta #{venta.Id}"));
+        }
+        else if (notaCredito is not null && esSimulado)
+        {
+            sb.AppendLine(Centrar($"NC SIMULADA (X) {notaCredito.PuntoVenta:D4}-{notaCredito.NumeroComprobante:D8}"));
+            sb.AppendLine(Centrar($"SIN VALIDEZ FISCAL | Venta #{venta.Id}"));
+        }
+        else
+        {
+            sb.AppendLine(Centrar($"COMPROBANTE DE DEVOLUCION #{devolucion.Id}"));
+            sb.AppendLine(Centrar($"Ref. Venta #{venta.Id}"));
+        }
+
+        sb.AppendLine(Centrar(devolucion.CreadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")));
+        sb.AppendLine(Centrar($"Operador: {devolucion.Usuario}"));
+        if (!string.IsNullOrWhiteSpace(venta.ClienteNombre))
+            sb.AppendLine($"Cliente: {venta.ClienteNombre}");
+        sb.AppendLine($"Motivo: {devolucion.Motivo}");
+        sb.AppendLine(sep);
+
+        foreach (var it in devolucion.Items)
+        {
+            var desc = it.DescripcionProducto.Length > ancho ? it.DescripcionProducto[..ancho] : it.DescripcionProducto;
+            sb.AppendLine(desc);
+            sb.AppendLine(Linea($"  {it.Cantidad:0.###} x {it.PrecioUnitario.ToString("C2", cultura)}", it.MontoReintegrado.ToString("C2", cultura)));
+        }
+
+        sb.AppendLine(sep);
+        sb.AppendLine(Linea("TOTAL REINTEGRADO", devolucion.TotalReintegrado.ToString("C2", cultura)));
+        sb.AppendLine(Linea("Medio de reintegro", devolucion.MedioPago));
+        if (!string.IsNullOrWhiteSpace(devolucion.ReferenciaReversa))
+            sb.AppendLine($"Ref. reversa: {devolucion.ReferenciaReversa}");
+
+        if (notaCredito is not null && !esSimulado)
+        {
+            sb.AppendLine(sep);
+            sb.AppendLine(Centrar($"CAE: {notaCredito.Cae}"));
+            if (!string.IsNullOrWhiteSpace(notaCredito.CaeVencimiento))
+                sb.AppendLine(Centrar($"Vto. CAE: {notaCredito.CaeVencimiento}"));
+            sb.AppendLine(Centrar("Comprobante Autorizado ARCA"));
+        }
+
+        sb.AppendLine(sep);
+        return sb.ToString();
+    }
 
     public static string ConstruirTextoTermico(
         VentaDetalleDto venta,
@@ -389,6 +652,75 @@ public static class TicketService
         sb.AppendLine("</div>");
         sb.AppendLine("<div class=\"btn-print no-print\"><button onclick=\"window.print()\">Imprimir / Guardar como PDF A4</button></div>");
         sb.AppendLine("</body></html>");
+        return sb.ToString();
+    }
+
+    public static string ConstruirTextoComprobanteProvisorioOffline(
+        int secuenciaLocal,
+        Guid idempotencyKey,
+        DateTimeOffset fechaLocal,
+        string terminalNombre,
+        string cajero,
+        IReadOnlyList<(string Descripcion, decimal Cantidad, decimal PrecioUnitario, decimal Descuento, decimal Subtotal)> lineas,
+        decimal subtotal,
+        decimal descuento,
+        decimal total,
+        string resumenMedio,
+        decimal vuelto,
+        int ancho = 42)
+    {
+        var w = Math.Clamp(ancho, 28, 64);
+        var sep = new string('-', w);
+        var sb = new StringBuilder();
+        var cultura = new CultureInfo("es-AR");
+
+        string Centrar(string s)
+        {
+            s = (s ?? string.Empty).Trim();
+            if (s.Length >= w) return s[..w];
+            var pad = (w - s.Length) / 2;
+            return new string(' ', pad) + s;
+        }
+
+        string DosCol(string izq, string der)
+        {
+            izq ??= string.Empty;
+            der ??= string.Empty;
+            var disp = w - der.Length - 1;
+            if (disp < 1) return (izq + " " + der)[..Math.Min(w, izq.Length + der.Length + 1)];
+            if (izq.Length > disp) izq = izq[..disp];
+            return izq.PadRight(w - der.Length) + der;
+        }
+
+        sb.AppendLine(Centrar("*** COMPROBANTE PROVISORIO ***"));
+        sb.AppendLine(Centrar("MODO OFFLINE - SIN VALIDEZ FISCAL"));
+        sb.AppendLine(sep);
+        sb.AppendLine(DosCol("Sec. Local:", $"#{secuenciaLocal}"));
+        sb.AppendLine(DosCol("Ref:", idempotencyKey.ToString("N")[..10].ToUpperInvariant()));
+        sb.AppendLine(DosCol("Fecha:", fechaLocal.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")));
+        sb.AppendLine(DosCol("Terminal:", terminalNombre));
+        sb.AppendLine(DosCol("Cajero:", cajero));
+        sb.AppendLine(sep);
+
+        foreach (var l in lineas)
+        {
+            sb.AppendLine(l.Descripcion.Length > w ? l.Descripcion[..w] : l.Descripcion);
+            var det = $"  {l.Cantidad:0.###} x {l.PrecioUnitario.ToString("C2", cultura)}";
+            if (l.Descuento > 0m) det += $" (-{l.Descuento.ToString("C2", cultura)})";
+            sb.AppendLine(DosCol(det, l.Subtotal.ToString("C2", cultura)));
+        }
+
+        sb.AppendLine(sep);
+        sb.AppendLine(DosCol("SUBTOTAL:", subtotal.ToString("C2", cultura)));
+        if (descuento > 0m)
+            sb.AppendLine(DosCol("DESCUENTO:", $"-{descuento.ToString("C2", cultura)}"));
+        sb.AppendLine(DosCol("TOTAL:", total.ToString("C2", cultura)));
+        sb.AppendLine(DosCol("PAGO:", resumenMedio));
+        if (vuelto > 0m)
+            sb.AppendLine(DosCol("VUELTO:", vuelto.ToString("C2", cultura)));
+        sb.AppendLine(sep);
+        sb.AppendLine(Centrar("Pendiente de sincronizacion"));
+        sb.AppendLine(Centrar("Comprobante interno sin CAE"));
         return sb.ToString();
     }
 }

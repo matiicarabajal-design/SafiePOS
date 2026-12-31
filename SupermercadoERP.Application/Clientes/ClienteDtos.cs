@@ -47,11 +47,26 @@ public record MovimientoCuentaCorrienteDto(
     DateTimeOffset CreadoEn
 );
 
+public record ImputacionPagoItemDto(
+    long VentaId,
+    decimal Monto
+);
+
+public record ComprobantePendienteClienteDto(
+    long VentaId,
+    DateTimeOffset FechaHora,
+    decimal TotalVenta,
+    decimal MontoFiado,
+    decimal SaldoPendiente,
+    string EstadoPago
+);
+
 public record RegistrarPagoClienteRequestDto(
     decimal Monto,
     short MedioPagoId,
     long? CajaId,
-    string? Descripcion
+    string? Descripcion,
+    List<ImputacionPagoItemDto>? Imputaciones = null
 );
 
 public record RegistrarPagoClienteDto(
@@ -60,7 +75,8 @@ public record RegistrarPagoClienteDto(
     decimal Monto,
     short MedioPagoId,
     long? CajaId,
-    string? Descripcion
+    string? Descripcion,
+    List<ImputacionPagoItemDto>? Imputaciones = null
 );
 
 public record AjustarSaldoClienteRequestDto(

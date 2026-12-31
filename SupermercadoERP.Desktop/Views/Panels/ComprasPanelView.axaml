@@ -31,7 +31,7 @@
                     <TabItem Header="Compras">
                         <Grid ColumnDefinitions="*,340" ColumnSpacing="16" Margin="0,12,0,0">
                             <!-- Izquierda: Nueva Compra -->
-                            <Grid Grid.Column="0" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
+                            <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto" RowSpacing="8">
                                 <Grid Grid.Row="0" ColumnDefinitions="*,180" ColumnSpacing="10">
                                     <StackPanel Grid.Column="0" Spacing="2">
                                         <TextBlock Text="Proveedor" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
@@ -80,7 +80,22 @@
                                             CornerRadius="6" VerticalContentAlignment="Center"/>
                                 </Grid>
 
-                                <Border Grid.Row="2" MinHeight="160" Classes="table-box">
+                                <!-- Revelación progresiva: alerta inline solo cuando el costo nuevo supera o iguala el precio de venta -->
+                                <Border Grid.Row="2" IsVisible="{Binding MostrarAlertaPerdidaCompra}"
+                                        Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnText}" BorderThickness="1"
+                                        CornerRadius="8" Padding="10,7">
+                                    <Grid ColumnDefinitions="*,140" ColumnSpacing="10">
+                                        <TextBlock Grid.Column="0" Text="{Binding TextoAlertaPerdidaCompra}"
+                                                   FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"
+                                                   TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="Nuevo P. Venta ($)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource WarnText}"/>
+                                            <TextBox Text="{Binding CompraNuevoPrecioVentaTexto}" PlaceholderText="Opcional" Height="28" FontSize="12" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+
+                                <Border Grid.Row="3" MinHeight="150" Classes="table-box">
                                     <Grid RowDefinitions="Auto,*">
                                         <Border Grid.Row="0" Classes="table-header">
                                             <Grid ColumnDefinitions="*,60,80,85,32" ColumnSpacing="6">
@@ -97,7 +112,12 @@
                                                     <DataTemplate x:DataType="vm:CompraItemPos">
                                                         <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="4,6">
                                                             <Grid ColumnDefinitions="*,60,80,85,32" ColumnSpacing="6">
-                                                                <TextBlock Grid.Column="0" Text="{Binding Descripcion}" FontSize="12" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                                <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Descripcion}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                                    <TextBlock Text="{Binding EtiquetaPrecioVenta}"
+                                                                               IsVisible="{Binding EtiquetaPrecioVenta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                                               FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"/>
+                                                                </StackPanel>
                                                                 <TextBlock Grid.Column="1" Text="{Binding Cantidad, StringFormat='{}{0:0.###}'}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                                 <TextBlock Grid.Column="2" Text="{Binding CostoUnitario, StringFormat='${0:N2}'}" FontSize="12" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                                                                 <TextBlock Grid.Column="3" Text="{Binding Subtotal, StringFormat='${0:N2}'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -114,7 +134,7 @@
                                     </Grid>
                                 </Border>
 
-                                <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <TextBlock Grid.Column="0" Text="{Binding TotalCompra, StringFormat='Total Compra: ${0:N2}'}"
                                                FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                                     <Button Grid.Column="1" Content="Confirmar Compra"
@@ -124,7 +144,7 @@
                                             CornerRadius="6" VerticalContentAlignment="Center"/>
                                 </Grid>
 
-                                <TextBlock Grid.Row="4" Text="{Binding MensajeCompras}"
+                                <TextBlock Grid.Row="5" Text="{Binding MensajeCompras}"
                                            IsVisible="{Binding MensajeCompras, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                                            FontSize="12" Foreground="{DynamicResource TextPrimary}"
                                            MaxHeight="38" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>

@@ -144,18 +144,18 @@ public static class GuidedTourService
         new(
             Id: "cajero_1_header",
             Titulo: "1. Verificá tu estado al arrancar",
-            Descripcion: "Acá arriba ves tu estado de caja (verde abierta / rojo cerrada), tu usuario y el estado de conexión con el servidor. Si alguna vez se corta la red, aparece un aviso rojo y el cobro queda protegido contra duplicados.",
+            Descripcion: "Acá arriba ves tu estado de caja (verde abierta / rojo cerrada), tu usuario y el estado de conexión con el servidor. Si alguna vez se corta la red con tu caja ya abierta, podés seguir cobrando en Modo Offline (ticket provisorio sin CAE) y las ventas se sincronizan solas al volver la conexión.",
             TargetControlName: "PanelEstadoHeader"
         ),
         new(
             Id: "cajero_2_caja",
             Titulo: "2. Abrí tu turno de caja",
-            Descripcion: "Antes de cobrar la primera venta del día, abrí tu caja ingresando el fondo inicial de cambio. Tu turno queda vinculado a tu usuario para que nadie más cobre en tu caja.",
+            Descripcion: "Antes de cobrar la primera venta del día, abrí tu caja ingresando el fondo inicial de cambio. Tu turno queda vinculado a tu usuario y al finalizar podés imprimir el comprobante térmico de arqueo/cierre.",
             TargetControlName: "BtnNavCaja",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_CAJA",
             PromptAccion: "Tocá 'Caja y Arqueos' para ver cómo se abre y cierra el turno",
-            FeedbackAlCompletar: "¡Perfecto! En este panel ingresás el fondo inicial para abrir tu turno y, al finalizar la jornada, cargás el efectivo contado para hacer el cierre."
+            FeedbackAlCompletar: "¡Perfecto! En este panel ingresás el fondo inicial para abrir tu turno y, al finalizar la jornada, cargás el efectivo contado y podés imprimir el ticket de arqueo."
         ),
         new(
             Id: "cajero_3_buscador",
@@ -176,12 +176,12 @@ public static class GuidedTourService
         new(
             Id: "cajero_5_pagos",
             Titulo: "5. Elegí el medio de pago y el vuelto",
-            Descripcion: "Seleccioná Efectivo (con billetes rápidos y cálculo automático de vuelto), Débito, Crédito, QR/Transferencia o Cuenta Corriente (requiere elegir cliente). Con '+ Pago mixto' podés combinar dos medios en la misma venta.",
+            Descripcion: "Seleccioná Efectivo (con billetes rápidos y vuelto integrado en la tarjeta oscura de total), Débito, Crédito, QR/Transferencia o Cuenta Corriente (requiere elegir cliente). Con '+ Mixto' combinás dos medios en la misma venta.",
             TargetControlName: "PanelMediosPagoPos",
             EsInteractivo: true,
             AccionEsperada: "SELECCIONAR_MEDIO_PAGO",
             PromptAccion: "Tocá cualquier medio de pago para ver cómo cambia el panel",
-            FeedbackAlCompletar: "¡Muy bien! Según el medio elegido se muestran automáticamente billetes/vuelto, tarjetas con promo o cobro QR."
+            FeedbackAlCompletar: "¡Muy bien! Según el medio elegido se muestran automáticamente billetes/vuelto, tarjetas con promo o cobro QR dinámico."
         ),
         new(
             Id: "cajero_6_espera",
@@ -203,147 +203,161 @@ public static class GuidedTourService
         )
     ];
 
-    // ==================== RECORRIDO SUPERVISOR (8 PASOS) ====================
+    // ==================== RECORRIDO SUPERVISOR (8 PASOS — PANEL OPERATIVO DE PISO) ====================
     private static readonly IReadOnlyList<TourStep> PasosSupervisor =
     [
         new(
             Id: "sup_1_mipin",
             Titulo: "1. Configurá tu PIN personal de Supervisor",
-            Descripcion: "Tu primer paso es definir un PIN numérico único (4 a 10 dígitos). Cada vez que autorices a un cajero (descuentos altos o vaciar carrito), quedará tu nombre, la caja y la hora en auditoría.",
-            TargetControlName: "BtnNavMiPin",
+            Descripcion: "Como SUPERVISOR ingresás directo a tu Panel Operativo de Turno. Tu primer paso es definir un PIN numérico único (4 a 10 dígitos): cada vez que autorices a un cajero quedará tu nombre, la caja y la hora en auditoría.",
+            TargetControlName: "BtnSideMiPin",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_MI_PIN",
-            PromptAccion: "Tocá 'Mi PIN' para ver dónde configurar tu clave personal",
+            PromptAccion: "Tocá 'Mi PIN Personal' en la barra lateral para configurar tu clave",
             FeedbackAlCompletar: "¡Genial! Desde acá definís o cambiás tu PIN personal sin necesidad de pedirle a un administrador.",
-            FallbackControlName: "BtnNavConfiguracion"
+            FallbackControlName: "BtnNavMiPin"
         ),
         new(
             Id: "sup_2_caja",
-            Titulo: "2. Supervisá arqueos y movimientos de caja",
-            Descripcion: "A diferencia de los cajeros, vos podés ver el efectivo esperado en tiempo real, el historial de turnos y registrar ingresos o egresos manuales (retiros, refuerzos de cambio, pagos).",
-            TargetControlName: "BtnNavCaja",
+            Titulo: "2. Monitor de Cajas en Vivo y arqueos",
+            Descripcion: "En tu Panel Operativo ves en tiempo real el Monitor de Cajas (ACTIVA, LIBRE, PARADA, SIN CONEXIÓN o CERRADA, y aviso de retiro si supera el tope de efectivo en cajón) y saltás al arqueo en 1 clic. En 'Caja y Arqueos' además consultás historial, ticket térmico Z/X y movimientos manuales.",
+            TargetControlName: "BtnSideCaja",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_CAJA",
             PromptAccion: "Tocá 'Caja y Arqueos' para ver el control de turnos",
-            FeedbackAlCompletar: "¡Perfecto! Acá supervisás el arqueo detallado por medio de pago y los movimientos de cada turno."
+            FeedbackAlCompletar: "¡Perfecto! Acá supervisás el arqueo detallado por medio de pago, imprimís el cierre térmico y controlás los movimientos de cada turno.",
+            FallbackControlName: "BtnNavCaja"
         ),
         new(
             Id: "sup_3_ventas",
-            Titulo: "3. Gestioná anulaciones, devoluciones y contracargos",
-            Descripcion: "Ante un error de cobro o un producto devuelto, entrá a Ventas. Podés anular tickets completos (pide confirmación si afecta efectivo de otra caja abierta), registrar devoluciones parciales con referencia de reversa electrónica y conciliar reversas pendientes en la pestaña Contracargos.",
-            TargetControlName: "BtnNavVentas",
+            Titulo: "3. Buscá ventas, devoluciones y contracargos",
+            Descripcion: "Entrá a Ventas para buscar cualquier ticket por #número, cliente, rango de fechas, estado o medio de pago con paginación. Podés reimprimir sin mezclar Factura con NC, registrar devoluciones parciales con ticket térmico de devolución y conciliar reversas en la pestaña Contracargos.",
+            TargetControlName: "BtnSideVentas",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_VENTAS",
-            PromptAccion: "Tocá 'Ventas' para abrir el historial de tickets",
-            FeedbackAlCompletar: "¡Muy bien! Usá 'Detalle' (anular/reimprimir), 'Devoluciones' (parciales y reintento de NC) y 'Contracargos' (reversas de tarjeta/QR pendientes). Stock y Cta. Cte. se ajustan solos."
+            PromptAccion: "Tocá 'Ventas y Devoluciones' para abrir el buscador de tickets",
+            FeedbackAlCompletar: "¡Muy bien! Usá los filtros superiores para ubicar cualquier venta, 'Detalle' para anular/reimprimir, 'Devoluciones' para imprimir NC/comprobantes y 'Contracargos' para reversas pendientes.",
+            FallbackControlName: "BtnNavVentas"
         ),
         new(
             Id: "sup_4_clientes",
             Titulo: "4. Controlá Clientes y Cuenta Corriente",
-            Descripcion: "Registrá pagos de clientes fiados, consultá deudas o saldos a favor y auditá el historial de cargos y abonos de cada cliente.",
-            TargetControlName: "BtnNavClientes",
+            Descripcion: "Registrá pagos de clientes fiados en 1 clic (cancela primero las facturas más antiguas por FIFO, o tildá imputación manual por comprobante), imprimí el recibo térmico y auditá límites de crédito.",
+            TargetControlName: "BtnSideClientes",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_CLIENTES",
-            PromptAccion: "Tocá 'Clientes' para abrir Cuenta Corriente",
-            FeedbackAlCompletar: "¡Listo! Desde acá cobrás deudas de cuenta corriente y controlás límites de crédito."
+            PromptAccion: "Tocá 'Clientes y Cta. Cte.' para abrir Cuenta Corriente",
+            FeedbackAlCompletar: "¡Listo! Desde acá cobrás deudas con imputación automática o por factura puntual, entregás recibo térmico y controlás límites.",
+            FallbackControlName: "BtnNavClientes"
         ),
         new(
             Id: "sup_5_stock",
-            Titulo: "5. Reposición, vencimientos e inventario",
-            Descripcion: "Revisá alertas de stock bajo, registrá ajustes de mercadería, controlá lotes próximos a vencer (el aviso superior de vencimientos también te lleva directo a Lotes) y realizá conteos de inventario físico.",
-            TargetControlName: "BtnNavStock",
+            Titulo: "5. Stock, vencimientos, faltantes e inventario",
+            Descripcion: "Todo lo físico de góndola y depósito está unificado acá: Movimientos de Stock, Vencimientos / Lotes FEFO, Faltantes y Reposición (para armar pedidos a proveedores) y Toma de Inventario Físico.",
+            TargetControlName: "BtnSideStock",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_STOCK",
-            PromptAccion: "Tocá 'Stock e Inventario' para explorar este módulo",
-            FeedbackAlCompletar: "¡Excelente! Todo movimiento manual queda auditado con usuario, fecha y motivo."
+            PromptAccion: "Tocá 'Stock e Inventario' para explorar este módulo unificado",
+            FeedbackAlCompletar: "¡Excelente! Movimientos, vencimientos, reposición e inventario físico quedan ordenados en una sola pantalla.",
+            FallbackControlName: "BtnNavStock"
         ),
         new(
             Id: "sup_6_productos",
-            Titulo: "6. Mantené el catálogo y los precios al día",
-            Descripcion: "Dá de alta productos nuevos, actualizá precios, cargá códigos alternativos o bultos/packs para agilizar el escaneo en caja.",
-            TargetControlName: "BtnNavProductos",
+            Titulo: "6. Catálogo, Recepción rápida, Precios y Etiquetas",
+            Descripcion: "Desde las 5 secciones ordenadas gestionás el Catálogo paginado, Recepción rápida (en 2do lugar), Precios/Listas/Etiquetas (con botón 'Precios mod. hoy' para imprimir solo las góndolas que cambiaron hoy), CSV y Categorías + EANs.",
+            TargetControlName: "BtnSideProductos",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_PRODUCTOS",
-            PromptAccion: "Tocá 'Productos' para ver el catálogo",
-            FeedbackAlCompletar: "¡Perfecto! Los cambios de precios se reflejan al instante en todas las cajas de la red."
+            PromptAccion: "Tocá 'Productos y Precios' para ver el catálogo simplificado",
+            FeedbackAlCompletar: "¡Perfecto! Los cambios de precios y combos se reflejan al instante en todas las cajas de la red.",
+            FallbackControlName: "BtnNavProductos"
         ),
         new(
             Id: "sup_7_mas",
-            Titulo: "7. Compras a proveedores y categorías",
-            Descripcion: "En el menú 'Más ▾' tenés acceso a Categorías y a Compras y Proveedores para ingresar facturas de mercadería y actualizar costos y stock.",
-            TargetControlName: "BtnNavMas"
+            Titulo: "7. Promociones, Combos y Compras a proveedores",
+            Descripcion: "Desde la barra lateral accedés directo a 'Promociones y Tarjetas' (ofertas y Combos / Mix & Match) y a 'Compras y Proveedores' (con alerta automática de venta a pérdida si el nuevo costo supera tu precio de venta, para corregirlo en el acto).",
+            TargetControlName: "BtnSideTarjetas",
+            FallbackControlName: "BtnNavMas"
         ),
         new(
             Id: "sup_8_guia",
-            Titulo: "8. POS disponible y Guía siempre a mano",
-            Descripcion: "También podés operar el POS normalmente cuando cubrís una caja. Si necesitás repasar cualquier flujo, abrí '? Guía' acá arriba.",
-            TargetControlName: "BtnGuiaNav"
+            Titulo: "8. POS en 1 clic cuando cubrís caja y Guía siempre a mano",
+            Descripcion: "Cuando necesites cubrir una caja en hora pico, tocá 'Abrir POS / Caja' abajo a la izquierda (y '← Panel Supervisor' para volver). Si necesitás repasar cualquier flujo, abrí '? Guía'.",
+            TargetControlName: "BtnSideGuia",
+            FallbackControlName: "BtnGuiaNav"
         )
     ];
 
-    // ==================== RECORRIDO ADMIN (8 PASOS) ====================
+    // ==================== RECORRIDO ADMIN (8 PASOS — BACK-OFFICE EJECUTIVO) ====================
     private static readonly IReadOnlyList<TourStep> PasosAdmin =
     [
         new(
             Id: "admin_1_dashboard",
-            Titulo: "1. Tu tablero interactivo y control antifraude",
-            Descripcion: "Arrancá el día mirando ventas, lotes en alerta, stock bajo y Control Antifraude (hoy): todas las tarjetas y chips de alerta son clickeables para ir directo al detalle, y en 'Más ▾ → Auditoría y Antifraude' podés filtrar y buscar el registro inmutable completo.",
-            TargetControlName: "BtnNavDashboard",
+            Titulo: "1. Tu Back-Office Ejecutivo y Monitor de Cajas en Vivo",
+            Descripcion: "Como ADMIN ingresás directo a tu Back-Office ejecutivo: Monitor de Cajas en Vivo (con estado por terminal en tiempo real), tarjetas clickeables, salud operativa (ARCA .pfx, backups, contingencia y contracargos) y Control Antifraude (hoy) con exportación CSV desde 'Auditoría y Antifraude'.",
+            TargetControlName: "BtnSideDashboard",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_DASHBOARD",
-            PromptAccion: "Tocá 'Dashboard' para abrir el resumen ejecutivo interactivo",
-            FeedbackAlCompletar: "¡Excelente! Tocá cualquier tarjeta (Lotes, Stock Bajo, Ventas) o chip antifraude para saltar directo a la pantalla exacta, o entrá desde 'Más ▾ → Auditoría y Antifraude'."
+            PromptAccion: "Tocá 'Dashboard Ejecutivo' en la barra lateral para actualizar el tablero",
+            FeedbackAlCompletar: "¡Excelente! Tocá cualquier tarjeta (Lotes, Stock Bajo, Ventas) o chip antifraude para saltar directo al detalle, o entrá a 'Auditoría y Antifraude' para exportar CSV.",
+            FallbackControlName: "BtnNavDashboard"
         ),
         new(
             Id: "admin_2_usuarios",
             Titulo: "2. Armá tu equipo: Usuarios, Roles y PINs",
-            Descripcion: "Desde 'Más ▾ → Usuarios y Roles' creás cuentas de CAJERO, SUPERVISOR y ADMIN. Cada usuario nuevo cambia su contraseña al ingresar y desde la misma tabla podés ver y asignar el PIN individual de cada supervisor.",
-            TargetControlName: "BtnNavMas"
+            Descripcion: "Desde 'Usuarios y Roles' creás cuentas de CAJERO, SUPERVISOR y ADMIN. Cada usuario nuevo cambia su contraseña al ingresar y desde la misma tabla podés ver y asignar el PIN individual de cada supervisor.",
+            TargetControlName: "BtnSideUsuarios",
+            FallbackControlName: "BtnNavMas"
         ),
         new(
             Id: "admin_3_config",
-            Titulo: "3. Reglas del local, backups y Puesta en Producción",
-            Descripcion: "En Configuración administrás Operación de Piso (venta sin stock, arqueo ciego, política de fiados, carpeta externa), Backups con .sha256, Terminal/Impresora/Balanza, Mercado Pago QR y la pestaña 'Puesta en Producción' con el semáforo en vivo de qué falta para abrir al público.",
-            TargetControlName: "BtnNavConfiguracion",
+            Titulo: "3. Modo Cajero, Monitor de Cajas, Backups y Producción",
+            Descripcion: "En Configuración (con menú vertical ordenado) administrás Operación de Piso (Modo Cajero ON/OFF, umbrales y tope de efectivo del Monitor de Cajas, accesos rápidos del POS), Terminal/Periféricos/QR Multicaja, Backups .sha256 y el semáforo 'Puesta en Producción'.",
+            TargetControlName: "BtnSideConfig",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_CONFIGURACION",
-            PromptAccion: "Tocá 'Configuración' para revisar las pestañas de control",
-            FeedbackAlCompletar: "¡Perfecto! Usá la pestaña 'Puesta en Producción' para verificar con un clic todo lo que necesita el local antes de salir a producción."
+            PromptAccion: "Tocá 'Configuración' para revisar Operación de Piso y el semáforo",
+            FeedbackAlCompletar: "¡Perfecto! En 'Operación de Piso' activás o desactivás el Modo Cajero para ADMIN y personalizás los accesos rápidos de caja.",
+            FallbackControlName: "BtnNavConfiguracion"
         ),
         new(
             Id: "admin_4_fiscal",
             Titulo: "4. Facturación electrónica ARCA / AFIP",
-            Descripcion: "El indicador superior avisa siempre si estás en modo SIMULADO u HOMOLOGACION. En 'Más ▾ → Facturación ARCA / AFIP' cargás el certificado .pfx, validás la conexión en 1 clic ('Probar conexión ARCA y .pfx'), revisás comprobantes y reintentás la cola de contingencia (Facturas y Notas de Crédito).",
-            TargetControlName: "BadgeModoFiscalHeader",
-            FallbackControlName: "BtnNavMas"
+            Descripcion: "En 'Facturación ARCA / AFIP' elegís el certificado .pfx con el botón 'Examinar...', validás la conexión en 1 clic ('Probar conexión ARCA y .pfx'), revisás comprobantes y reintentás la cola de contingencia (Facturas y Notas de Crédito).",
+            TargetControlName: "BtnSideFiscal",
+            FallbackControlName: "BadgeModoFiscalHeader"
         ),
         new(
             Id: "admin_5_promos",
-            Titulo: "5. Tarjetas, promociones y compras",
-            Descripcion: "En 'Más ▾' también configurás Tarjetas y Promociones (descuentos por banco/medio), Categorías y Compras/Proveedores para llevar las cuentas al día.",
-            TargetControlName: "BtnNavMas"
+            Titulo: "5. Promociones, Combos Mix & Match, Stock y Productos",
+            Descripcion: "En 'Promociones y Tarjetas' unificaste descuentos bancarios, ofertas por cantidad y Combos / Mix & Match (3x2 combinando sabores, combos precio fijo, 2da al X%). Además Stock reúne Lotes + Reposición y Productos agrupa Categorías + EANs en 5 secciones.",
+            TargetControlName: "BtnSideTarjetas",
+            FallbackControlName: "BtnNavMas"
         ),
         new(
             Id: "admin_6_ventas",
-            Titulo: "6. Ventas, devoluciones, Notas de Crédito y contracargos",
-            Descripcion: "Auditá tickets emitidos, reimprimí facturas A4 o térmicas, revisá anulaciones, gestioná devoluciones parciales (con tope de efectivo, referencia de reversa y reintento de NC) y controlá reversas electrónicas en la pestaña Contracargos.",
-            TargetControlName: "BtnNavVentas",
+            Titulo: "6. Buscador de Ventas, comprobantes térmicos y Contracargos",
+            Descripcion: "Buscá tickets por #número, cliente, fechas, estado o medio de pago con paginación; reimprimí Facturas A4/térmicas sin mezclar Notas de Crédito, emití tickets de devolución/NC, arqueo y recibo de Cta. Cte., y controlá reversas en 'Contracargos'.",
+            TargetControlName: "BtnSideVentas",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_VENTAS",
-            PromptAccion: "Tocá 'Ventas' para abrir el panel de auditoría de comprobantes",
-            FeedbackAlCompletar: "¡Muy bien! Toda anulación y devolución deja rastro completo, calcula alícuotas IVA reales en la NC y encola automáticamente si falla ARCA."
+            PromptAccion: "Tocá 'Ventas y Devoluciones' para abrir el buscador y auditoría",
+            FeedbackAlCompletar: "¡Muy bien! Toda anulación y devolución deja rastro completo, calcula alícuotas IVA reales en la NC y encola automáticamente si falla ARCA.",
+            FallbackControlName: "BtnNavVentas"
         ),
         new(
             Id: "admin_7_reportes",
             Titulo: "7. Cierre del día y del mes: Reportes y Libro IVA",
-            Descripcion: "Desde 'Más ▾ → Reportes' consultás el resumen diario neto por medio de pago, gastos, rentabilidad (ya descontando devoluciones) y exportás los CSV de Libro IVA Ventas (incluyendo Notas de Crédito) y Compras para tu contador.",
-            TargetControlName: "BtnNavMas"
+            Descripcion: "Desde 'Reportes' consultás el resumen diario neto por medio de pago, gastos, rentabilidad (ya descontando devoluciones) y exportás los CSV de Libro IVA Ventas (incluyendo Notas de Crédito) y Compras para tu contador.",
+            TargetControlName: "BtnSideReportes",
+            FallbackControlName: "BtnNavMas"
         ),
         new(
             Id: "admin_8_guia",
             Titulo: "8. Centro de Guías (¡y capacitación de equipo!)",
-            Descripcion: "Desde '? Guía' podés repetir este recorrido cuando quieras y, como ADMIN, también podés lanzar las guías de CAJERO o SUPERVISOR para capacitar personal nuevo directamente en pantalla.",
-            TargetControlName: "BtnGuiaNav"
+            Descripcion: "Desde '? Guía' podés repetir este recorrido cuando quieras y, como ADMIN, también podés lanzar las guías de CAJERO o SUPERVISOR (muestra temporalmente el POS) para capacitar personal nuevo directamente en pantalla.",
+            TargetControlName: "BtnSideGuia",
+            FallbackControlName: "BtnGuiaNav"
         )
     ];
 }

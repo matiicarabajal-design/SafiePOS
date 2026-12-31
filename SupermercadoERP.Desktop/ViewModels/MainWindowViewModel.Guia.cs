@@ -129,6 +129,17 @@ public partial class MainWindowViewModel
         MostrarModalConsultaPrecio = false;
         MostrarPanelGuia = false;
 
+        if (EsAdmin || EsSupervisor)
+        {
+            GuiaForzarVistaPos = rol == TourRol.Cajero;
+            if (rol != TourRol.Cajero)
+            {
+                AdminEnVistaPos = false;
+                if (EsAdmin)
+                    MostrarPanelDashboard = true;
+            }
+        }
+
         _guiaRolActual = rol;
         _pasosGuia = GuidedTourService.ObtenerPasos(rol);
         GuiaRolTexto = GuidedTourService.NombreRolLegible(rol);
@@ -218,6 +229,7 @@ public partial class MainWindowViewModel
     private void FinalizarGuiaInterna(bool marcarVista)
     {
         GuiaActiva = false;
+        GuiaForzarVistaPos = false;
         GuiaEsperandoAccion = false;
         GuiaTieneFeedback = false;
         GuiaFeedbackTexto = string.Empty;

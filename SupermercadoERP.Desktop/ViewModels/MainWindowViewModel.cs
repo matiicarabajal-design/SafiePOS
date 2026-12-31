@@ -21,15 +21,33 @@ public record PagoPosItem(short MedioPagoId, string MedioPagoNombre, decimal Mon
         ? MedioPagoNombre
         : $"{MedioPagoNombre} ({TarjetaNombre})";
 }
-public record CompraItemPos(long ProductoId, string Descripcion, decimal Cantidad, decimal CostoUnitario)
+public record CompraItemPos(
+    long ProductoId,
+    string Descripcion,
+    decimal Cantidad,
+    decimal CostoUnitario,
+    decimal PrecioVentaActual = 0m,
+    decimal? NuevoPrecioVenta = null)
 {
     public decimal Subtotal => Cantidad * CostoUnitario;
+    public decimal PrecioVentaEfectivo => NuevoPrecioVenta ?? PrecioVentaActual;
+    public bool TieneAlertaPerdida => CostoUnitario > 0m && PrecioVentaEfectivo > 0m && CostoUnitario >= PrecioVentaEfectivo;
+    public string EtiquetaPrecioVenta => NuevoPrecioVenta.HasValue
+        ? $"→ PV ${NuevoPrecioVenta.Value:N2}"
+        : (TieneAlertaPerdida ? $"⚠ PV ${PrecioVentaActual:N2}" : string.Empty);
 }
 
 public partial class MainWindowViewModel : ViewModelBase
 {
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PuedeGestionOperativa))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeSupervisor))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
+    [NotifyPropertyChangedFor(nameof(PuedeAbrirPosDesdeBackOffice))]
+    [NotifyPropertyChangedFor(nameof(BadgeRolBackOfficeTexto))]
+    [NotifyPropertyChangedFor(nameof(SubtituloRolBackOfficeTexto))]
+    [NotifyPropertyChangedFor(nameof(TextoBotonVolverBackOffice))]
     private bool _esSupervisor;
 
     public bool PuedeGestionOperativa => EsAdmin || EsSupervisor;
@@ -40,12 +58,25 @@ public partial class MainWindowViewModel : ViewModelBase
 
     // --- Estado general ---
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeAdmin))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeSupervisor))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
     private bool _estaAutenticado;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PuedeGestionOperativa))]
     [NotifyPropertyChangedFor(nameof(TituloPanelMantenimiento))]
     [NotifyPropertyChangedFor(nameof(SubtituloPanelMantenimiento))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeAdmin))]
+    [NotifyPropertyChangedFor(nameof(MostrarBackOfficeShell))]
+    [NotifyPropertyChangedFor(nameof(MostrarVistaPos))]
+    [NotifyPropertyChangedFor(nameof(MostrarBotonIrAPosDesdeDashboard))]
+    [NotifyPropertyChangedFor(nameof(PuedeAbrirPosDesdeBackOffice))]
+    [NotifyPropertyChangedFor(nameof(MostrarAvisoModoCajeroOffAdmin))]
+    [NotifyPropertyChangedFor(nameof(BadgeRolBackOfficeTexto))]
+    [NotifyPropertyChangedFor(nameof(SubtituloRolBackOfficeTexto))]
+    [NotifyPropertyChangedFor(nameof(TextoBotonVolverBackOffice))]
     private bool _esAdmin;
 
     [ObservableProperty]
@@ -270,6 +301,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _mostrarPanelStock;
 
     [ObservableProperty]
+    private int _stockTabIndex;
+
+    [ObservableProperty]
     private ProductoDto? _stockProductoSeleccionado;
 
     [ObservableProperty]
@@ -339,13 +373,65 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _compraNumeroComprobante = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarAlertaPerdidaCompra))]
+    [NotifyPropertyChangedFor(nameof(TextoAlertaPerdidaCompra))]
     private ProductoDto? _compraProductoSeleccionado;
 
     [ObservableProperty]
     private string _compraCantidadTexto = "1";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarAlertaPerdidaCompra))]
+    [NotifyPropertyChangedFor(nameof(TextoAlertaPerdidaCompra))]
     private string _compraCostoTexto = string.Empty;
+
+    [ObservableProperty]
+    private string _compraNuevoPrecioVentaTexto = string.Empty;
+
+    public bool MostrarAlertaPerdidaCompra
+    {
+        get
+        {
+            if (CompraProductoSeleccionado is null) return false;
+            if (!TryParseDecimal(CompraCostoTexto, out var costo) || costo <= 0m) return false;
+            return costo >= CompraProductoSeleccionado.PrecioVenta;
+        }
+    }
+
+    public string TextoAlertaPerdidaCompra
+    {
+        get
+        {
+            if (!MostrarAlertaPerdidaCompra || CompraProductoSeleccionado is null) return string.Empty;
+            TryParseDecimal(CompraCostoTexto, out var costo);
+            var sugerido = CalcularPrecioSugeridoPorCosto(CompraProductoSeleccionado, costo);
+            return $"⚠ Venta a pérdida: costo ${costo:N2} ≥ P. Venta actual ${CompraProductoSeleccionado.PrecioVenta:N2} (sugerido ${sugerido:N2})";
+        }
+    }
+
+    private static decimal CalcularPrecioSugeridoPorCosto(ProductoDto prod, decimal costoNuevo)
+    {
+        var factor = (prod.PrecioCosto > 0m && prod.PrecioVenta > prod.PrecioCosto)
+            ? (prod.PrecioVenta / prod.PrecioCosto)
+            : 1.30m;
+        return Math.Round(costoNuevo * factor, 2, MidpointRounding.AwayFromZero);
+    }
+
+    partial void OnCompraProductoSeleccionadoChanged(ProductoDto? value)
+    {
+        CompraNuevoPrecioVentaTexto = string.Empty;
+    }
+
+    partial void OnCompraCostoTextoChanged(string value)
+    {
+        if (MostrarAlertaPerdidaCompra && CompraProductoSeleccionado is not null &&
+            string.IsNullOrWhiteSpace(CompraNuevoPrecioVentaTexto) &&
+            TryParseDecimal(value, out var costo) && costo > 0m)
+        {
+            CompraNuevoPrecioVentaTexto = CalcularPrecioSugeridoPorCosto(CompraProductoSeleccionado, costo)
+                .ToString("0.##", CultureInfo.InvariantCulture);
+        }
+    }
 
     [ObservableProperty]
     private decimal _totalCompra;
@@ -410,6 +496,7 @@ public partial class MainWindowViewModel : ViewModelBase
                     it.OnChanged = null;
             RecalcularTotal();
             OnPropertyChanged(nameof(CarritoEstaVacio));
+            MarcarActividadPos();
             GuardarEstadoPosLocal();
         };
         PagosCombinados.CollectionChanged += (_, _) =>
@@ -419,9 +506,11 @@ public partial class MainWindowViewModel : ViewModelBase
             OnPropertyChanged(nameof(HayPagosCombinados));
             OnPropertyChanged(nameof(Vuelto));
             OnPropertyChanged(nameof(MostrarSelectorClientePos));
+            OnPropertyChanged(nameof(MostrarSelectorClienteExpandidoPos));
             _ = CargarClientesPosSiNecesarioAsync();
             GuardarEstadoPosLocal();
         };
+        ListasPrecios.CollectionChanged += (_, _) => OnPropertyChanged(nameof(MostrarSelectorListaPreciosPos));
     }
 
     partial void OnDescuentoTextoChanged(string value)
@@ -431,6 +520,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnCodigoBarrasInputChanged(string value)
     {
+        if (!string.IsNullOrWhiteSpace(value))
+            MarcarActividadPos();
         ActualizarSugerenciasPos(value);
     }
 
@@ -467,9 +558,12 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(EsMedioCtaCte));
         ActualizarTarjetasParaMedioActual();
         OnPropertyChanged(nameof(MostrarSelectorClientePos));
+        OnPropertyChanged(nameof(MostrarSelectorClienteExpandidoPos));
+        OnPropertyChanged(nameof(MostrarBloqueQrMpPos));
         _ = CargarClientesPosSiNecesarioAsync();
         OnPropertyChanged(nameof(EsEfectivo));
         OnPropertyChanged(nameof(Vuelto));
+        MarcarActividadPos();
     }
 
     partial void OnStockProductoSeleccionadoChanged(ProductoDto? value)
@@ -481,9 +575,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private void AlternarTema()
     {
         EsModoOscuro = !EsModoOscuro;
-        if (Application.Current is not null)
+        if (Avalonia.Application.Current is not null)
         {
-            Application.Current.RequestedThemeVariant = EsModoOscuro
+            Avalonia.Application.Current.RequestedThemeVariant = EsModoOscuro
                 ? ThemeVariant.Dark
                 : ThemeVariant.Light;
         }
@@ -552,34 +646,36 @@ public partial class MainWindowViewModel : ViewModelBase
         UsuarioLogueado = $"{res.Username} ({res.Rol})";
         EsAdmin = string.Equals(res.Rol, "ADMIN", StringComparison.OrdinalIgnoreCase);
         EsSupervisor = string.Equals(res.Rol, "SUPERVISOR", StringComparison.OrdinalIgnoreCase);
+        AdminEnVistaPos = false;
+        GuiaForzarVistaPos = false;
         EstaAutenticado = true;
 
         await ActualizarEstadoCajaAsync();
         await CargarProductosAsync();
         await CargarTarjetasPosAsync();
+        await CargarPromocionesAsync();
+        await CargarCombosAsync();
         await CargarConfiguracionOperativaAsync();
         RestaurarEstadoPosLocal();
+        ActualizarContadoresOffline();
+        GuardarSnapshotSesionOfflineSiCorresponde();
+        _ = SincronizarCatalogoOfflineAsync(forzar: true);
+        _ = SincronizarColaOfflineAsync();
+        _ = EnviarHeartbeatMonitorAsync();
 
-        var guiaIniciada = IntentarIniciarGuiaPrimerIngreso(res.Username, res.Rol);
-        if (!guiaIniciada)
-        {
-            if (EsAdmin)
-            {
-                _ = ActualizarContadorStockBajoAsync();
-                if (AbrirPanelDashboardCommand.CanExecute(null))
-                    AbrirPanelDashboardCommand.Execute(null);
-            }
-            else if (EsSupervisor)
-            {
-                _ = ActualizarContadorStockBajoAsync();
-                if (AbrirPanelProductosCommand.CanExecute(null))
-                    AbrirPanelProductosCommand.Execute(null);
-            }
-        }
-        else if (EsAdmin || EsSupervisor)
+        if (EsAdmin)
         {
             _ = ActualizarContadorStockBajoAsync();
+            MostrarPanelDashboard = true;
+            await CargarDashboardAsync();
         }
+        else if (EsSupervisor)
+        {
+            _ = ActualizarContadorStockBajoAsync();
+            await CargarResumenSupervisorAsync();
+        }
+
+        IntentarIniciarGuiaPrimerIngreso(res.Username, res.Rol);
 
         if (CajaPerteneceAOtroUsuario)
         {
@@ -602,6 +698,8 @@ public partial class MainWindowViewModel : ViewModelBase
         MensajeCobroPendiente = string.Empty;
         EsAdmin = false;
         EsSupervisor = false;
+        AdminEnVistaPos = false;
+        GuiaForzarVistaPos = false;
         GuiaActiva = false;
         MostrarPanelGuia = false;
         CerrarTodosLosModales();
@@ -864,6 +962,13 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        ActualizarContadoresOffline();
+        if (CantidadVentasOfflinePendientes > 0)
+        {
+            MostrarError($"No podés cerrar la caja todavía: tenés {CantidadVentasOfflinePendientes} venta(s) offline pendientes de sincronizar. Tocá 'Sincronizar ahora' primero.");
+            return;
+        }
+
         if (!TryParseDecimal(MontoCierreCajaTexto, out var montoCierre) || montoCierre < 0)
         {
             MostrarError("Ingresá un efectivo contado válido (>= 0).");
@@ -898,12 +1003,9 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task AbrirPanelCategoriasAsync()
     {
-        LimpiarMensaje();
-        CerrarTodosLosModales();
-        MensajeCategoria = string.Empty;
-        LimpiarFormCategoria();
-        await CargarCategoriasAsync();
-        MostrarPanelCategorias = true;
+        if (!PuedeGestionOperativa) return;
+        await AbrirPanelProductosAsync();
+        ProductosTabIndex = 4; // Categorías y EANs (unificado en Productos)
     }
 
     [RelayCommand]
@@ -1004,6 +1106,7 @@ public partial class MainWindowViewModel : ViewModelBase
         MensajeProducto = string.Empty;
         await CargarCategoriasAsync();
         await CargarProductosAsync();
+        await BuscarCatalogoServidorAsync(resetPagina: true);
         await CargarDatosAjustePreciosAsync();
         await CargarPromocionesAsync();
         await CargarListasPreciosAsync();
@@ -1103,9 +1206,12 @@ public partial class MainWindowViewModel : ViewModelBase
         MensajeStock = string.Empty;
         StockCantidadTexto = string.Empty;
         StockMotivoTexto = string.Empty;
+        StockTabIndex = 0;
         await CargarProductosAsync();
         StockProductoSeleccionado = Productos.FirstOrDefault();
         await CargarInventarioAbiertoAsync();
+        _ = CargarLotesPorVencerAsync();
+        _ = CargarStockBajoReposicionAsync();
         MostrarPanelStock = true;
     }
 
@@ -1245,15 +1351,29 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
+        decimal? nuevoPrecioVenta = null;
+        if (!string.IsNullOrWhiteSpace(CompraNuevoPrecioVentaTexto))
+        {
+            if (!TryParseDecimal(CompraNuevoPrecioVentaTexto, out var npv) || npv <= 0m)
+            {
+                MensajeCompras = "El nuevo precio de venta debe ser mayor a cero (o dejalo vacío).";
+                return;
+            }
+            nuevoPrecioVenta = npv;
+        }
+
         ItemsCompra.Add(new CompraItemPos(
             CompraProductoSeleccionado.Id,
             CompraProductoSeleccionado.Descripcion,
             cant,
-            costo));
+            costo,
+            CompraProductoSeleccionado.PrecioVenta,
+            nuevoPrecioVenta));
 
         TotalCompra = ItemsCompra.Sum(i => i.Subtotal);
         CompraCantidadTexto = "1";
         CompraCostoTexto = string.Empty;
+        CompraNuevoPrecioVentaTexto = string.Empty;
     }
 
     [RelayCommand]
@@ -1286,7 +1406,7 @@ public partial class MainWindowViewModel : ViewModelBase
             UsuarioId: _api.UsuarioId,
             NumeroComprobante: string.IsNullOrWhiteSpace(CompraNumeroComprobante) ? null : CompraNumeroComprobante.Trim(),
             Observaciones: null,
-            Items: ItemsCompra.Select(i => new CompraItemRequest(i.ProductoId, i.Cantidad, i.CostoUnitario)).ToList()
+            Items: ItemsCompra.Select(i => new CompraItemRequest(i.ProductoId, i.Cantidad, i.CostoUnitario, i.NuevoPrecioVenta)).ToList()
         );
 
         var (ok, data, error) = await _api.RegistrarCompraAsync(req);
@@ -1299,9 +1419,23 @@ public partial class MainWindowViewModel : ViewModelBase
         ItemsCompra.Clear();
         TotalCompra = 0;
         CompraNumeroComprobante = string.Empty;
+        CompraNuevoPrecioVentaTexto = string.Empty;
         await CargarComprasRecientesAsync();
         await CargarProductosAsync();
-        MensajeCompras = $"Compra #{data.Id} registrada por ${data.Total:N2}. Stock y costos actualizados.";
+
+        var sufijoPrecios = data.PreciosActualizados > 0
+            ? $" {data.PreciosActualizados} precio(s) de venta actualizados (disponibles en Etiquetas de hoy)."
+            : string.Empty;
+        var cantAlertas = data.AlertasMargen?.Count ?? 0;
+        var sufijoAlerta = cantAlertas > 0
+            ? $" ⚠ Atención: {cantAlertas} producto(s) quedaron con costo ≥ precio de venta."
+            : string.Empty;
+
+        MensajeCompras = $"Compra #{data.Id} registrada por ${data.Total:N2}. Stock y costos actualizados.{sufijoPrecios}{sufijoAlerta}";
+        if (cantAlertas > 0)
+            MostrarToast("Alerta de margen en compra", $"{cantAlertas} producto(s) quedaron vendiendo a pérdida. Revisá sus precios de venta.", ToastTipo.Advertencia);
+        else if (data.PreciosActualizados > 0)
+            MostrarToast("Precios actualizados", $"Se actualizaron {data.PreciosActualizados} precio(s). Ya están listos en Etiquetas modificadas hoy.", ToastTipo.Exito);
     }
 
     [RelayCommand]
@@ -1519,10 +1653,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task CargarVentasRecientesAsync()
     {
-        var lista = await _api.ObtenerVentasRecientesAsync(50);
-        VentasRecientes.Clear();
-        foreach (var v in lista)
-            VentasRecientes.Add(v);
+        await BuscarVentasFiltradasAsync(resetPagina: false);
     }
 
     [RelayCommand]
@@ -1926,6 +2057,13 @@ public partial class MainWindowViewModel : ViewModelBase
         if (montoFiadoPos > 0m && ClientePosSeleccionado is null)
         {
             MostrarError("Seleccioná un cliente para registrar un pago en Cuenta Corriente.");
+            return;
+        }
+
+        // Si el terminal ya está en Modo Offline (sin conexión), registrar atómicamente en SQLite local
+        if (SinConexionServidor && !HayCobroPendienteReintento)
+        {
+            await IntentarRegistrarVentaOfflineAsync(items, subtotal, descuento, total, pagos, resumenMedio);
             return;
         }
 

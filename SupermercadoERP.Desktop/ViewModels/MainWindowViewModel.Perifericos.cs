@@ -71,11 +71,11 @@ public partial class MainWindowViewModel
             return (false, "No se pudo obtener el detalle de la venta para imprimir.");
 
         var fiscal = await _api.GetConfigFiscalAsync();
-        var comprobante = ComprobantesFiscales.FirstOrDefault(c => c.VentaId == ventaId);
+        var comprobante = TicketService.SeleccionarFacturaPrincipal(ComprobantesFiscales, ventaId);
         if (comprobante is null)
         {
             var lista = await _api.ListarComprobantesFiscalesAsync(50);
-            comprobante = lista.FirstOrDefault(c => c.VentaId == ventaId);
+            comprobante = TicketService.SeleccionarFacturaPrincipal(lista, ventaId);
         }
 
         var texto = TicketService.ConstruirTextoTermico(
@@ -103,11 +103,11 @@ public partial class MainWindowViewModel
 
         var cfgTerm = TerminalConfigService.CargarOCrear();
         var fiscal = await _api.GetConfigFiscalAsync();
-        var comprobante = ComprobantesFiscales.FirstOrDefault(c => c.VentaId == VentaSeleccionadaDetalle.Id);
+        var comprobante = TicketService.SeleccionarFacturaPrincipal(ComprobantesFiscales, VentaSeleccionadaDetalle.Id);
         if (comprobante is null)
         {
             var lista = await _api.ListarComprobantesFiscalesAsync(100);
-            comprobante = lista.FirstOrDefault(c => c.VentaId == VentaSeleccionadaDetalle.Id);
+            comprobante = TicketService.SeleccionarFacturaPrincipal(lista, VentaSeleccionadaDetalle.Id);
         }
 
         var texto = TicketService.ConstruirTextoTermico(
@@ -122,5 +122,58 @@ public partial class MainWindowViewModel
             qrUrl: TicketService.EsComprobanteSimulado(comprobante) ? null : comprobante?.QrUrl);
 
         MensajeVentas = ok ? $"Ticket ESC/POS: {msg}" : msg;
+    }
+
+    [RelayCommand]
+    private async Task ImprimirArqueoSeleccionadoAsync()
+    {
+        var arqueo = ArqueoSeleccionado ?? ArqueoCajaActual;
+        if (arqueo is null)
+        {
+            MensajeCajaAvanzada = "Seleccioná una caja para imprimir su arqueo o cierre.";
+            return;
+        }
+
+        var cfgTerm = TerminalConfigService.CargarOCrear();
+        var fiscal = await _api.GetConfigFiscalAsync();
+        var texto = TicketService.ConstruirTextoArqueoCaja(arqueo, cfgTerm.AnchoTicketChars, cfgTerm.Nombre, fiscal);
+        var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(cfgTerm, texto, abrirCajon: false);
+        MensajeCajaAvanzada = ok ? $"Arqueo Caja #{arqueo.CajaId} enviado a impresora: {msg}" : msg;
+        MostrarToast(ok ? "Arqueo impreso" : "Error de impresión", MensajeCajaAvanzada, ok ? ToastTipo.Exito : ToastTipo.Advertencia);
+    }
+
+    [RelayCommand]
+    private async Task ImprimirReciboMovimientoClienteAsync(MovimientoCuentaCorrienteDto? mov)
+    {
+        if (mov is null || ClienteSeleccionado is null)
+            return;
+
+        var cfgTerm = TerminalConfigService.CargarOCrear();
+        var fiscal = await _api.GetConfigFiscalAsync();
+        var texto = TicketService.ConstruirTextoReciboCuentaCorriente(ClienteSeleccionado, mov, cfgTerm.AnchoTicketChars, cfgTerm.Nombre, fiscal);
+        var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(cfgTerm, texto, abrirCajon: false);
+        MensajeClientes = ok ? $"Recibo #{mov.Id} enviado a impresora: {msg}" : msg;
+        MostrarToast(ok ? "Recibo Cta. Cte. impreso" : "Error de impresión", MensajeClientes, ok ? ToastTipo.Exito : ToastTipo.Advertencia);
+    }
+
+    [RelayCommand]
+    private async Task ImprimirComprobanteDevolucionAsync(DevolucionResumenDto? dev)
+    {
+        if (dev is null || VentaSeleccionadaDetalle is null)
+            return;
+
+        var cfgTerm = TerminalConfigService.CargarOCrear();
+        var fiscal = await _api.GetConfigFiscalAsync();
+        var lista = await _api.ListarComprobantesFiscalesAsync(100);
+        var nc = TicketService.SeleccionarNotaCredito(lista, dev.VentaId, dev.TotalReintegrado);
+        var texto = TicketService.ConstruirTextoDevolucionNotaCredito(
+            VentaSeleccionadaDetalle, dev, cfgTerm.AnchoTicketChars, cfgTerm.Nombre, fiscal, nc);
+        var (ok, msg) = await EscPosPrinterService.ImprimirTicketAsync(
+            cfgTerm,
+            texto,
+            abrirCajon: false,
+            qrUrl: TicketService.EsComprobanteSimulado(nc) ? null : nc?.QrUrl);
+        MensajeVentas = ok ? $"Comprobante de devolución #{dev.Id} enviado a impresora: {msg}" : msg;
+        MostrarToast(ok ? "Comprobante impreso" : "Error de impresión", MensajeVentas, ok ? ToastTipo.Exito : ToastTipo.Advertencia);
     }
 }

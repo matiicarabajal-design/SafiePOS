@@ -16,7 +16,15 @@ public partial class MainWindowViewModel
     [ObservableProperty] private int _productosTabIndex;
     [ObservableProperty] private string _catalogoBusquedaTexto = string.Empty;
     [ObservableProperty] private string _catalogoResumenTexto = string.Empty;
+    [ObservableProperty] private CategoriaDto? _catalogoCategoriaFiltro;
+    [ObservableProperty] private int _catalogoPaginaActual = 1;
+    [ObservableProperty] private int _catalogoTotalPaginas = 1;
+    [ObservableProperty] private int _catalogoTotalRegistros;
+    [ObservableProperty] private string _catalogoPaginacionTexto = "Página 1 de 1";
     public ObservableCollection<ProductoDto> ProductosCatalogoFiltrados { get; } = new();
+
+    public bool CatalogoTienePaginaAnterior => CatalogoPaginaActual > 1;
+    public bool CatalogoTienePaginaSiguiente => CatalogoPaginaActual < CatalogoTotalPaginas;
 
     [ObservableProperty] private string _recCodigoBarras = string.Empty;
     [ObservableProperty] private string _recDescripcion = string.Empty;
@@ -34,7 +42,72 @@ public partial class MainWindowViewModel
     [ObservableProperty] private string _recStockActualTexto = "Nuevo producto";
     [ObservableProperty] private string _mensajeRecepcionRapida = string.Empty;
 
-    partial void OnCatalogoBusquedaTextoChanged(string value) => ActualizarCatalogoFiltrado();
+    partial void OnCatalogoBusquedaTextoChanged(string value)
+    {
+        ActualizarCatalogoFiltrado();
+        _ = BuscarCatalogoServidorAsync(resetPagina: true);
+    }
+
+    partial void OnCatalogoCategoriaFiltroChanged(CategoriaDto? value)
+    {
+        _ = BuscarCatalogoServidorAsync(resetPagina: true);
+    }
+
+    [RelayCommand]
+    private async Task BuscarCatalogoServidorCommandEjecutarAsync() => await BuscarCatalogoServidorAsync(resetPagina: true);
+
+    [RelayCommand]
+    private async Task LimpiarFiltroCatalogoAsync()
+    {
+        CatalogoBusquedaTexto = string.Empty;
+        CatalogoCategoriaFiltro = null;
+        await BuscarCatalogoServidorAsync(resetPagina: true);
+    }
+
+    [RelayCommand]
+    private async Task CatalogoPaginaAnteriorAsync()
+    {
+        if (CatalogoPaginaActual <= 1) return;
+        CatalogoPaginaActual--;
+        await BuscarCatalogoServidorAsync(resetPagina: false);
+    }
+
+    [RelayCommand]
+    private async Task CatalogoPaginaSiguienteAsync()
+    {
+        if (CatalogoPaginaActual >= CatalogoTotalPaginas) return;
+        CatalogoPaginaActual++;
+        await BuscarCatalogoServidorAsync(resetPagina: false);
+    }
+
+    private async Task BuscarCatalogoServidorAsync(bool resetPagina)
+    {
+        if (resetPagina) CatalogoPaginaActual = 1;
+        var res = await _api.BuscarProductosPaginadoAsync(
+            q: CatalogoBusquedaTexto,
+            categoriaId: CatalogoCategoriaFiltro?.Id,
+            soloActivos: true,
+            page: CatalogoPaginaActual,
+            pageSize: 50);
+
+        if (res is null)
+        {
+            ActualizarCatalogoFiltrado();
+            return;
+        }
+
+        ProductosCatalogoFiltrados.Clear();
+        foreach (var p in res.Items)
+            ProductosCatalogoFiltrados.Add(p);
+
+        CatalogoTotalRegistros = res.TotalRegistros;
+        CatalogoTotalPaginas = Math.Max(1, res.TotalPaginas > 0 ? res.TotalPaginas : (int)Math.Ceiling(res.TotalRegistros / 50.0));
+        CatalogoPaginaActual = Math.Clamp(res.Page, 1, CatalogoTotalPaginas);
+        CatalogoResumenTexto = $"{CatalogoTotalRegistros:N0} producto(s)";
+        CatalogoPaginacionTexto = $"Página {CatalogoPaginaActual} de {CatalogoTotalPaginas} · {CatalogoTotalRegistros:N0} producto(s)";
+        OnPropertyChanged(nameof(CatalogoTienePaginaAnterior));
+        OnPropertyChanged(nameof(CatalogoTienePaginaSiguiente));
+    }
     partial void OnRecCostoUnitarioTextoChanged(string value) => RecalcularPrecioRecepcion();
     partial void OnRecAplicarIvaChanged(bool value) => RecalcularPrecioRecepcion();
     partial void OnRecIvaPorcentajeTextoChanged(string value) => RecalcularPrecioRecepcion();
@@ -64,7 +137,7 @@ public partial class MainWindowViewModel
     {
         if (!PuedeGestionOperativa) return;
         await AbrirPanelProductosAsync();
-        ProductosTabIndex = 8;
+        ProductosTabIndex = 1;
     }
 
     [ObservableProperty] private string _recNumeroLote = string.Empty;
@@ -122,7 +195,7 @@ public partial class MainWindowViewModel
         RecStockActualTexto = "Nuevo producto";
         MensajeRecepcionRapida = string.Empty;
         RecalcularPrecioRecepcion();
-        ProductosTabIndex = 8;
+        ProductosTabIndex = 1;
     }
 
     private async Task CargarProductoEnRecepcionAsync(ProductoDto prod)
@@ -133,7 +206,7 @@ public partial class MainWindowViewModel
         RecUnidadMedida = string.IsNullOrWhiteSpace(prod.UnidadMedida) ? "UN" : prod.UnidadMedida;
         RecStockMinimoTexto = prod.StockMinimo.ToString("0.##", CultureInfo.InvariantCulture);
         RecCantidadTexto = "0";
-        ProductosTabIndex = 8;
+        ProductosTabIndex = 1;
 
         if (!string.IsNullOrWhiteSpace(RecCodigoBarras))
             await BuscarCodigoRecepcionAsync();

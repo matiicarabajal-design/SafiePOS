@@ -9,7 +9,7 @@
             Padding="24" Grid.ColumnSpan="2">
         <Border Classes="modal-card"
                 Padding="24"
-                MaxWidth="1020" MaxHeight="720">
+                MaxWidth="1080" MaxHeight="720">
             <Grid RowDefinitions="Auto,*" RowSpacing="12">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -24,9 +24,242 @@
                     <Button Grid.Column="1" Content="✕" Command="{Binding CerrarPanelMantenimientoCommand}" Classes="btn-close"/>
                 </Grid>
 
-                <TabControl Grid.Row="1" SelectedIndex="{Binding MantenimientoTabSeleccionado}">
+                <!-- Sidebar vertical limpio: Negocio -> Hardware -> Integraciones -> Seguridad -> Sistema -->
+                <TabControl Grid.Row="1" TabStripPlacement="Left" Classes="sidebar-tabs" SelectedIndex="{Binding MantenimientoTabSeleccionado}">
+
+                    <!-- 0: Operación de Piso -->
+                    <TabItem Header="Operación de Piso" IsVisible="{Binding EsAdmin}">
+                        <ScrollViewer>
+                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="18" VerticalAlignment="Top">
+                                <StackPanel Spacing="14" MaxWidth="620" HorizontalAlignment="Left">
+                                    <TextBlock Text="Reglas operativas del supermercado" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+
+                                    <CheckBox IsChecked="{Binding PermitirVentaSinStock}" Content="Permitir vender sin stock (deja stock negativo y registra alerta en auditoría)"/>
+                                    <CheckBox IsChecked="{Binding ArqueoCiegoCajero}" Content="Arqueo ciego para cajeros (oculta el efectivo esperado hasta cerrar la caja)"/>
+                                    <CheckBox IsChecked="{Binding FacturarAutomaticoAlCobrar}" Content="Emitir factura electrónica ARCA/AFIP automáticamente al cobrar"/>
+
+                                    <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource AccentSoftBorder}" BorderThickness="1.2" CornerRadius="10" Padding="14,11">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="Modo Cajero para Administrador (habilitar terminal POS)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Text="Por defecto desactivado (OFF): el ADMIN trabaja en su Back-Office ejecutivo. Activalo (ON) solo si necesitás cubrir una caja desde la cuenta ADMIN." FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AdminModoCajero}" OnContent="ON" OffContent="OFF" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel Spacing="4" MaxWidth="340" HorizontalAlignment="Left">
+                                        <TextBlock Text="Tope Consumidor Final sin DNI/CUIT (ARCA, $ — 0 desactiva)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding TopeConsumidorFinalSinDniTexto}" PlaceholderText="Ej: 344488" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4" MaxWidth="560" HorizontalAlignment="Left">
+                                        <TextBlock Text="Anulación de ventas fiadas pagadas en parte" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <ComboBox ItemsSource="{Binding PoliticasAnulacionFiado}"
+                                                  SelectedItem="{Binding PoliticaAnulacionFiadoSeleccionada}"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PoliticaAnulacionFiadoOpcion">
+                                                    <TextBlock Text="{Binding Titulo}" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4" MaxWidth="560" HorizontalAlignment="Left">
+                                        <TextBlock Text="Accesos rápidos del POS sin código (Etiqueta:Filtro separados por coma — vacío oculta la barra)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding AccesosRapidosPosTexto}" PlaceholderText="Ej: Panadería:Pan,Verdulería:Verdura,Bolsa:Bolsa" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,11" MaxWidth="560" HorizontalAlignment="Left">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Text="Monitor de Cajas en Vivo (umbrales del servidor y alerta de retiro)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                                <StackPanel Grid.Column="0" Spacing="3">
+                                                    <TextBlock Text="Activa ≤ (segs)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBox Text="{Binding MonitorActivaSegundosTexto}" PlaceholderText="30" Height="32" VerticalContentAlignment="Center"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="3">
+                                                    <TextBlock Text="Parada ≥ (mins)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBox Text="{Binding MonitorParadaMinutosTexto}" PlaceholderText="3" Height="32" VerticalContentAlignment="Center"/>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Spacing="3">
+                                                    <TextBlock Text="Sin señal ≥ (segs)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBox Text="{Binding MonitorOfflineSegundosTexto}" PlaceholderText="45" Height="32" VerticalContentAlignment="Center"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel Spacing="3" MaxWidth="320" HorizontalAlignment="Left">
+                                                <TextBlock Text="Tope efectivo en cajón para sugerir retiro ($ — 0 desactiva)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                <TextBox Text="{Binding MonitorTopeEfectivoTexto}" PlaceholderText="Ej: 150000" Height="32" VerticalContentAlignment="Center"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <StackPanel Spacing="4" MaxWidth="560" HorizontalAlignment="Left">
+                                        <TextBlock Text="Carpeta externa de copia de backups (pendrive / NAS / Drive sync — opcional)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding BackupCarpetaExternaTexto}" PlaceholderText="Ej: /mnt/backup_externo o D:\BackupsSafiePOS" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Button Content="Guardar configuración operativa"
+                                            Command="{Binding GuardarConfiguracionOperativaCommand}"
+                                            Classes="btn-primary"
+                                            Height="36" Padding="18,0" HorizontalAlignment="Left"/>
+                                    <TextBlock Text="{Binding MensajeConfigOperativa}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- 1: Terminal e Impresora -->
+                    <TabItem Header="Terminal y Periféricos" IsVisible="{Binding EsAdmin}">
+                        <ScrollViewer>
+                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="18" VerticalAlignment="Top">
+                                <StackPanel Spacing="12" MaxWidth="660" HorizontalAlignment="Left">
+                                    <TextBlock Text="Red / Multi-caja y Terminal local (terminal.json)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="Modo de conexión" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding ModosRedTerminal}" SelectedItem="{Binding TermModoRedSeleccionado}" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
+                                            <TextBlock Text="URL del Servidor (HTTPS en red LAN)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermApiUrlTexto}" PlaceholderText="https://192.168.1.10:5443" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
+                                        <TextBlock Text="Huella TLS SHA-256 del Servidor (opcional si instalaste server.cer en Windows)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding TermServerCertThumbprintTexto}" FontFamily="{StaticResource MonoFont}" PlaceholderText="64 caracteres hexadecimales" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,120,120" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="Nombre de Terminal" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermNombreTexto}" PlaceholderText="Caja 1" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="Sucursal ID" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermSucursalIdTexto}" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="N° de Caja" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermNumeroCajaTexto}" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock Text="Impresora térmica ESC/POS y Cajón" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,6,0,0"/>
+
+                                    <Grid ColumnDefinitions="160,*,100" ColumnSpacing="12">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="Modo Impresora" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <ComboBox ItemsSource="{Binding ModosImpresoraTerminal}" SelectedItem="{Binding TermImpresoraModoSeleccionado}" HorizontalAlignment="Stretch"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="Destino (WinSpool/CUPS, IP:9100 o /dev/usb/lp0)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermImpresoraDestinoTexto}" PlaceholderText="Ej: POS-80C o 192.168.1.50:9100" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="4">
+                                            <TextBlock Text="Ancho (chars)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding TermAnchoTicketTexto}" PlaceholderText="42" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="20">
+                                        <CheckBox IsChecked="{Binding TermImprimirTicketAlCobrar}" Content="Imprimir ticket automáticamente al cobrar"/>
+                                        <CheckBox IsChecked="{Binding TermAbrirCajonAlCobrar}" Content="Abrir cajón de dinero al cobrar"/>
+                                    </StackPanel>
+
+                                    <TextBlock Text="Balanza serial (RS-232 / USB — dejar vacío si esta caja no usa balanza)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,6,0,0"/>
+                                    <Grid ColumnDefinitions="*,120,Auto" ColumnSpacing="10">
+                                        <TextBox Grid.Column="0" Text="{Binding TermBalanzaPuertoTexto}" PlaceholderText="Puerto (ej: /dev/ttyUSB0 o COM3)" Height="34" VerticalContentAlignment="Center"/>
+                                        <TextBox Grid.Column="1" Text="{Binding TermBalanzaBaudTexto}" PlaceholderText="9600" Height="34" VerticalContentAlignment="Center"/>
+                                        <Button Grid.Column="2" Content="Probar balanza" Command="{Binding ProbarBalanzaCommand}" Classes="btn-secondary" Height="34" Padding="12,0" CornerRadius="6"/>
+                                    </Grid>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="External POS ID de Mercado Pago para esta caja (opcional — multicaja)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding TermMercadoPagoExternalPosIdTexto}" PlaceholderText="Ej: CAJA02 (vacío usa el global)" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <Button Content="Guardar terminal" Command="{Binding GuardarConfigTerminalCommand}" Classes="btn-primary" Height="36" Padding="18,0"/>
+                                        <Button Content="Probar servidor" Command="{Binding ProbarConexionServidorCommand}" Classes="btn-secondary" Height="36" Padding="14,0"/>
+                                        <Button Content="Probar impresora" Command="{Binding ProbarImpresoraCommand}" Classes="btn-secondary" Height="36" Padding="14,0"/>
+                                        <Button Content="Probar cajón" Command="{Binding ProbarCajonCommand}" Classes="btn-secondary" Height="36" Padding="14,0"/>
+                                    </StackPanel>
+
+                                    <TextBlock Text="{Binding MensajeConfigTerminal}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- 2: Mercado Pago QR -->
+                    <TabItem Header="Mercado Pago QR" IsVisible="{Binding EsAdmin}">
+                        <ScrollViewer>
+                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="18" VerticalAlignment="Top">
+                                <StackPanel Spacing="12" MaxWidth="560" HorizontalAlignment="Left">
+                                    <TextBlock Text="QR Dinámico de Mostrador (Mercado Pago In-Store API)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="El Access Token se almacena cifrado con Data Protection. Si está deshabilitado, el POS oculta automáticamente los controles de orden QR para mantener la caja limpia." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+
+                                    <CheckBox IsChecked="{Binding MpHabilitado}" Content="Habilitar cobros con QR dinámico de Mercado Pago"/>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Access Token de Producción (dejar vacío para conservar el actual)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding MpAccessTokenTexto}" PasswordChar="•" PlaceholderText="APP_USR-..." Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <StackPanel Grid.Column="0" Spacing="4">
+                                            <TextBlock Text="User ID (Collector ID)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding MpUserIdTexto}" PlaceholderText="Ej: 123456789" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <TextBlock Text="External POS ID (Caja MP global)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBox Text="{Binding MpExternalPosIdTexto}" PlaceholderText="Ej: CAJA01" Height="34" VerticalContentAlignment="Center"/>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="External Store ID (Sucursal MP, opcional)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <TextBox Text="{Binding MpExternalStoreIdTexto}" PlaceholderText="Ej: SUC01" Height="34" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <Button Content="Guardar configuración Mercado Pago" Command="{Binding GuardarConfigMercadoPagoCommand}" Classes="btn-primary" Height="36" Padding="18,0" HorizontalAlignment="Left"/>
+                                    <TextBlock Text="{Binding MensajeConfigMp}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- 3: Seguridad y PIN -->
+                    <TabItem Header="Seguridad y PIN" IsVisible="{Binding PuedeGestionOperativa}">
+                        <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="18" VerticalAlignment="Top">
+                            <StackPanel Spacing="12" MaxWidth="540" HorizontalAlignment="Left">
+                                <TextBlock Text="Mi PIN Personal de Supervisor (Autorizaciones en POS)" FontSize="14.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                    <TextBlock Text="{Binding TextoUsuarioPinActual}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap"/>
+                                </Border>
+                                <TextBlock Text="Configurá un PIN numérico único (4 a 10 dígitos) para autorizar operaciones sensibles de cajeros con trazabilidad completa en auditoría." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock IsVisible="{Binding EsAdmin}" Text="Tip (ADMIN): para asignar o cambiar el PIN de otros supervisores, usá Usuarios y Roles." FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Nuevo PIN personal" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBox Text="{Binding NuevoPinSupervisor}" PasswordChar="•" PlaceholderText="Ej: 4829" Height="34"/>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Confirmar PIN" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                    <TextBox Text="{Binding ConfirmarPinSupervisor}" PasswordChar="•" PlaceholderText="Repetí el PIN" Height="34"/>
+                                </StackPanel>
+                                <Button Content="Guardar mi PIN personal" Command="{Binding GuardarPinSupervisorCommand}" Classes="btn-primary" Height="36" Padding="16,0" HorizontalAlignment="Left"/>
+                                <TextBlock Text="{Binding MensajePinSupervisor}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </TabItem>
+
+                    <!-- 4: Backups automáticos -->
                     <TabItem Header="Backups automáticos" IsVisible="{Binding EsAdmin}">
-                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                             <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,12">
                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                                     <StackPanel Grid.Column="0" Spacing="2">
@@ -61,7 +294,7 @@
                                                                 <Button Content="Verificar"
                                                                         Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).VerificarBackupCommand}"
                                                                         CommandParameter="{Binding}"
-                                                                        Padding="10,3" FontSize="11" CornerRadius="6"/>
+                                                                        Classes="btn-secondary" Padding="10,3" FontSize="11"/>
                                                                 <Button Content="Restaurar"
                                                                         Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SolicitarRestaurarBackupCommand}"
                                                                         CommandParameter="{Binding}"
@@ -82,7 +315,7 @@
                                         Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource DangerSolidBg}" BorderThickness="1" CornerRadius="8" Padding="10">
                                     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                         <TextBlock Grid.Column="0" Text="{Binding TextoConfirmacionRestaurarBackup}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource DangerText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="1" Content="Cancelar" Command="{Binding CancelarRestaurarBackupCommand}" Padding="10,4" FontSize="12" CornerRadius="6"/>
+                                        <Button Grid.Column="1" Content="Cancelar" Command="{Binding CancelarRestaurarBackupCommand}" Classes="btn-secondary" Padding="10,4" FontSize="12"/>
                                         <Button Grid.Column="2" Content="Sí, restaurar" Command="{Binding ConfirmarRestaurarBackupCommand}" Background="{DynamicResource DangerSolidBg}" Foreground="White" FontWeight="SemiBold" Padding="12,4" FontSize="12" CornerRadius="6"/>
                                     </Grid>
                                 </Border>
@@ -91,210 +324,19 @@
                         </Grid>
                     </TabItem>
 
+                    <!-- 5: Diagnóstico y Logs -->
                     <TabItem Header="Diagnóstico y Logs" IsVisible="{Binding EsAdmin}">
-                        <Grid RowDefinitions="Auto,*" RowSpacing="10" Margin="0,10,0,0">
+                        <Grid RowDefinitions="Auto,*" RowSpacing="10">
                             <Border Grid.Row="0" Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12">
                                 <TextBlock Text="{Binding DiagnosticoResumenTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
                             </Border>
                             <TextBox Grid.Row="1" Text="{Binding UltimosLogsTexto}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontFamily="{StaticResource MonoFont}" FontSize="11"/>
                         </Grid>
                     </TabItem>
-                    <TabItem Header="Seguridad y PIN" IsVisible="{Binding PuedeGestionOperativa}">
-                        <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="16" Margin="0,10,0,0" VerticalAlignment="Top">
-                            <StackPanel Spacing="12" MaxWidth="520" HorizontalAlignment="Left">
-                                <TextBlock Text="Mi PIN Personal de Supervisor (Autorizaciones en POS)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                <Border Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,8">
-                                    <TextBlock Text="{Binding TextoUsuarioPinActual}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" TextWrapping="Wrap"/>
-                                </Border>
-                                <TextBlock Text="Configurá un PIN numérico único (4 a 10 dígitos) para autorizar operaciones sensibles de cajeros. Cada autorización (y cada intento fallido) registra cajero, supervisor, operación, caja/terminal, IP y hora en auditoría." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                <TextBlock IsVisible="{Binding EsAdmin}" Text="Tip (ADMIN): para asignar o cambiar el PIN de otros supervisores, usá Más ▾ → Usuarios y Roles." FontSize="11" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Nuevo PIN personal" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                    <TextBox Text="{Binding NuevoPinSupervisor}" PasswordChar="•" PlaceholderText="Ej: 4829" Height="34"/>
-                                </StackPanel>
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="Confirmar PIN" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                    <TextBox Text="{Binding ConfirmarPinSupervisor}" PasswordChar="•" PlaceholderText="Repetí el PIN" Height="34"/>
-                                </StackPanel>
-                                <Button Content="Guardar mi PIN personal" Command="{Binding GuardarPinSupervisorCommand}" Height="36" Padding="16,0" FontWeight="SemiBold" CornerRadius="8" HorizontalAlignment="Left"/>
-                                <TextBlock Text="{Binding MensajePinSupervisor}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Border>
-                    </TabItem>
 
-                    <TabItem Header="Operación de Piso" IsVisible="{Binding EsAdmin}">
-                        <ScrollViewer Margin="0,10,0,0">
-                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="16" VerticalAlignment="Top">
-                                <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Left">
-                                    <TextBlock Text="Reglas operativas del supermercado" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-
-                                    <CheckBox IsChecked="{Binding PermitirVentaSinStock}" Content="Permitir vender sin stock (deja stock negativo y registra alerta en auditoría)"/>
-                                    <CheckBox IsChecked="{Binding ArqueoCiegoCajero}" Content="Arqueo ciego para cajeros (oculta el efectivo esperado hasta cerrar la caja)"/>
-                                    <CheckBox IsChecked="{Binding FacturarAutomaticoAlCobrar}" Content="Emitir factura electrónica ARCA/AFIP automáticamente al cobrar"/>
-
-                                    <StackPanel Spacing="4" MaxWidth="320" HorizontalAlignment="Left">
-                                        <TextBlock Text="Tope Consumidor Final sin DNI/CUIT (ARCA, $ — 0 desactiva)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <TextBox Text="{Binding TopeConsumidorFinalSinDniTexto}" PlaceholderText="Ej: 344488" Height="34" VerticalContentAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <StackPanel Spacing="4" MaxWidth="520" HorizontalAlignment="Left">
-                                        <TextBlock Text="Anulación de ventas fiadas pagadas en parte" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <ComboBox ItemsSource="{Binding PoliticasAnulacionFiado}"
-                                                  SelectedItem="{Binding PoliticaAnulacionFiadoSeleccionada}"
-                                                  HorizontalAlignment="Stretch">
-                                            <ComboBox.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:PoliticaAnulacionFiadoOpcion">
-                                                    <TextBlock Text="{Binding Titulo}" TextTrimming="CharacterEllipsis"/>
-                                                </DataTemplate>
-                                            </ComboBox.ItemTemplate>
-                                        </ComboBox>
-                                    </StackPanel>
-
-                                    <StackPanel Spacing="4" MaxWidth="520" HorizontalAlignment="Left">
-                                        <TextBlock Text="Carpeta externa de copia de backups (pendrive / NAS / Drive sync — opcional)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <TextBox Text="{Binding BackupCarpetaExternaTexto}" PlaceholderText="Ej: /mnt/backup_externo o D:\BackupsSafiePOS" Height="34" VerticalContentAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <Button Content="Guardar configuración operativa"
-                                            Command="{Binding GuardarConfiguracionOperativaCommand}"
-                                            Background="{DynamicResource AccentPrimary}" Foreground="White"
-                                            Height="36" Padding="18,0" FontWeight="SemiBold" CornerRadius="8" HorizontalAlignment="Left"/>
-                                    <TextBlock Text="{Binding MensajeConfigOperativa}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
-                        </ScrollViewer>
-                    </TabItem>
-
-                    <TabItem Header="Terminal e Impresora" IsVisible="{Binding EsAdmin}">
-                        <ScrollViewer Margin="0,10,0,0">
-                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="16" VerticalAlignment="Top">
-                                <StackPanel Spacing="12" MaxWidth="640" HorizontalAlignment="Left">
-                                    <TextBlock Text="Red / Multi-caja y Terminal local (terminal.json)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                                        <StackPanel Grid.Column="0" Spacing="4">
-                                            <TextBlock Text="Modo de conexión" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <ComboBox ItemsSource="{Binding ModosRedTerminal}" SelectedItem="{Binding TermModoRedSeleccionado}" HorizontalAlignment="Stretch"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
-                                            <TextBlock Text="URL del Servidor (HTTPS en red LAN)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermApiUrlTexto}" PlaceholderText="https://192.168.1.10:5443" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <StackPanel Spacing="4" IsVisible="{Binding EsTerminalRedLan}">
-                                        <TextBlock Text="Huella TLS SHA-256 del Servidor (opcional si instalaste server.cer en Windows)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <TextBox Text="{Binding TermServerCertThumbprintTexto}" FontFamily="{StaticResource MonoFont}" PlaceholderText="64 caracteres hexadecimales (ver datos-conexion-cajas.txt en el Servidor)" Height="34" VerticalContentAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <Grid ColumnDefinitions="*,120,120" ColumnSpacing="12">
-                                        <StackPanel Grid.Column="0" Spacing="4">
-                                            <TextBlock Text="Nombre de Terminal" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermNombreTexto}" PlaceholderText="Caja 1" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4">
-                                            <TextBlock Text="Sucursal ID" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermSucursalIdTexto}" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="4">
-                                            <TextBlock Text="N° de Caja" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermNumeroCajaTexto}" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <TextBlock Text="Impresora térmica ESC/POS y Cajón" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,6,0,0"/>
-
-                                    <Grid ColumnDefinitions="160,*,100" ColumnSpacing="12">
-                                        <StackPanel Grid.Column="0" Spacing="4">
-                                            <TextBlock Text="Modo Impresora" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <ComboBox ItemsSource="{Binding ModosImpresoraTerminal}" SelectedItem="{Binding TermImpresoraModoSeleccionado}" HorizontalAlignment="Stretch"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4">
-                                            <TextBlock Text="Destino (Nombre WinSpool/CUPS, IP:9100 o /dev/usb/lp0)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermImpresoraDestinoTexto}" PlaceholderText="Ej: POS-80C o 192.168.1.50:9100" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="4">
-                                            <TextBlock Text="Ancho (chars)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding TermAnchoTicketTexto}" PlaceholderText="42" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="20">
-                                        <CheckBox IsChecked="{Binding TermImprimirTicketAlCobrar}" Content="Imprimir ticket automáticamente al cobrar"/>
-                                        <CheckBox IsChecked="{Binding TermAbrirCajonAlCobrar}" Content="Abrir cajón de dinero al cobrar"/>
-                                    </StackPanel>
-
-                                    <TextBlock Text="Balanza por puerto serie (RS-232 / USB-Serial)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,6,0,0"/>
-                                    <Grid ColumnDefinitions="*,120,Auto" ColumnSpacing="10">
-                                        <TextBox Grid.Column="0" Text="{Binding TermBalanzaPuertoTexto}" PlaceholderText="Puerto (ej: /dev/ttyUSB0 o COM3)" Height="34" VerticalContentAlignment="Center"/>
-                                        <TextBox Grid.Column="1" Text="{Binding TermBalanzaBaudTexto}" PlaceholderText="9600" Height="34" VerticalContentAlignment="Center"/>
-                                        <Button Grid.Column="2" Content="Probar balanza" Command="{Binding ProbarBalanzaCommand}" Classes="btn-secondary" Height="34" Padding="12,0" CornerRadius="6"/>
-                                    </Grid>
-
-                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                        <Button Content="Guardar terminal"
-                                                Command="{Binding GuardarConfigTerminalCommand}"
-                                                Background="{DynamicResource AccentPrimary}" Foreground="White"
-                                                Height="36" Padding="18,0" FontWeight="SemiBold" CornerRadius="8"/>
-                                        <Button Content="Probar servidor"
-                                                Command="{Binding ProbarConexionServidorCommand}"
-                                                Classes="btn-secondary" Height="36" Padding="14,0" CornerRadius="8"/>
-                                        <Button Content="Probar impresora"
-                                                Command="{Binding ProbarImpresoraCommand}"
-                                                Classes="btn-secondary" Height="36" Padding="14,0" CornerRadius="8"/>
-                                        <Button Content="Probar cajón"
-                                                Command="{Binding ProbarCajonCommand}"
-                                                Classes="btn-secondary" Height="36" Padding="14,0" CornerRadius="8"/>
-                                    </StackPanel>
-
-                                    <TextBlock Text="{Binding MensajeConfigTerminal}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
-                        </ScrollViewer>
-                    </TabItem>
-
-                    <TabItem Header="Mercado Pago QR" IsVisible="{Binding EsAdmin}">
-                        <ScrollViewer Margin="0,10,0,0">
-                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="16" VerticalAlignment="Top">
-                                <StackPanel Spacing="12" MaxWidth="540" HorizontalAlignment="Left">
-                                    <TextBlock Text="QR Dinámico de Mostrador (Mercado Pago In-Store API)" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                    <TextBlock Text="El Access Token se almacena cifrado con Data Protection. Al cobrar con QR en caja, podés enviar el monto al QR del mostrador y verificar si se acreditó el pago." FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-
-                                    <CheckBox IsChecked="{Binding MpHabilitado}" Content="Habilitar cobros con QR dinámico de Mercado Pago"/>
-
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Access Token de Producción (dejar vacío para conservar el actual)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <TextBox Text="{Binding MpAccessTokenTexto}" PasswordChar="•" PlaceholderText="APP_USR-..." Height="34" VerticalContentAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                        <StackPanel Grid.Column="0" Spacing="4">
-                                            <TextBlock Text="User ID (Collector ID)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding MpUserIdTexto}" PlaceholderText="Ej: 123456789" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="4">
-                                            <TextBlock Text="External POS ID (Caja MP)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBox Text="{Binding MpExternalPosIdTexto}" PlaceholderText="Ej: CAJA01" Height="34" VerticalContentAlignment="Center"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="External Store ID (Sucursal MP, opcional)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
-                                        <TextBox Text="{Binding MpExternalStoreIdTexto}" PlaceholderText="Ej: SUC01" Height="34" VerticalContentAlignment="Center"/>
-                                    </StackPanel>
-
-                                    <Button Content="Guardar configuración Mercado Pago"
-                                            Command="{Binding GuardarConfigMercadoPagoCommand}"
-                                            Background="{DynamicResource AccentPrimary}" Foreground="White"
-                                            Height="36" Padding="18,0" FontWeight="SemiBold" CornerRadius="8" HorizontalAlignment="Left"/>
-                                    <TextBlock Text="{Binding MensajeConfigMp}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </Border>
-                        </ScrollViewer>
-                    </TabItem>
-
+                    <!-- 6: Puesta en Producción -->
                     <TabItem Header="Puesta en Producción" IsVisible="{Binding EsAdmin}">
-                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
                             <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,12">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                                     <StackPanel Grid.Column="0" Spacing="4">
@@ -334,7 +376,7 @@
                             <Border Grid.Row="2" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,8">
                                 <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                                     <TextBlock Grid.Column="0" Text="Pruebas físicas de esta caja:" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Content="Terminal / Impresora / Cajón / Balanza" Command="{Binding IrATabTerminalPerifericosCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
+                                    <Button Grid.Column="1" Content="Terminal / Periféricos" Command="{Binding IrATabTerminalPerifericosCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
                                     <Button Grid.Column="2" Content="Abrir Visor Cliente" Command="{Binding AlternarVisorClienteCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
                                     <Button Grid.Column="3" Content="Facturación ARCA / .pfx" Command="{Binding AbrirPanelFiscalCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
                                 </Grid>

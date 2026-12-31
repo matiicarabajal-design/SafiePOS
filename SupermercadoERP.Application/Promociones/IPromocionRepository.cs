@@ -50,4 +50,7 @@ public interface IPromocionRepository
     Task<List<PromocionDto>> ListarPromocionesAsync();
     Task<long> CrearPromocionAsync(CrearPromocionDto dto);
     Task<bool> DesactivarPromocionAsync(long id);
+    Task<List<PromocionComboDto>> ListarCombosAsync();
+    Task<long> CrearComboAsync(CrearPromocionComboDto dto);
+    Task<bool> DesactivarComboAsync(long id);
 }

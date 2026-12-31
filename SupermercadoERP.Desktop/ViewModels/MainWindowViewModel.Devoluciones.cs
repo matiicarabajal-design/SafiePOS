@@ -71,6 +71,90 @@ public partial class MainWindowViewModel
     public ObservableCollection<DevolucionResumenDto> DevolucionesDeVenta { get; } = new();
     public ObservableCollection<ContracargoPendienteDto> ContracargosPendientes { get; } = new();
 
+    // --- Filtros y paginación de Ventas (Fase 1) ---
+    [ObservableProperty] private string _ventasFiltroTexto = string.Empty;
+    [ObservableProperty] private string _ventasFiltroDesdeTexto = string.Empty;
+    [ObservableProperty] private string _ventasFiltroHastaTexto = string.Empty;
+    [ObservableProperty] private string _ventasFiltroEstadoSeleccionado = "TODOS";
+    [ObservableProperty] private MedioPagoOpcion? _ventasFiltroMedioSeleccionado;
+    [ObservableProperty] private int _ventasPaginaActual = 1;
+    [ObservableProperty] private int _ventasTotalPaginas = 1;
+    [ObservableProperty] private int _ventasTotalRegistros;
+    [ObservableProperty] private string _ventasPaginacionTexto = "Página 1 de 1";
+
+    public ObservableCollection<string> VentasEstadosFiltro { get; } = new() { "TODOS", "COMPLETADA", "ANULADA" };
+
+    public bool VentasTienePaginaAnterior => VentasPaginaActual > 1;
+    public bool VentasTienePaginaSiguiente => VentasPaginaActual < VentasTotalPaginas;
+
+    [RelayCommand]
+    private async Task BuscarVentasCommandEjecutarAsync() => await BuscarVentasFiltradasAsync(resetPagina: true);
+
+    [RelayCommand]
+    private async Task LimpiarFiltrosVentasAsync()
+    {
+        VentasFiltroTexto = string.Empty;
+        VentasFiltroDesdeTexto = string.Empty;
+        VentasFiltroHastaTexto = string.Empty;
+        VentasFiltroEstadoSeleccionado = "TODOS";
+        VentasFiltroMedioSeleccionado = null;
+        await BuscarVentasFiltradasAsync(resetPagina: true);
+    }
+
+    [RelayCommand]
+    private async Task VentasPaginaAnteriorAsync()
+    {
+        if (VentasPaginaActual <= 1) return;
+        VentasPaginaActual--;
+        await BuscarVentasFiltradasAsync(resetPagina: false);
+    }
+
+    [RelayCommand]
+    private async Task VentasPaginaSiguienteAsync()
+    {
+        if (VentasPaginaActual >= VentasTotalPaginas) return;
+        VentasPaginaActual++;
+        await BuscarVentasFiltradasAsync(resetPagina: false);
+    }
+
+    private async Task BuscarVentasFiltradasAsync(bool resetPagina)
+    {
+        if (resetPagina) VentasPaginaActual = 1;
+
+        var res = await _api.BuscarVentasAsync(
+            q: VentasFiltroTexto,
+            desde: VentasFiltroDesdeTexto,
+            hasta: VentasFiltroHastaTexto,
+            estado: VentasFiltroEstadoSeleccionado,
+            medioPagoId: VentasFiltroMedioSeleccionado?.Id,
+            page: VentasPaginaActual,
+            pageSize: 40);
+
+        VentasRecientes.Clear();
+        if (res is not null)
+        {
+            foreach (var v in res.Items)
+                VentasRecientes.Add(v);
+            VentasTotalRegistros = res.TotalRegistros;
+            VentasTotalPaginas = Math.Max(1, res.TotalPaginas > 0 ? res.TotalPaginas : (int)Math.Ceiling(res.TotalRegistros / 40.0));
+            VentasPaginaActual = Math.Clamp(res.Page, 1, VentasTotalPaginas);
+            VentasPaginacionTexto = $"Página {VentasPaginaActual} de {VentasTotalPaginas} · {VentasTotalRegistros:N0} venta(s)";
+        }
+        else
+        {
+            var fallback = await _api.ObtenerVentasRecientesAsync(50);
+            foreach (var v in fallback)
+                VentasRecientes.Add(v);
+            VentasTotalRegistros = VentasRecientes.Count;
+            VentasTotalPaginas = 1;
+            VentasPaginaActual = 1;
+            VentasPaginacionTexto = $"{VentasTotalRegistros:N0} venta(s)";
+        }
+
+        OnPropertyChanged(nameof(VentasTienePaginaAnterior));
+        OnPropertyChanged(nameof(VentasTienePaginaSiguiente));
+    }
+
     [ObservableProperty]
     private string _motivoAnulacionTexto = string.Empty;
 
