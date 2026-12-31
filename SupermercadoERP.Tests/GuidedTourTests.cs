@@ -62,4 +62,24 @@ public class GuidedTourTests
             if (File.Exists(tmp)) File.Delete(tmp);
         }
     }
+
+    [Fact]
+    public void RecorridosActualizados_IncluyenDashboardInteractivoAuditoriaContracargosYContingenciaNc()
+    {
+        var adminSteps = GuidedTourService.ObtenerPasos(TourRol.Admin);
+        var supSteps = GuidedTourService.ObtenerPasos(TourRol.Supervisor);
+
+        var dashStep = Assert.Single(adminSteps, s => s.Id == "admin_1_dashboard");
+        Assert.Contains("clickeables", dashStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Auditoría y Antifraude", dashStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var fiscalStep = Assert.Single(adminSteps, s => s.Id == "admin_4_fiscal");
+        Assert.Contains("Notas de Crédito", fiscalStep.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var ventasAdmin = Assert.Single(adminSteps, s => s.Id == "admin_6_ventas");
+        Assert.Contains("Contracargos", ventasAdmin.Descripcion, StringComparison.OrdinalIgnoreCase);
+
+        var ventasSup = Assert.Single(supSteps, s => s.Id == "sup_3_ventas");
+        Assert.Contains("Contracargos", ventasSup.Descripcion, StringComparison.OrdinalIgnoreCase);
+    }
 }

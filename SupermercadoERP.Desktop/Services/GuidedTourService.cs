@@ -229,13 +229,13 @@ public static class GuidedTourService
         ),
         new(
             Id: "sup_3_ventas",
-            Titulo: "3. Gestioná anulaciones y devoluciones",
-            Descripcion: "Ante un error de cobro o un producto devuelto, entrá a Ventas. Podés anular tickets completos o hacer devoluciones parciales (recordá tener tu caja abierta si hay salida de efectivo).",
+            Titulo: "3. Gestioná anulaciones, devoluciones y contracargos",
+            Descripcion: "Ante un error de cobro o un producto devuelto, entrá a Ventas. Podés anular tickets completos (pide confirmación si afecta efectivo de otra caja abierta), registrar devoluciones parciales con referencia de reversa electrónica y conciliar reversas pendientes en la pestaña Contracargos.",
             TargetControlName: "BtnNavVentas",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_VENTAS",
             PromptAccion: "Tocá 'Ventas' para abrir el historial de tickets",
-            FeedbackAlCompletar: "¡Muy bien! Elegí cualquier venta y usá las pestañas 'Detalle' (anular / reimprimir) o 'Devoluciones' (parciales). El stock y la cuenta corriente se ajustan solos."
+            FeedbackAlCompletar: "¡Muy bien! Usá 'Detalle' (anular/reimprimir), 'Devoluciones' (parciales y reintento de NC) y 'Contracargos' (reversas de tarjeta/QR pendientes). Stock y Cta. Cte. se ajustan solos."
         ),
         new(
             Id: "sup_4_clientes",
@@ -250,7 +250,7 @@ public static class GuidedTourService
         new(
             Id: "sup_5_stock",
             Titulo: "5. Reposición, vencimientos e inventario",
-            Descripcion: "Revisá alertas de stock bajo, registrá ajustes de mercadería, controlá lotes próximos a vencer y realizá conteos de inventario físico.",
+            Descripcion: "Revisá alertas de stock bajo, registrá ajustes de mercadería, controlá lotes próximos a vencer (el aviso superior de vencimientos también te lleva directo a Lotes) y realizá conteos de inventario físico.",
             TargetControlName: "BtnNavStock",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_STOCK",
@@ -286,13 +286,13 @@ public static class GuidedTourService
     [
         new(
             Id: "admin_1_dashboard",
-            Titulo: "1. Tu tablero de arranque diario",
-            Descripcion: "Arrancá el día mirando ventas, alertas de stock bajo/vencimientos y el resumen de auditoría sensible (ítems quitados, aperturas de cajón, autorizaciones por PIN e intentos fallidos).",
+            Titulo: "1. Tu tablero interactivo y control antifraude",
+            Descripcion: "Arrancá el día mirando ventas, lotes en alerta, stock bajo y Control Antifraude (hoy): todas las tarjetas y chips de alerta son clickeables para ir directo al detalle, y en 'Más ▾ → Auditoría y Antifraude' podés filtrar y buscar el registro inmutable completo.",
             TargetControlName: "BtnNavDashboard",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_DASHBOARD",
-            PromptAccion: "Tocá 'Dashboard' para abrir el resumen ejecutivo",
-            FeedbackAlCompletar: "¡Excelente! Acá ves de un vistazo la salud comercial y de seguridad del supermercado."
+            PromptAccion: "Tocá 'Dashboard' para abrir el resumen ejecutivo interactivo",
+            FeedbackAlCompletar: "¡Excelente! Tocá cualquier tarjeta (Lotes, Stock Bajo, Ventas) o chip antifraude para saltar directo a la pantalla exacta, o entrá desde 'Más ▾ → Auditoría y Antifraude'."
         ),
         new(
             Id: "admin_2_usuarios",
@@ -302,18 +302,18 @@ public static class GuidedTourService
         ),
         new(
             Id: "admin_3_config",
-            Titulo: "3. Reglas del local, backups y terminales",
-            Descripcion: "En Configuración administrás Operación de Piso (venta sin stock, arqueo ciego, política de fiados pagados, carpeta externa de backups), Backups automáticos con .sha256, Terminal/Impresora y Mercado Pago QR.",
+            Titulo: "3. Reglas del local, backups y Puesta en Producción",
+            Descripcion: "En Configuración administrás Operación de Piso (venta sin stock, arqueo ciego, política de fiados, carpeta externa), Backups con .sha256, Terminal/Impresora/Balanza, Mercado Pago QR y la pestaña 'Puesta en Producción' con el semáforo en vivo de qué falta para abrir al público.",
             TargetControlName: "BtnNavConfiguracion",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_CONFIGURACION",
             PromptAccion: "Tocá 'Configuración' para revisar las pestañas de control",
-            FeedbackAlCompletar: "¡Perfecto! Te recomendamos configurar la carpeta externa de backups (pendrive/NAS/Drive) desde 'Operación de Piso' y probar un respaldo."
+            FeedbackAlCompletar: "¡Perfecto! Usá la pestaña 'Puesta en Producción' para verificar con un clic todo lo que necesita el local antes de salir a producción."
         ),
         new(
             Id: "admin_4_fiscal",
             Titulo: "4. Facturación electrónica ARCA / AFIP",
-            Descripcion: "El indicador superior avisa siempre si estás en modo SIMULADO u HOMOLOGACION. En 'Más ▾ → Facturación ARCA / AFIP' cargás el certificado .pfx, revisás comprobantes emitidos y reintentás la cola de contingencia.",
+            Descripcion: "El indicador superior avisa siempre si estás en modo SIMULADO u HOMOLOGACION. En 'Más ▾ → Facturación ARCA / AFIP' cargás el certificado .pfx, validás la conexión en 1 clic ('Probar conexión ARCA y .pfx'), revisás comprobantes y reintentás la cola de contingencia (Facturas y Notas de Crédito).",
             TargetControlName: "BadgeModoFiscalHeader",
             FallbackControlName: "BtnNavMas"
         ),
@@ -325,18 +325,18 @@ public static class GuidedTourService
         ),
         new(
             Id: "admin_6_ventas",
-            Titulo: "6. Control de ventas, anulaciones y Notas de Crédito",
-            Descripcion: "Auditá tickets emitidos, reimprimí facturas A4 o térmicas, revisá anulaciones (con usuario, fecha y motivo) y gestioná devoluciones parciales.",
+            Titulo: "6. Ventas, devoluciones, Notas de Crédito y contracargos",
+            Descripcion: "Auditá tickets emitidos, reimprimí facturas A4 o térmicas, revisá anulaciones, gestioná devoluciones parciales (con tope de efectivo, referencia de reversa y reintento de NC) y controlá reversas electrónicas en la pestaña Contracargos.",
             TargetControlName: "BtnNavVentas",
             EsInteractivo: true,
             AccionEsperada: "ABRIR_VENTAS",
             PromptAccion: "Tocá 'Ventas' para abrir el panel de auditoría de comprobantes",
-            FeedbackAlCompletar: "¡Muy bien! Toda anulación y devolución deja rastro completo y emite Nota de Crédito automática cuando la venta estaba facturada."
+            FeedbackAlCompletar: "¡Muy bien! Toda anulación y devolución deja rastro completo, calcula alícuotas IVA reales en la NC y encola automáticamente si falla ARCA."
         ),
         new(
             Id: "admin_7_reportes",
             Titulo: "7. Cierre del día y del mes: Reportes y Libro IVA",
-            Descripcion: "Desde 'Más ▾ → Reportes' consultás el resumen diario por medio de pago, gastos, rentabilidad por producto/categoría y exportás los CSV de Libro IVA Ventas y Compras para tu contador.",
+            Descripcion: "Desde 'Más ▾ → Reportes' consultás el resumen diario neto por medio de pago, gastos, rentabilidad (ya descontando devoluciones) y exportás los CSV de Libro IVA Ventas (incluyendo Notas de Crédito) y Compras para tu contador.",
             TargetControlName: "BtnNavMas"
         ),
         new(

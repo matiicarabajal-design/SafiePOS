@@ -69,14 +69,28 @@ public partial class MainWindowViewModel
 {
     public ObservableCollection<DevolucionItemEditViewModel> ItemsParaDevolver { get; } = new();
     public ObservableCollection<DevolucionResumenDto> DevolucionesDeVenta { get; } = new();
+    public ObservableCollection<ContracargoPendienteDto> ContracargosPendientes { get; } = new();
 
     [ObservableProperty]
     private string _motivoAnulacionTexto = string.Empty;
 
     [ObservableProperty]
+    private bool _mostrarConfirmacionCajaAjena;
+
+    [ObservableProperty]
+    private bool _confirmarImpactoCajaAjena;
+
+    [ObservableProperty]
     private string _motivoDevolucionTexto = string.Empty;
 
     [ObservableProperty]
+    private string _referenciaReversaDevolucionTexto = string.Empty;
+
+    [ObservableProperty]
+    private string _referenciaResolverContracargoTexto = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RequiereReferenciaReversaDevolucion))]
     private MedioPagoOpcion? _medioPagoDevolucionSeleccionado;
 
     [ObservableProperty]
@@ -100,11 +114,17 @@ public partial class MainWindowViewModel
         && string.Equals(PoliticaAnulacionFiadoSeleccionada?.Codigo, "ELEGIBLE", StringComparison.OrdinalIgnoreCase)
         && VentaSeleccionadaDetalle!.Pagos.Any(p => p.MedioPagoId == 6);
 
+    public bool RequiereReferenciaReversaDevolucion =>
+        MedioPagoDevolucionSeleccionado is not null
+        && MedioPagoDevolucionSeleccionado.Id != 1
+        && MedioPagoDevolucionSeleccionado.Id != 6;
+
     public bool VentaSeleccionadaEstaAnulada =>
         VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "ANULADA";
 
     public bool HayItemsDevolvibles => ItemsParaDevolver.Count > 0;
     public bool HayDevolucionesRegistradas => DevolucionesDeVenta.Count > 0;
+    public bool HayContracargosPendientes => ContracargosPendientes.Count > 0;
 
     private async Task CargarDevolucionesDeVentaAsync(VentaDetalleDto? detalle)
     {
@@ -112,10 +132,14 @@ public partial class MainWindowViewModel
         DevolucionesDeVenta.Clear();
         TotalEstimadoDevolucion = 0m;
         MotivoDevolucionTexto = string.Empty;
+        ReferenciaReversaDevolucionTexto = string.Empty;
+        MostrarConfirmacionCajaAjena = false;
+        ConfirmarImpactoCajaAjena = false;
         MedioPagoDevolucionSeleccionado ??= MediosPago.FirstOrDefault();
 
         OnPropertyChanged(nameof(PuedeOperarSobreVentaSeleccionada));
         OnPropertyChanged(nameof(MostrarSelectorResolucionFiadoAnulacion));
+        OnPropertyChanged(nameof(RequiereReferenciaReversaDevolucion));
         OnPropertyChanged(nameof(VentaSeleccionadaEstaAnulada));
 
         if (detalle is null)
@@ -158,6 +182,37 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
+    private async Task CargarContracargosPendientesAsync()
+    {
+        var lista = await _api.ObtenerContracargosAsync("PENDIENTE");
+        ContracargosPendientes.Clear();
+        foreach (var c in lista)
+            ContracargosPendientes.Add(c);
+        OnPropertyChanged(nameof(HayContracargosPendientes));
+    }
+
+    [RelayCommand]
+    private async Task ResolverContracargoAsync(ContracargoPendienteDto? item)
+    {
+        if (item is null) return;
+        var referencia = ReferenciaResolverContracargoTexto.Trim();
+        if (string.IsNullOrWhiteSpace(referencia))
+        {
+            MensajeVentas = "Ingresá el número de cupón / lote / ID de reversa electrónica antes de marcarlo como resuelto.";
+            return;
+        }
+
+        var (ok, msg) = await _api.ResolverContracargoAsync(item.Id, referencia);
+        MensajeVentas = msg;
+        if (ok)
+        {
+            ReferenciaResolverContracargoTexto = string.Empty;
+            MostrarToast("Contracargo resuelto", msg, ToastTipo.Exito);
+            await CargarContracargosPendientesAsync();
+        }
+    }
+
+    [RelayCommand]
     private async Task ConfirmarAnularVentaSeleccionadaAsync()
     {
         if (VentaSeleccionadaDetalle is null) return;
@@ -177,18 +232,60 @@ public partial class MainWindowViewModel
         var resolucion = MostrarSelectorResolucionFiadoAnulacion
             ? ResolucionFiadoAnulacionSeleccionada?.Codigo
             : null;
-        var (ok, error) = await _api.AnularVentaAsync(ventaId, motivo, cajaId, resolucion);
+        var (ok, data, error) = await _api.AnularVentaAsync(ventaId, motivo, cajaId, resolucion, ConfirmarImpactoCajaAjena);
         if (!ok)
         {
+            if (!string.IsNullOrWhiteSpace(error) && error.Contains("CONFIRMACION_CAJA_AJENA", StringComparison.OrdinalIgnoreCase))
+            {
+                MostrarConfirmacionCajaAjena = true;
+                MensajeVentas = error.Replace("CONFIRMACION_CAJA_AJENA:", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+                MostrarToast("Confirmación requerida", "Marcá la casilla de confirmación de caja ajena y volvé a presionar Confirmar Anulación.", ToastTipo.Advertencia);
+                return;
+            }
+
             MensajeVentas = $"No se pudo anular venta #{ventaId}: {error}";
             return;
         }
 
         MotivoAnulacionTexto = string.Empty;
+        MostrarConfirmacionCajaAjena = false;
+        ConfirmarImpactoCajaAjena = false;
         await CargarVentasRecientesAsync();
+        await CargarContracargosPendientesAsync();
         VentaSeleccionadaDetalle = await _api.ObtenerVentaPorIdAsync(ventaId);
         await CargarDevolucionesDeVentaAsync(VentaSeleccionadaDetalle);
-        MensajeVentas = $"Venta #{ventaId} anulada y stock reingresado.";
+
+        var partes = new System.Collections.Generic.List<string> { $"Venta #{ventaId} anulada y stock reingresado." };
+        if (data?.NotaCredito is not null)
+            partes.Add($"NC {data.NotaCredito.Letra} {data.NotaCredito.PuntoVenta:D4}-{data.NotaCredito.NumeroComprobante:D8} emitida.");
+        if (data?.ContracargosPendientes is { Count: > 0 } ccs)
+            partes.Add($"Se registraron {ccs.Count} contracargo(s) electrónico(s) pendiente(s) en la pestaña Contracargos.");
+        if (!string.IsNullOrWhiteSpace(data?.AdvertenciaFiscal))
+        {
+            partes.Add($"ATENCIÓN FISCAL: {data.AdvertenciaFiscal}");
+            MostrarToast("Advertencia Fiscal ARCA", data.AdvertenciaFiscal, ToastTipo.Advertencia);
+        }
+
+        MensajeVentas = string.Join(" ", partes);
+    }
+
+    [RelayCommand]
+    private async Task ReintentarNotaCreditoDevolucionAsync(DevolucionResumenDto? dev)
+    {
+        if (dev is null) return;
+        MensajeVentas = $"Emitiendo Nota de Crédito para devolución #{dev.Id}...";
+        var (ok, data, msg) = await _api.EmitirNotaCreditoDevolucionAsync(dev.VentaId, dev.Id);
+        if (ok && data is not null)
+        {
+            MensajeVentas = $"NC {data.Letra} {data.PuntoVenta:D4}-{data.NumeroComprobante:D8} emitida para devolución #{dev.Id} (CAE: {data.Cae}).";
+            MostrarToast("Nota de Crédito emitida", MensajeVentas, ToastTipo.Exito);
+            VentaSeleccionadaDetalle = await _api.ObtenerVentaPorIdAsync(dev.VentaId);
+        }
+        else
+        {
+            MensajeVentas = $"No se pudo emitir NC de devolución #{dev.Id}: {msg}";
+            MostrarToast("Advertencia Fiscal ARCA", msg, ToastTipo.Advertencia);
+        }
     }
 
     [RelayCommand]
@@ -229,6 +326,10 @@ public partial class MainWindowViewModel
         }
 
         var medioId = (MedioPagoDevolucionSeleccionado ?? MediosPago[0]).Id;
+        var referenciaReversa = string.IsNullOrWhiteSpace(ReferenciaReversaDevolucionTexto)
+            ? null
+            : ReferenciaReversaDevolucionTexto.Trim();
+
         long? cajaId = (HayCajaAbierta && !CajaPerteneceAOtroUsuario && CajaActual is not null)
             ? CajaActual.Id
             : null;
@@ -237,7 +338,8 @@ public partial class MainWindowViewModel
             CajaId: cajaId,
             MedioPagoId: medioId,
             Motivo: motivo,
-            Items: itemsReq
+            Items: itemsReq,
+            ReferenciaReversa: referenciaReversa
         );
 
         var ventaId = VentaSeleccionadaDetalle.Id;
@@ -251,17 +353,27 @@ public partial class MainWindowViewModel
         await CargarVentasRecientesAsync();
         VentaSeleccionadaDetalle = await _api.ObtenerVentaPorIdAsync(ventaId);
         await CargarDevolucionesDeVentaAsync(VentaSeleccionadaDetalle);
+
+        string msgBase;
         if (data.MontoDescontadoCuentaCorriente > 0m && data.MontoReintegradoMedio > 0m)
-        {
-            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente y ${data.MontoReintegradoMedio:N2} reintegrados.";
-        }
+            msgBase = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente y ${data.MontoReintegradoMedio:N2} reintegrados.";
         else if (data.MontoDescontadoCuentaCorriente > 0m)
+            msgBase = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente (sin salida de efectivo).";
+        else
+            msgBase = $"Devolución #{data.Id} registrada: ${data.TotalReintegrado:N2} reintegrados y stock actualizado.";
+
+        if (!string.IsNullOrWhiteSpace(data.AdvertenciaFiscal))
         {
-            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente (sin salida de efectivo).";
+            MensajeVentas = $"{msgBase} ATENCIÓN FISCAL: {data.AdvertenciaFiscal}";
+            MostrarToast("Advertencia Fiscal ARCA", data.AdvertenciaFiscal, ToastTipo.Advertencia);
+        }
+        else if (data.NotaCredito is not null)
+        {
+            MensajeVentas = $"{msgBase} NC {data.NotaCredito.Letra} {data.NotaCredito.PuntoVenta:D4}-{data.NotaCredito.NumeroComprobante:D8} emitida.";
         }
         else
         {
-            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.TotalReintegrado:N2} reintegrados y stock actualizado.";
+            MensajeVentas = msgBase;
         }
     }
 }

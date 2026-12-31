@@ -45,6 +45,29 @@ public sealed class AfipRechazoException : InvalidOperationException
     public AfipRechazoException(string message) : base(message) { }
 }
 
+public record CertificadoPfxInfo(
+    bool Existe,
+    bool Valido,
+    string? Sujeto,
+    DateTimeOffset? ValidoDesde,
+    DateTimeOffset? ValidoHasta,
+    int? DiasParaVencer,
+    string Detalle
+);
+
+public record DiagnosticoArcaResultado(
+    bool Ok,
+    string Modo,
+    int PuntoVenta,
+    string Cuit,
+    CertificadoPfxInfo Certificado,
+    bool WsaaOk,
+    bool WsfeOk,
+    long? UltimoComprobanteAutorizado,
+    short TipoComprobanteConsultado,
+    string Mensaje
+);
+
 public class AfipService
 {
     private readonly IConfiguration _config;
@@ -101,6 +124,97 @@ public class AfipService
         return null;
     }
 
+    public static int MapearAlicuotaIvaAfipId(decimal ivaPct) => ivaPct switch
+    {
+        21m => 5,
+        10.5m => 4,
+        27m => 6,
+        5m => 8,
+        2.5m => 9,
+        _ => 5
+    };
+
+    public static (decimal Neto, decimal Iva, decimal Exento, decimal Tributos, Dictionary<int, (decimal BaseImp, decimal Importe)> Alicuotas)
+        CalcularDesgloseIva(
+            string condEmisor,
+            IReadOnlyList<(decimal MontoFinal, decimal IvaPct, decimal ImpInternoPct)> lineas,
+            decimal totalEsperado)
+    {
+        var totalRed = Math.Round(totalEsperado, 2, MidpointRounding.AwayFromZero);
+        var alicuotas = new Dictionary<int, (decimal BaseImp, decimal Importe)>();
+
+        if (condEmisor != "RESPONSABLE_INSCRIPTO")
+            return (totalRed, 0m, 0m, 0m, alicuotas);
+
+        decimal impNeto = 0m, impIva = 0m, impExento = 0m, impTributos = 0m;
+
+        foreach (var (montoBruto, ivaPct, impIntPct) in lineas)
+        {
+            var sub = Math.Round(montoBruto, 2, MidpointRounding.AwayFromZero);
+            if (sub <= 0m) continue;
+
+            if (ivaPct <= 0m)
+            {
+                if (impIntPct <= 0m)
+                {
+                    impExento += sub;
+                }
+                else
+                {
+                    var baseEx = Math.Round(sub / (1m + (impIntPct / 100m)), 2, MidpointRounding.AwayFromZero);
+                    impExento += baseEx;
+                    impTributos += Math.Round(sub - baseEx, 2, MidpointRounding.AwayFromZero);
+                }
+                continue;
+            }
+
+            var factor = 1m + (ivaPct / 100m) + (impIntPct / 100m);
+            var baseItem = Math.Round(sub / factor, 2, MidpointRounding.AwayFromZero);
+            var ivaItem = Math.Round(baseItem * (ivaPct / 100m), 2, MidpointRounding.AwayFromZero);
+            var tribItem = impIntPct > 0m
+                ? Math.Round(sub - baseItem - ivaItem, 2, MidpointRounding.AwayFromZero)
+                : 0m;
+
+            if (impIntPct <= 0m)
+            {
+                var lineDiff = Math.Round(sub - (baseItem + ivaItem), 2, MidpointRounding.AwayFromZero);
+                if (lineDiff != 0m)
+                    baseItem += lineDiff;
+            }
+
+            impNeto += baseItem;
+            impIva += ivaItem;
+            impTributos += tribItem;
+
+            var idAfip = MapearAlicuotaIvaAfipId(ivaPct);
+            if (!alicuotas.TryGetValue(idAfip, out var cur)) cur = (0m, 0m);
+            alicuotas[idAfip] = (cur.BaseImp + baseItem, cur.Importe + ivaItem);
+        }
+
+        var suma = impNeto + impIva + impExento + impTributos;
+        var diff = Math.Round(totalRed - suma, 2, MidpointRounding.AwayFromZero);
+        if (diff != 0m)
+        {
+            if (alicuotas.Count > 0)
+            {
+                var maxKey = alicuotas.OrderByDescending(kv => kv.Value.BaseImp).First().Key;
+                var cur = alicuotas[maxKey];
+                alicuotas[maxKey] = (cur.BaseImp + diff, cur.Importe);
+                impNeto += diff;
+            }
+            else if (impExento > 0m)
+            {
+                impExento += diff;
+            }
+            else
+            {
+                impNeto += diff;
+            }
+        }
+
+        return (impNeto, impIva, impExento, impTributos, alicuotas);
+    }
+
     public static (decimal Neto, decimal Iva, decimal Exento, decimal Tributos, decimal Total) CalcularImportesProporcionalesNc(
         decimal origNeto, decimal origIva, decimal origExento, decimal origTrib, decimal origTotal, decimal montoParcial)
     {
@@ -147,6 +261,127 @@ public class AfipService
         var json = JsonSerializer.Serialize(payload);
         var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
         return $"https://www.afip.gob.ar/fe/qr/?p={b64}";
+    }
+
+    public static CertificadoPfxInfo InspeccionarCertificadoPfx(string? pfxPath, string? pfxPassword)
+    {
+        if (string.IsNullOrWhiteSpace(pfxPath))
+            return new CertificadoPfxInfo(false, false, null, null, null, null, "No hay ruta de certificado .pfx configurada.");
+
+        if (!File.Exists(pfxPath))
+            return new CertificadoPfxInfo(false, false, null, null, null, null, $"No se encontró el archivo .pfx en '{pfxPath}'.");
+
+        try
+        {
+            using var cert = X509CertificateLoader.LoadPkcs12FromFile(pfxPath, pfxPassword ?? string.Empty);
+            var ahora = DateTimeOffset.UtcNow;
+            var desde = new DateTimeOffset(cert.NotBefore.ToUniversalTime(), TimeSpan.Zero);
+            var hasta = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+            var dias = (int)Math.Floor((hasta - ahora).TotalDays);
+
+            if (!cert.HasPrivateKey)
+                return new CertificadoPfxInfo(true, false, cert.Subject, desde, hasta, dias, "El archivo .pfx no contiene clave privada (necesaria para firmar WSAA).");
+
+            if (ahora < desde)
+                return new CertificadoPfxInfo(true, false, cert.Subject, desde, hasta, dias, $"El certificado aún no está vigente (inicia el {desde.ToLocalTime():dd/MM/yyyy}).");
+
+            if (ahora > hasta)
+                return new CertificadoPfxInfo(true, false, cert.Subject, desde, hasta, dias, $"Certificado VENCIDO el {hasta.ToLocalTime():dd/MM/yyyy}. Generá y cargá uno nuevo en ARCA.");
+
+            var aviso = dias <= 30
+                ? $"Certificado válido pero vence pronto ({hasta.ToLocalTime():dd/MM/yyyy}, quedan {dias} días)."
+                : $"Certificado válido hasta {hasta.ToLocalTime():dd/MM/yyyy} ({dias} días restantes).";
+
+            return new CertificadoPfxInfo(true, true, cert.Subject, desde, hasta, dias, aviso);
+        }
+        catch (Exception ex)
+        {
+            return new CertificadoPfxInfo(true, false, null, null, null, null, $"No se pudo abrir el .pfx (revisá la contraseña o formato): {ex.Message}");
+        }
+    }
+
+    public async Task<DiagnosticoArcaResultado> ProbarConfiguracionArcaAsync(CancellationToken ct = default)
+    {
+        await using var conn = new NpgsqlConnection(ConnStr);
+        await conn.OpenAsync(ct);
+
+        string cuitStr, condEmisor, modoAfip;
+        int puntoVenta;
+        string? pfxPath, pfxPass, wsaaToken, wsaaSign;
+        DateTime? wsaaExp;
+
+        await using (var cmd = new NpgsqlCommand(@"
+            SELECT cuit, condicion_iva, punto_venta, modo_afip, certificado_pfx_path, certificado_password,
+                   wsaa_token, wsaa_sign, wsaa_expira_en
+            FROM public.configuracion_fiscal WHERE id = 1;", conn))
+        await using (var r = await cmd.ExecuteReaderAsync(ct))
+        {
+            if (!await r.ReadAsync(ct))
+                throw new InvalidOperationException("No existe configuración fiscal.");
+            cuitStr = new string(r.GetString(0).Where(char.IsDigit).ToArray());
+            condEmisor = r.GetString(1);
+            puntoVenta = r.GetInt32(2);
+            modoAfip = r.GetString(3);
+            pfxPath = r.IsDBNull(4) ? null : r.GetString(4);
+            pfxPass = r.IsDBNull(5) ? null : _secrets.Unprotect(r.GetString(5));
+            wsaaToken = r.IsDBNull(6) ? null : r.GetString(6);
+            wsaaSign = r.IsDBNull(7) ? null : r.GetString(7);
+            wsaaExp = r.IsDBNull(8) ? null : r.GetDateTime(8);
+        }
+
+        short tipoPrueba = condEmisor == "RESPONSABLE_INSCRIPTO" ? (short)6 : (short)11;
+        var certInfo = InspeccionarCertificadoPfx(pfxPath, pfxPass);
+
+        if (!long.TryParse(cuitStr, out var cuitEmisor) || cuitStr.Length != 11)
+        {
+            return new DiagnosticoArcaResultado(
+                false, modoAfip, puntoVenta, cuitStr, certInfo, false, false, null, tipoPrueba,
+                "El CUIT del emisor debe tener 11 dígitos numéricos.");
+        }
+
+        if (string.Equals(modoAfip, "SIMULADO", StringComparison.OrdinalIgnoreCase))
+        {
+            var msgSim = certInfo.Existe
+                ? $"Modo SIMULADO activo (no se conecta a ARCA). Estado del .pfx cargado: {certInfo.Detalle}"
+                : "Modo SIMULADO activo (sin validez fiscal). Para probar contra ARCA real, cargá tu .pfx y cambiá a HOMOLOGACION o PRODUCCION.";
+            return new DiagnosticoArcaResultado(
+                true, modoAfip, puntoVenta, cuitStr, certInfo, false, false, null, tipoPrueba, msgSim);
+        }
+
+        if (!certInfo.Valido)
+        {
+            return new DiagnosticoArcaResultado(
+                false, modoAfip, puntoVenta, cuitStr, certInfo, false, false, null, tipoPrueba,
+                $"Error en certificado .pfx: {certInfo.Detalle}");
+        }
+
+        var esProd = string.Equals(modoAfip, "PRODUCCION", StringComparison.OrdinalIgnoreCase);
+        string tk, sg;
+        try
+        {
+            (tk, sg) = await AsegurarWsaaAsync(conn, wsaaToken, wsaaSign, wsaaExp, pfxPath, pfxPass, esProd, ct);
+        }
+        catch (Exception ex)
+        {
+            return new DiagnosticoArcaResultado(
+                false, modoAfip, puntoVenta, cuitStr, certInfo, false, false, null, tipoPrueba,
+                $"Certificado OK, pero falló la autenticación WSAA ({modoAfip}): {ex.Message}");
+        }
+
+        try
+        {
+            var ultimo = await ConsultarUltimoAutorizadoAsync(tk, sg, cuitEmisor, puntoVenta, tipoPrueba, esProd, ct);
+            var letraTxt = tipoPrueba == 6 ? "Factura B" : "Factura C";
+            return new DiagnosticoArcaResultado(
+                true, modoAfip, puntoVenta, cuitStr, certInfo, true, true, ultimo, tipoPrueba,
+                $"Conexión ARCA ({modoAfip}) OK · {certInfo.Detalle} · PV {puntoVenta:D4} ({letraTxt}): último autorizado #{ultimo}.");
+        }
+        catch (Exception ex)
+        {
+            return new DiagnosticoArcaResultado(
+                false, modoAfip, puntoVenta, cuitStr, certInfo, true, false, null, tipoPrueba,
+                $"Autenticación WSAA OK, pero falló la consulta WSFE al Punto de Venta {puntoVenta:D4}: {ex.Message}");
+        }
     }
 
     private static long CalcularLockKey(int puntoVenta, short tipoComprobante)
@@ -236,14 +471,15 @@ public class AfipService
         if (!long.TryParse(cuitStr, out var cuitEmisor))
             throw new InvalidOperationException("CUIT del emisor inválido en configuración fiscal.");
 
-        // 3. Leer venta y cliente receptor
-        decimal totalVenta;
+        // 3. Leer venta y cliente receptor (verificar estado COMPLETADA)
+        decimal subtotalVenta, totalVenta;
+        string estadoVenta;
         string condReceptor = "CONSUMIDOR_FINAL";
         short docTipo = 99;
         long docNro = 0;
 
         await using (var cmd = new NpgsqlCommand(@"
-            SELECT v.total, COALESCE(c.condicion_iva, 'CONSUMIDOR_FINAL'),
+            SELECT v.subtotal, v.total, v.estado, COALESCE(c.condicion_iva, 'CONSUMIDOR_FINAL'),
                    COALESCE(c.tipo_documento_afip, 99), COALESCE(c.dni_cuit, '')
             FROM public.ventas v
             LEFT JOIN public.clientes c ON c.id = v.cliente_id
@@ -252,10 +488,12 @@ public class AfipService
             cmd.Parameters.AddWithValue("vid", ventaId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (!await r.ReadAsync(ct)) throw new KeyNotFoundException($"Venta #{ventaId} no encontrada.");
-            totalVenta = r.GetDecimal(0);
-            condReceptor = r.GetString(1);
-            docTipo = r.GetInt16(2);
-            var docDigits = new string(r.GetString(3).Where(char.IsDigit).ToArray());
+            subtotalVenta = r.GetDecimal(0);
+            totalVenta = r.GetDecimal(1);
+            estadoVenta = r.GetString(2);
+            condReceptor = r.GetString(3);
+            docTipo = r.GetInt16(4);
+            var docDigits = new string(r.GetString(5).Where(char.IsDigit).ToArray());
             if (long.TryParse(docDigits, out var parsedDoc) && parsedDoc > 0)
             {
                 docNro = parsedDoc;
@@ -267,6 +505,9 @@ public class AfipService
                 docNro = 0;
             }
         }
+
+        if (!string.Equals(estadoVenta, "COMPLETADA", StringComparison.OrdinalIgnoreCase))
+            throw new AfipRechazoException($"No se puede emitir factura fiscal porque la venta #{ventaId} está en estado {estadoVenta}.");
 
         // 3.1 Validar tope ARCA de Consumidor Final sin DNI/CUIT
         decimal topeSinDni = 344488m;
@@ -281,9 +522,9 @@ public class AfipService
         if (errorId is not null)
             throw new InvalidOperationException(errorId);
 
-        // 4. Desglose de IVA por alícuota desde venta_detalles + productos
-        decimal impNeto = 0m, impIva = 0m, impExento = 0m, impTributos = 0m;
-        var alicuotas = new Dictionary<int, (decimal BaseImp, decimal Importe)>();
+        // 4. Desglose de IVA por alícuota desde venta_detalles + productos (aplicando descuento general proporcional)
+        var factorDescuento = subtotalVenta > 0m ? (totalVenta / subtotalVenta) : 1m;
+        var lineasVenta = new List<(decimal MontoFinal, decimal IvaPct, decimal ImpInternoPct)>();
 
         await using (var cmd = new NpgsqlCommand(@"
             SELECT vd.subtotal, COALESCE(vd.iva_porcentaje, p.iva_porcentaje, 21.00), COALESCE(p.impuesto_interno_porcentaje, 0.00)
@@ -295,52 +536,12 @@ public class AfipService
             await using var r = await cmd.ExecuteReaderAsync(ct);
             while (await r.ReadAsync(ct))
             {
-                var sub = r.GetDecimal(0);
-                var ivaPct = r.GetDecimal(1);
-                var impIntPct = r.GetDecimal(2);
-
-                if (condEmisor != "RESPONSABLE_INSCRIPTO")
-                {
-                    impNeto += sub;
-                    continue;
-                }
-
-                if (ivaPct <= 0m)
-                {
-                    impExento += sub;
-                    continue;
-                }
-
-                var factor = 1m + (ivaPct / 100m) + (impIntPct / 100m);
-                var baseItem = Math.Round(sub / factor, 2, MidpointRounding.AwayFromZero);
-                var ivaItem = Math.Round(baseItem * (ivaPct / 100m), 2, MidpointRounding.AwayFromZero);
-                var tribItem = Math.Round(sub - baseItem - ivaItem, 2, MidpointRounding.AwayFromZero);
-
-                impNeto += baseItem;
-                impIva += ivaItem;
-                impTributos += tribItem;
-
-                int idAfip = ivaPct switch
-                {
-                    21m => 5,
-                    10.5m => 4,
-                    27m => 6,
-                    5m => 8,
-                    2.5m => 9,
-                    _ => 5
-                };
-                if (!alicuotas.TryGetValue(idAfip, out var cur)) cur = (0m, 0m);
-                alicuotas[idAfip] = (cur.BaseImp + baseItem, cur.Importe + ivaItem);
+                var subEfectivo = Math.Round(r.GetDecimal(0) * factorDescuento, 2, MidpointRounding.AwayFromZero);
+                lineasVenta.Add((subEfectivo, r.GetDecimal(1), r.GetDecimal(2)));
             }
         }
 
-        var suma = impNeto + impIva + impExento + impTributos;
-        var diff = Math.Round(totalVenta - suma, 2, MidpointRounding.AwayFromZero);
-        if (diff != 0m)
-        {
-            if (condEmisor != "RESPONSABLE_INSCRIPTO" || impNeto > 0) impNeto += diff;
-            else impExento += diff;
-        }
+        var (impNeto, impIva, impExento, impTributos, alicuotas) = CalcularDesgloseIva(condEmisor, lineasVenta, totalVenta);
 
         var (tipoCmp, letra) = ResolverTipoComprobante(condEmisor, condReceptor, esNotaCredito: false);
         var fechaHoy = DateOnly.FromDateTime(DateTime.Today);
@@ -351,7 +552,7 @@ public class AfipService
             pfxPath, pfxPass, wsaaToken, wsaaSign, wsaaExp,
             docTipo, docNro, condReceptor, fechaHoy,
             totalVenta, impNeto, impIva, impExento, impTributos, alicuotas,
-            estadoVentaFinal: "FACTURADA", ct);
+            estadoVentaFinal: "FACTURADA", origTotalParaNc: null, ct);
     }
 
     public async Task<ResultadoComprobanteFiscal?> EmitirNotaCreditoSiCorrespondeAsync(
@@ -458,12 +659,86 @@ public class AfipService
         if (!long.TryParse(cuitStr, out var cuitEmisor))
             throw new InvalidOperationException("CUIT del emisor inválido en configuración fiscal.");
 
-        // Si es devolución parcial, prorratear neto/IVA/exento/tributos exactamente sobre montoParcial
-        var esParcial = montoParcial.HasValue && montoParcial.Value > 0m && montoParcial.Value < impTotal;
-        if (esParcial)
+        var origTotalFactura = impTotal;
+        var lineasNc = new List<(decimal MontoFinal, decimal IvaPct, decimal ImpInternoPct)>();
+
+        if (devolucionId.HasValue)
         {
-            (impNeto, impIva, impExento, impTrib, impTotal) = CalcularImportesProporcionalesNc(
-                impNeto, impIva, impExento, impTrib, impTotal, montoParcial!.Value);
+            decimal totalDevDb;
+            await using (var cmdDev = new NpgsqlCommand(@"
+                SELECT total_reintegrado
+                FROM public.devoluciones
+                WHERE id = @did AND venta_id = @vid;", conn))
+            {
+                cmdDev.Parameters.AddWithValue("did", devolucionId.Value);
+                cmdDev.Parameters.AddWithValue("vid", ventaId);
+                var objDev = await cmdDev.ExecuteScalarAsync(ct);
+                if (objDev is null || objDev == DBNull.Value)
+                    throw new KeyNotFoundException($"No se encontró la devolución #{devolucionId.Value} para la venta #{ventaId}.");
+                totalDevDb = Convert.ToDecimal(objDev);
+            }
+
+            impTotal = (montoParcial.HasValue && montoParcial.Value > 0m) ? montoParcial.Value : totalDevDb;
+
+            await using (var cmdDet = new NpgsqlCommand(@"
+                SELECT dd.monto_reintegrado,
+                       COALESCE(vd_iva.iva_porcentaje, p.iva_porcentaje, 21.00),
+                       COALESCE(p.impuesto_interno_porcentaje, 0.00)
+                FROM public.devolucion_detalles dd
+                INNER JOIN public.productos p ON p.id = dd.producto_id
+                LEFT JOIN (
+                    SELECT producto_id, MAX(iva_porcentaje) AS iva_porcentaje
+                    FROM public.venta_detalles
+                    WHERE venta_id = @vid
+                    GROUP BY producto_id
+                ) vd_iva ON vd_iva.producto_id = dd.producto_id
+                WHERE dd.devolucion_id = @did;", conn))
+            {
+                cmdDet.Parameters.AddWithValue("vid", ventaId);
+                cmdDet.Parameters.AddWithValue("did", devolucionId.Value);
+                await using var rDet = await cmdDet.ExecuteReaderAsync(ct);
+                while (await rDet.ReadAsync(ct))
+                    lineasNc.Add((rDet.GetDecimal(0), rDet.GetDecimal(1), rDet.GetDecimal(2)));
+            }
+        }
+        else
+        {
+            decimal subVenta = origTotalFactura;
+            decimal totVenta = origTotalFactura;
+            await using (var cmdV = new NpgsqlCommand("SELECT subtotal, total FROM public.ventas WHERE id = @vid;", conn))
+            {
+                cmdV.Parameters.AddWithValue("vid", ventaId);
+                await using var rV = await cmdV.ExecuteReaderAsync(ct);
+                if (await rV.ReadAsync(ct))
+                {
+                    subVenta = rV.GetDecimal(0);
+                    totVenta = rV.GetDecimal(1);
+                }
+            }
+
+            var factorDesc = subVenta > 0m ? (totVenta / subVenta) : 1m;
+            if (montoParcial.HasValue && montoParcial.Value > 0m && montoParcial.Value < origTotalFactura)
+            {
+                factorDesc *= montoParcial.Value / origTotalFactura;
+                impTotal = montoParcial.Value;
+            }
+
+            await using (var cmdDet = new NpgsqlCommand(@"
+                SELECT vd.subtotal,
+                       COALESCE(vd.iva_porcentaje, p.iva_porcentaje, 21.00),
+                       COALESCE(p.impuesto_interno_porcentaje, 0.00)
+                FROM public.venta_detalles vd
+                INNER JOIN public.productos p ON p.id = vd.producto_id
+                WHERE vd.venta_id = @vid;", conn))
+            {
+                cmdDet.Parameters.AddWithValue("vid", ventaId);
+                await using var rDet = await cmdDet.ExecuteReaderAsync(ct);
+                while (await rDet.ReadAsync(ct))
+                {
+                    var subEfec = Math.Round(rDet.GetDecimal(0) * factorDesc, 2, MidpointRounding.AwayFromZero);
+                    lineasNc.Add((subEfec, rDet.GetDecimal(1), rDet.GetDecimal(2)));
+                }
+            }
         }
 
         // Respetar el mismo modo que la factura original si era SIMULADO
@@ -471,9 +746,27 @@ public class AfipService
         var (tipoNc, letraNc) = ResolverTipoComprobante(condEmisor, condReceptor, esNotaCredito: true);
         var fechaHoy = DateOnly.FromDateTime(DateTime.Today);
 
-        var alicuotas = new Dictionary<int, (decimal BaseImp, decimal Importe)>();
-        if (impNeto > 0m && impIva > 0m && tipoNc != 13)
-            alicuotas[5] = (impNeto, impIva);
+        Dictionary<int, (decimal BaseImp, decimal Importe)> alicuotas;
+        if (lineasNc.Count > 0)
+        {
+            (impNeto, impIva, impExento, impTrib, alicuotas) = CalcularDesgloseIva(condEmisor, lineasNc, impTotal);
+        }
+        else
+        {
+            if (montoParcial.HasValue && montoParcial.Value > 0m && montoParcial.Value < origTotalFactura)
+            {
+                (impNeto, impIva, impExento, impTrib, impTotal) = CalcularImportesProporcionalesNc(
+                    impNeto, impIva, impExento, impTrib, origTotalFactura, montoParcial.Value);
+            }
+            alicuotas = new Dictionary<int, (decimal BaseImp, decimal Importe)>();
+            if (impNeto > 0m && impIva > 0m && tipoNc != 13)
+                alicuotas[5] = (impNeto, impIva);
+        }
+
+        if (tipoNc == 13)
+            alicuotas.Clear();
+
+        var esParcial = impTotal < origTotalFactura - 0.01m;
 
         return await EjecutarEmisionBlindadaAsync(
             conn, ventaId, devolucionId, origId, (origTipo, origPv, origNro),
@@ -481,7 +774,8 @@ public class AfipService
             pfxPath, pfxPass, wsaaToken, wsaaSign, wsaaExp,
             docTipo, docNro, condReceptor, fechaHoy,
             impTotal, impNeto, impIva, impExento, impTrib, alicuotas,
-            estadoVentaFinal: esParcial ? "FACTURADA" : "ANULADA_NC", ct);
+            estadoVentaFinal: esParcial ? "FACTURADA" : "ANULADA_NC",
+            origTotalParaNc: origTotalFactura, ct);
     }
 
     private async Task<ResultadoComprobanteFiscal> EjecutarEmisionBlindadaAsync(
@@ -511,6 +805,7 @@ public class AfipService
         decimal impTributos,
         Dictionary<int, (decimal BaseImp, decimal Importe)> alicuotas,
         string estadoVentaFinal,
+        decimal? origTotalParaNc,
         CancellationToken ct)
     {
         var lockKey = CalcularLockKey(puntoVenta, tipoCmp);
@@ -589,7 +884,8 @@ public class AfipService
                     caeSim, vtoSim, fechaHoy, docTipo, docNro, condReceptor,
                     impNeto, impIva, impExento, impTributos, totalVenta, qrSim, modoAfip, "APROBADO", obsSim, ct);
 
-                await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoVentaFinal, ct);
+                var estadoFinalSim = await ResolverEstadoFiscalFinalAsync(conn, ventaId, esNc, origTotalParaNc, estadoVentaFinal, ct);
+                await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoFinalSim, ct);
 
                 return new ResultadoComprobanteFiscal(
                     compIdSim, tipoCmp, letra, puntoVenta, nroSim, caeSim, vtoSim,
@@ -607,7 +903,8 @@ public class AfipService
                 {
                     var qrRec = GenerarQrUrlAfip(cuitEmisor, puntoVenta, tipoCmp, pendienteNro.Value, totalVenta, docTipo, docNro, recuperado.Value.Cae, fechaHoy);
                     await FinalizarPendienteAprobadoAsync(conn, pendienteId.Value, recuperado.Value.Cae, recuperado.Value.Vto, qrRec, "CAE recuperado automáticamente vía FECompConsultar.", ct);
-                    await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoVentaFinal, ct);
+                    var estadoFinalRec1 = await ResolverEstadoFiscalFinalAsync(conn, ventaId, esNc, origTotalParaNc, estadoVentaFinal, ct);
+                    await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoFinalRec1, ct);
 
                     return new ResultadoComprobanteFiscal(
                         pendienteId.Value, tipoCmp, letra, puntoVenta, pendienteNro.Value,
@@ -645,7 +942,8 @@ public class AfipService
 
                 var qrUrl = GenerarQrUrlAfip(cuitEmisor, puntoVenta, tipoCmp, nroComprobante, totalVenta, docTipo, docNro, cae, fechaHoy);
                 await FinalizarPendienteAprobadoAsync(conn, compId, cae, caeVto, qrUrl, obs, ct);
-                await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoVentaFinal, ct);
+                var estadoFinalOk = await ResolverEstadoFiscalFinalAsync(conn, ventaId, esNc, origTotalParaNc, estadoVentaFinal, ct);
+                await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoFinalOk, ct);
 
                 return new ResultadoComprobanteFiscal(
                     compId, tipoCmp, letra, puntoVenta, nroComprobante, cae, caeVto,
@@ -666,7 +964,8 @@ public class AfipService
                     {
                         var qrRec = GenerarQrUrlAfip(cuitEmisor, puntoVenta, tipoCmp, nroComprobante, totalVenta, docTipo, docNro, recuperado.Value.Cae, fechaHoy);
                         await FinalizarPendienteAprobadoAsync(conn, compId, recuperado.Value.Cae, recuperado.Value.Vto, qrRec, "CAE recuperado tras error de red vía FECompConsultar.", ct);
-                        await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoVentaFinal, ct);
+                        var estadoFinalRec2 = await ResolverEstadoFiscalFinalAsync(conn, ventaId, esNc, origTotalParaNc, estadoVentaFinal, ct);
+                        await ActualizarEstadoFiscalVentaAsync(conn, ventaId, estadoFinalRec2, ct);
 
                         return new ResultadoComprobanteFiscal(
                             compId, tipoCmp, letra, puntoVenta, nroComprobante,
@@ -764,6 +1063,23 @@ public class AfipService
         upd.Parameters.AddWithValue("id", compId);
         upd.Parameters.AddWithValue("obs", motivo);
         await upd.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<string> ResolverEstadoFiscalFinalAsync(
+        NpgsqlConnection conn, long ventaId, bool esNc, decimal? origTotalParaNc, string estadoPorDefecto, CancellationToken ct)
+    {
+        if (!esNc || !origTotalParaNc.HasValue || origTotalParaNc.Value <= 0m)
+            return estadoPorDefecto;
+
+        await using var cmd = new NpgsqlCommand(@"
+            SELECT COALESCE(SUM(importe_total), 0)
+            FROM public.comprobantes_fiscales
+            WHERE venta_id = @vid
+              AND comprobante_asociado_id IS NOT NULL
+              AND resultado = 'APROBADO';", conn);
+        cmd.Parameters.AddWithValue("vid", ventaId);
+        var sumNc = Convert.ToDecimal(await cmd.ExecuteScalarAsync(ct));
+        return sumNc >= origTotalParaNc.Value - 0.01m ? "ANULADA_NC" : "FACTURADA";
     }
 
     private static async Task ActualizarEstadoFiscalVentaAsync(

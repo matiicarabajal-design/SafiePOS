@@ -154,6 +154,10 @@
                                                         </ComboBox>
                                                     </StackPanel>
                                                     <TextBox Text="{Binding MotivoAnulacionTexto}" PlaceholderText="Motivo de anulación (obligatorio)" Height="30" FontSize="11" VerticalContentAlignment="Center"/>
+                                                    <CheckBox IsVisible="{Binding MostrarConfirmacionCajaAjena}"
+                                                              IsChecked="{Binding ConfirmarImpactoCajaAjena}"
+                                                              Content="Confirmo descontar efectivo de la caja abierta de otro cajero"
+                                                              FontSize="10.5" Foreground="{DynamicResource DangerText}"/>
                                                     <Button Content="Confirmar Anulación"
                                                             Command="{Binding ConfirmarAnularVentaSeleccionadaCommand}"
                                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
@@ -252,6 +256,11 @@
                                                     </ComboBox>
                                                 </StackPanel>
 
+                                                <StackPanel Spacing="2" IsVisible="{Binding RequiereReferenciaReversaDevolucion}">
+                                                    <TextBlock Text="Referencia de reversa electrónica (cupón / lote / ID MP)" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
+                                                    <TextBox Text="{Binding ReferenciaReversaDevolucionTexto}" PlaceholderText="Ej: LOTE-001 CUPON-45 / MP-987654" Height="30" FontSize="11" VerticalContentAlignment="Center"/>
+                                                </StackPanel>
+
                                                 <StackPanel Spacing="2">
                                                     <TextBlock Text="Motivo" FontSize="11" Foreground="{DynamicResource TextSecondary}"/>
                                                     <TextBox Text="{Binding MotivoDevolucionTexto}" PlaceholderText="Ej: producto vencido / error en compra" Height="30" FontSize="11" VerticalContentAlignment="Center"/>
@@ -281,6 +290,9 @@
                                                             </Grid>
                                                             <TextBlock Text="{Binding FechaTexto}" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
                                                             <TextBlock Text="{Binding MedioPago, StringFormat='Medio: {0}'}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
+                                                            <TextBlock Text="{Binding ReferenciaReversa, StringFormat='Ref. reversa: {0}'}"
+                                                                       IsVisible="{Binding TieneReferenciaReversa}"
+                                                                       FontSize="10" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource InfoText}"/>
                                                             <TextBlock Text="{Binding Motivo, StringFormat='Motivo: {0}'}" FontSize="10" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
                                                             <ItemsControl ItemsSource="{Binding Items}" Margin="0,2,0,0">
                                                                 <ItemsControl.ItemTemplate>
@@ -290,6 +302,13 @@
                                                                     </DataTemplate>
                                                                 </ItemsControl.ItemTemplate>
                                                             </ItemsControl>
+                                                            <Button Content="Emitir / Reintentar NC ARCA"
+                                                                    IsVisible="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PuedeGestionOperativa}"
+                                                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ReintentarNotaCreditoDevolucionCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    HorizontalAlignment="Right"
+                                                                    Padding="8,3" Margin="0,4,0,0" FontSize="10"
+                                                                    Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="4"/>
                                                         </StackPanel>
                                                     </Border>
                                                 </DataTemplate>
@@ -297,6 +316,52 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </ScrollViewer>
+                            </TabItem>
+
+                            <!-- Tab 3: Contracargos electrónicos pendientes -->
+                            <TabItem Header="Contracargos" IsVisible="{Binding PuedeGestionOperativa}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="8" Margin="0,8,0,0">
+                                    <StackPanel Grid.Row="0" Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Grid.Column="0" Text="Reversas electrónicas pendientes" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="1" Content="Actualizar" Command="{Binding CargarContracargosPendientesCommand}"
+                                                    Padding="8,3" FontSize="10.5" Background="{DynamicResource BtnSecondaryBg}" Foreground="{DynamicResource TextPrimary}" CornerRadius="4"/>
+                                        </Grid>
+                                        <TextBox Text="{Binding ReferenciaResolverContracargoTexto}"
+                                                 PlaceholderText="Ref. de reversa/cupón para marcar resuelto..."
+                                                 Height="30" FontSize="11" VerticalContentAlignment="Center"/>
+                                    </StackPanel>
+
+                                    <ScrollViewer Grid.Row="1">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="No hay contracargos electrónicos pendientes."
+                                                       IsVisible="{Binding !HayContracargosPendientes}"
+                                                       FontSize="11" Foreground="{DynamicResource TextMuted}"/>
+                                            <ItemsControl ItemsSource="{Binding ContracargosPendientes}" IsVisible="{Binding HayContracargosPendientes}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="svc:ContracargoPendienteDto">
+                                                        <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,6">
+                                                            <StackPanel Spacing="3">
+                                                                <Grid ColumnDefinitions="*,Auto">
+                                                                    <TextBlock Grid.Column="0" Text="{Binding VentaId, StringFormat='Venta #{0}'}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding MontoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource DangerText}"/>
+                                                                </Grid>
+                                                                <TextBlock Text="{Binding MedioPago}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}"/>
+                                                                <TextBlock Text="{Binding ReferenciaOriginalTexto}" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
+                                                                <TextBlock Text="{Binding FechaTexto}" FontSize="10" Foreground="{DynamicResource TextMuted}"/>
+                                                                <Button Content="Marcar resuelto"
+                                                                        Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ResolverContracargoCommand}"
+                                                                        CommandParameter="{Binding}"
+                                                                        HorizontalAlignment="Right" Padding="8,3" Margin="0,4,0,0" FontSize="10.5"
+                                                                        Background="{DynamicResource AccentPrimary}" Foreground="White" CornerRadius="4"/>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Grid>
                             </TabItem>
                         </TabControl>
                     </Border>

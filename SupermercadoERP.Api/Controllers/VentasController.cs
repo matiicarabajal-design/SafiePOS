@@ -16,17 +16,20 @@ public class VentasController : ControllerBase
     private readonly AfipService _afip;
     private readonly SupervisorTokenService _supervisorTokens;
     private readonly AuditoriaService? _auditoria;
+    private readonly FiscalContingenciaService? _contingencia;
 
     public VentasController(
         IVentaRepository repository,
         AfipService afip,
         SupervisorTokenService supervisorTokens,
-        AuditoriaService? auditoria = null)
+        AuditoriaService? auditoria = null,
+        FiscalContingenciaService? contingencia = null)
     {
         _repository = repository;
         _afip = afip;
         _supervisorTokens = supervisorTokens;
         _auditoria = auditoria;
+        _contingencia = contingencia;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -158,32 +161,59 @@ public class VentasController : ControllerBase
 
         try
         {
-            var anulada = await _repository.AnularVentaAsync(id, usuarioId.Value, dto?.Motivo, dto?.CajaId, dto?.ResolucionFiadoPagado);
+            var anulada = await _repository.AnularVentaAsync(
+                id, usuarioId.Value, dto?.Motivo, dto?.CajaId, dto?.ResolucionFiadoPagado,
+                dto?.ConfirmarImpactoCajaAjena ?? false);
             if (!anulada)
                 return NotFound(new { mensaje = $"No existe una venta completada con ID {id} (o ya está anulada)." });
+
+            if (_contingencia is not null)
+                await _contingencia.CancelarFacturaPendientePorAnulacionAsync(id, HttpContext.RequestAborted);
+
+            var contracargos = await _repository.ObtenerContracargosAsync("PENDIENTE", id);
 
             if (_auditoria is not null)
             {
                 var uname = User.Identity?.Name ?? "SUPERVISOR";
                 var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
                 var resTxt = string.IsNullOrWhiteSpace(dto?.ResolucionFiadoPagado) ? "" : $" | Fiado: {dto.ResolucionFiadoPagado}";
+                var ajenaTxt = dto?.ConfirmarImpactoCajaAjena == true ? " | Confirmó impacto en caja abierta ajena" : "";
+                var contraTxt = contracargos.Count > 0 ? $" | {contracargos.Count} contracargo(s) electrónico(s) pendiente(s)" : "";
                 await _auditoria.RegistrarAsync(
                     usuarioId, uname, "ANULAR_VENTA", "VENTAS", id.ToString(),
-                    detalle: $"'{uname}' anuló Venta #{id} | Motivo: {dto?.Motivo ?? "(sin motivo)"}{resTxt}",
+                    detalle: $"'{uname}' anuló Venta #{id} | Motivo: {dto?.Motivo ?? "(sin motivo)"}{resTxt}{ajenaTxt}{contraTxt}",
                     terminalNombre: dto?.CajaId.HasValue == true ? $"Caja ID #{dto.CajaId.Value}" : null,
                     ipOrigen: ip);
             }
 
+            ResultadoComprobanteFiscal? nc = null;
+            string? advertenciaFiscal = null;
             try
             {
-                var nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(id, null, HttpContext.RequestAborted);
-                if (nc is not null)
-                    return Ok(new { anulada = true, notaCredito = nc });
+                nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(id, null, HttpContext.RequestAborted);
+                if (nc is not null && _contingencia is not null)
+                    await _contingencia.MarcarNotaCreditoEmitidaAsync(id, null, HttpContext.RequestAborted);
+            }
+            catch (AfipRechazoException exFiscal)
+            {
+                advertenciaFiscal = $"Venta anulada, pero ARCA rechazó la Nota de Crédito automática: {exFiscal.Message}";
             }
             catch (Exception exFiscal)
             {
-                // La venta ya se anuló localmente; se informa para reintentar la NC desde el módulo fiscal
-                return Ok(new { anulada = true, advertenciaFiscal = $"Venta anulada, pero falló la Nota de Crédito automática: {exFiscal.Message}" });
+                if (_contingencia is not null)
+                    await _contingencia.EncolarNotaCreditoAsync(id, null, null, exFiscal.Message, HttpContext.RequestAborted);
+                advertenciaFiscal = $"Venta anulada, pero falló la Nota de Crédito automática (encolada en Contingencia ARCA): {exFiscal.Message}";
+            }
+
+            if (nc is not null || advertenciaFiscal is not null || contracargos.Count > 0)
+            {
+                return Ok(new
+                {
+                    anulada = true,
+                    notaCredito = nc,
+                    advertenciaFiscal,
+                    contracargosPendientes = contracargos
+                });
             }
 
             return NoContent();
@@ -237,10 +267,18 @@ public class VentasController : ControllerBase
                 {
                     nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(
                         id, res.Id, HttpContext.RequestAborted, res.TotalReintegrado);
+                    if (nc is not null && _contingencia is not null)
+                        await _contingencia.MarcarNotaCreditoEmitidaAsync(id, res.Id, HttpContext.RequestAborted);
+                }
+                catch (AfipRechazoException exFiscal)
+                {
+                    advertenciaFiscal = $"Devolución registrada, pero ARCA rechazó la Nota de Crédito parcial: {exFiscal.Message}";
                 }
                 catch (Exception exFiscal)
                 {
-                    advertenciaFiscal = $"Devolución registrada, pero falló la Nota de Crédito parcial automática: {exFiscal.Message}";
+                    if (_contingencia is not null)
+                        await _contingencia.EncolarNotaCreditoAsync(id, res.Id, res.TotalReintegrado, exFiscal.Message, HttpContext.RequestAborted);
+                    advertenciaFiscal = $"Devolución registrada, pero falló la Nota de Crédito parcial automática (encolada en Contingencia ARCA): {exFiscal.Message}";
                 }
             }
 
@@ -258,6 +296,46 @@ public class VentasController : ControllerBase
         catch (UnauthorizedAccessException ex)
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpGet("contracargos")]
+    public async Task<IActionResult> ObtenerContracargos([FromQuery] string? estado = null, [FromQuery] long? ventaId = null)
+    {
+        var lista = await _repository.ObtenerContracargosAsync(estado, ventaId);
+        return Ok(lista);
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpPost("contracargos/{contracargoId:long}/resolver")]
+    public async Task<IActionResult> ResolverContracargo(long contracargoId, [FromBody] ResolverContracargoRequestDto dto)
+    {
+        var usuarioId = ObtenerUsuarioIdDesdeToken();
+        if (usuarioId is null)
+            return Unauthorized(new { mensaje = "Token inválido: no contiene usuarioId." });
+
+        try
+        {
+            var ok = await _repository.ResolverContracargoAsync(contracargoId, usuarioId.Value, dto.ReferenciaReversa, dto.Observaciones);
+            if (!ok)
+                return NotFound(new { mensaje = $"No existe un contracargo pendiente con ID {contracargoId}." });
+
+            if (_auditoria is not null)
+            {
+                var uname = User.Identity?.Name ?? "SUPERVISOR";
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                await _auditoria.RegistrarAsync(
+                    usuarioId, uname, "RESOLVER_CONTRACARGO", "VENTAS", contracargoId.ToString(),
+                    detalle: $"'{uname}' marcó como resuelto el contracargo #{contracargoId} | Ref. reversa: {dto.ReferenciaReversa}",
+                    ipOrigen: ip);
+            }
+
+            return Ok(new { resuelto = true, mensaje = $"Contracargo #{contracargoId} marcado como resuelto." });
         }
         catch (InvalidOperationException ex)
         {

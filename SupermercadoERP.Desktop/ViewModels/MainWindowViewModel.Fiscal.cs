@@ -102,6 +102,15 @@ public partial class MainWindowViewModel
         if (ok) FiscalCertificadoPassword = string.Empty;
     }
 
+    [RelayCommand]
+    private async Task ProbarConexionArcaAsync()
+    {
+        MensajeFiscal = "Validando certificado .pfx y probando conexión con ARCA/AFIP...";
+        var (ok, _, msg) = await _api.ProbarConexionArcaAsync();
+        MensajeFiscal = msg;
+        MostrarToast(ok ? "Diagnóstico ARCA OK" : "Revisar ARCA / .pfx", msg, ok ? ToastTipo.Exito : ToastTipo.Advertencia);
+    }
+
     private bool _emitiendoFactura;
 
     [RelayCommand]

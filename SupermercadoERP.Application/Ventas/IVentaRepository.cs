@@ -6,7 +6,9 @@ public interface IVentaRepository
     Task<RegistrarVentaResultadoDto?> ObtenerPorIdempotencyKeyAsync(Guid idempotencyKey);
     Task<VentaDetalleDto?> ObtenerPorIdAsync(long id);
     Task<List<VentaResumenDto>> ObtenerRecientesAsync(int limite = 50);
-    Task<bool> AnularVentaAsync(long id, long usuarioId, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null);
+    Task<bool> AnularVentaAsync(long id, long usuarioId, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null, bool confirmarImpactoCajaAjena = false);
     Task<RegistrarDevolucionResultadoDto> RegistrarDevolucionAsync(RegistrarDevolucionDto dto);
     Task<List<DevolucionResumenDto>> ObtenerDevolucionesPorVentaAsync(long ventaId);
+    Task<List<ContracargoPendienteDto>> ObtenerContracargosAsync(string? estado = null, long? ventaId = null);
+    Task<bool> ResolverContracargoAsync(long contracargoId, long usuarioId, string referenciaReversa, string? observaciones = null);
 }

@@ -66,12 +66,12 @@ public class ReportesController : ControllerBase
 
         var items = await _repository.ObtenerLibroIvaVentasAsync(fechaDesde, fechaHasta);
         var sb = new StringBuilder();
-        sb.AppendLine("Fecha;VentaId;Cliente;NetoGravado;IVA;Total");
+        sb.AppendLine("Fecha;Tipo;VentaId;Cliente;NetoGravado;IVA;Total");
 
         var inv = CultureInfo.InvariantCulture;
         foreach (var item in items)
         {
-            sb.AppendLine($"{item.CreadoEn:yyyy-MM-dd HH:mm};{item.VentaId};{EscaparCsv(item.Cliente)};{item.NetoGravado.ToString("0.00", inv)};{item.IvaTotal.ToString("0.00", inv)};{item.Total.ToString("0.00", inv)}");
+            sb.AppendLine($"{item.CreadoEn:yyyy-MM-dd HH:mm};{item.TipoComprobante};{item.VentaId};{EscaparCsv(item.Cliente)};{item.NetoGravado.ToString("0.00", inv)};{item.IvaTotal.ToString("0.00", inv)};{item.Total.ToString("0.00", inv)}");
         }
 
         var bytes = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(sb.ToString())).ToArray();

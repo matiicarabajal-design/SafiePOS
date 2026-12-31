@@ -373,7 +373,44 @@ public record HistorialAjustePreciosDto(
 }
 
 
-public record AnularVentaRequest(string? Motivo, long? CajaId = null, string? ResolucionFiadoPagado = null);
+public record AnularVentaRequest(
+    string? Motivo,
+    long? CajaId = null,
+    string? ResolucionFiadoPagado = null,
+    bool ConfirmarImpactoCajaAjena = false
+);
+
+public record ContracargoPendienteDto(
+    long Id,
+    long VentaId,
+    long? DevolucionId,
+    short MedioPagoId,
+    string MedioPago,
+    decimal Monto,
+    string? ReferenciaOriginal,
+    string Estado,
+    string? ReferenciaReversa,
+    string? Observaciones,
+    string CreadoPorUsuario,
+    DateTimeOffset CreadoEn,
+    string? ResueltoPorUsuario,
+    DateTimeOffset? ResueltoEn
+)
+{
+    public string FechaTexto => CreadoEn.ToLocalTime().ToString("dd/MM/yy HH:mm");
+    public string MontoTexto => $"${Monto:N2}";
+    public bool EsPendiente => string.Equals(Estado, "PENDIENTE", StringComparison.OrdinalIgnoreCase);
+    public string ReferenciaOriginalTexto => string.IsNullOrWhiteSpace(ReferenciaOriginal) ? "Sin ref. original" : $"Ref. orig: {ReferenciaOriginal}";
+}
+
+public record ResolverContracargoRequest(string ReferenciaReversa, string? Observaciones = null);
+
+public record AnularVentaResponse(
+    bool Anulada,
+    ResultadoFacturaDto? NotaCredito = null,
+    string? AdvertenciaFiscal = null,
+    List<ContracargoPendienteDto>? ContracargosPendientes = null
+);
 
 public record RegistrarDevolucionItemRequest(long ProductoId, decimal Cantidad);
 
@@ -381,7 +418,8 @@ public record RegistrarDevolucionRequest(
     long? CajaId,
     short MedioPagoId,
     string Motivo,
-    List<RegistrarDevolucionItemRequest> Items
+    List<RegistrarDevolucionItemRequest> Items,
+    string? ReferenciaReversa = null
 );
 
 public record RegistrarDevolucionResponse(
@@ -389,7 +427,9 @@ public record RegistrarDevolucionResponse(
     long VentaId,
     decimal TotalReintegrado,
     decimal MontoDescontadoCuentaCorriente = 0m,
-    decimal MontoReintegradoMedio = 0m
+    decimal MontoReintegradoMedio = 0m,
+    ResultadoFacturaDto? NotaCredito = null,
+    string? AdvertenciaFiscal = null
 );
 
 public record DevolucionItemDetalleDto(
@@ -409,10 +449,12 @@ public record DevolucionResumenDto(
     decimal TotalReintegrado,
     string Motivo,
     DateTimeOffset CreadoEn,
-    List<DevolucionItemDetalleDto> Items
+    List<DevolucionItemDetalleDto> Items,
+    string? ReferenciaReversa = null
 )
 {
     public string FechaTexto => CreadoEn.ToLocalTime().ToString("dd/MM/yy HH:mm");
+    public bool TieneReferenciaReversa => !string.IsNullOrWhiteSpace(ReferenciaReversa);
 }
 
 
@@ -793,6 +835,37 @@ public record DiagnosticoSistemaDto(
     List<string> UltimosLogs
 );
 
+public record ChecklistProduccionItemDto(
+    string Codigo,
+    string Titulo,
+    string Estado,
+    string Detalle,
+    string AccionDestino
+)
+{
+    public string EstadoFondoHex => Estado switch
+    {
+        "OK" => "#2610B981",
+        "ADVERTENCIA" => "#26F59E0B",
+        _ => "#26EF4444"
+    };
+
+    public string EstadoTextoHex => Estado switch
+    {
+        "OK" => "#34D399",
+        "ADVERTENCIA" => "#FBBF24",
+        _ => "#F87171"
+    };
+}
+
+public record ChecklistProduccionResumenDto(
+    int Listos,
+    int Total,
+    int Porcentaje,
+    bool ListoParaProduccion,
+    List<ChecklistProduccionItemDto> Items
+);
+
 public record ContingenciaFiscalItemDto(
     long Id,
     long VentaId,
@@ -801,14 +874,31 @@ public record ContingenciaFiscalItemDto(
     int Intentos,
     string UltimoError,
     DateTimeOffset CreadoEn,
-    DateTimeOffset ActualizadoEn
+    DateTimeOffset ActualizadoEn,
+    string TipoComprobante = "FACTURA",
+    long? DevolucionId = null
 )
 {
     public string VentaTexto => $"#{VentaId}";
+    public string TipoTexto => string.Equals(TipoComprobante, "NOTA_CREDITO", StringComparison.OrdinalIgnoreCase)
+        ? (DevolucionId.HasValue ? $"NC Dev #{DevolucionId}" : "NC Anul.")
+        : "FACTURA";
     public string TotalTexto => $"$ {TotalVenta:N2}";
     public string ActualizadoTexto => ActualizadoEn.ToLocalTime().ToString("dd/MM/yyyy HH:mm");
-    public string EstadoFondoHex => Estado == "EMITIDO" ? "#2610B981" : "#26F59E0B";
-    public string EstadoTextoHex => Estado == "EMITIDO" ? "#34D399" : "#FBBF24";
+    public string EstadoFondoHex => Estado switch
+    {
+        "EMITIDO" => "#2610B981",
+        "RECHAZADO" => "#26EF4444",
+        "CANCELADO" => "#2664748B",
+        _ => "#26F59E0B"
+    };
+    public string EstadoTextoHex => Estado switch
+    {
+        "EMITIDO" => "#34D399",
+        "RECHAZADO" => "#F87171",
+        "CANCELADO" => "#94A3B8",
+        _ => "#FBBF24"
+    };
 }
 
 public record ReintentarContingenciaResponse(

@@ -51,7 +51,7 @@ PROTOCOLO AL RECIBIR EL PEDIDO:
    INCORPORADO" indicando fecha y resumen, dejando "PENDIENTES" limpio.
 
 ================================================================================
-BASE ACTUAL DE LA VISITA GUIADA (v1.0 — 2026-12-30)
+BASE ACTUAL DE LA VISITA GUIADA (v1.1 — 2026-12-30)
 ================================================================================
 
 Mecanismo general:
@@ -88,11 +88,12 @@ Mecanismo general:
   2. [Interactivo]  Target: `BtnNavCaja` (acción: `ABRIR_CAJA`)
      Supervisar arqueos en tiempo real, historial de cajas y movimientos manuales (retiros/refuerzos).
   3. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
-     Anulaciones y devoluciones (deuda primero en fiados, caja abierta propia para efectivo y post-cierre).
+     Anulaciones (confirmación ante caja abierta ajena), devoluciones parciales con tope de efectivo,
+     referencia de reversa electrónica, reintento de NC y pestaña Contracargos.
   4. [Interactivo]  Target: `BtnNavClientes` (acción: `ABRIR_CLIENTES`)
      Cuenta corriente: cobros de deuda, saldos a favor y movimientos por cliente.
   5. [Interactivo]  Target: `BtnNavStock` (acción: `ABRIR_STOCK`)
-     Reposición, ajustes de stock, lotes/vencimientos e inventario físico.
+     Reposición, ajustes de stock, lotes/vencimientos (y acceso directo desde aviso superior) e inventario físico.
   6. [Interactivo]  Target: `BtnNavProductos` (acción: `ABRIR_PRODUCTOS`)
      Catálogo, precios, códigos alternativos y bultos/packs.
   7. [Explicativo]  Target: `BtnNavMas`
@@ -102,52 +103,46 @@ Mecanismo general:
 
 --- ROL: ADMIN (8 pasos) ---
   1. [Interactivo]  Target: `BtnNavDashboard` (acción: `ABRIR_DASHBOARD`)
-     Tablero diario: ventas, alertas de stock/vencimientos y auditoría de eventos sensibles.
+     Tablero interactivo diario: tarjetas clickeables (Lotes, Stock Bajo, Ventas), chips de Control Antifraude
+     y acceso a `Más ▾ -> Auditoría y Antifraude` (`AuditoriaPanelView`).
   2. [Explicativo]  Target: `BtnNavMas`
      Usuarios y Roles (alta de cajeros/supervisores, cambio obligatorio de clave, PIN individual por supervisor).
   3. [Interactivo]  Target: `BtnNavConfiguracion` (acción: `ABRIR_CONFIGURACION`)
-     Configuración: Operación de Piso (política de fiados, arqueo ciego, venta sin stock), Backups `.sha256`,
-     Terminal/Impresora y Mercado Pago QR.
+     Configuración: Operación de Piso, Backups `.sha256`, Terminal/Impresora/Balanza, Mercado Pago QR
+     y pestaña `Puesta en Producción` (semáforo en vivo con botón `Ir a resolver ->`).
   4. [Explicativo]  Target: `BadgeModoFiscalHeader` (fallback: `BtnNavMas`)
-     Facturación ARCA/AFIP: verificación de modo (SIMULADO/HOMOLOGACION/PRODUCCION), certificado `.pfx`,
-     comprobantes y cola de contingencia (en `Más ▾ -> Facturación ARCA / AFIP`).
+     Facturación ARCA/AFIP: modo (SIMULADO/HOMOLOGACION/PRODUCCION), `.pfx`, prueba en 1 clic
+     (`Probar conexión ARCA y .pfx`), comprobantes y cola de contingencia (Facturas y Notas de Crédito).
   5. [Explicativo]  Target: `BtnNavMas`
      Tarjetas, promociones, compras/proveedores y categorías.
   6. [Interactivo]  Target: `BtnNavVentas` (acción: `ABRIR_VENTAS`)
-     Auditoría de tickets, anulaciones, devoluciones y Notas de Crédito.
+     Auditoría de tickets, anulaciones, devoluciones (tope efectivo, referencia de reversa, reintento NC)
+     y conciliación de reversas electrónicas en pestaña Contracargos.
   7. [Explicativo]  Target: `BtnNavMas`
-     Cierre del día/mes: Reportes diarios, rentabilidad, gastos y exportación CSV de Libro IVA Ventas/Compras.
+     Cierre del día/mes: Reportes diarios netos, rentabilidad descontando devoluciones, gastos y exportación CSV
+     de Libro IVA Ventas (incluyendo Notas de Crédito) y Compras.
   8. [Explicativo]  Target: `BtnGuiaNav`
      Centro de Guías: repetir el tour de ADMIN o lanzar los tours de CAJERO/SUPERVISOR para capacitar personal.
 
 ================================================================================
 PENDIENTES DE INCORPORAR A LA VISITA GUIADA
 ================================================================================
-- [2026-12-30] Rol: ADMIN (y SUPERVISOR en alerta superior de vencimientos)
-  Qué cambió:
-  1) En el Dashboard Ejecutivo (`DashboardPanelView`), las tarjetas `LOTES EN ALERTA`,
-     `STOCK BAJO` y `VENTAS DE HOY` ahora son clickeables y redirigen directo a la
-     pestaña exacta (`Productos -> Vencimientos / Lotes`, `Reportes -> Faltantes y
-     Reposición`, `Ventas`). El badge superior de alertas de vencimientos también
-     redirige directo a `Vencimientos / Lotes`.
-  2) En el Dashboard, la tarjeta `CONTROL ANTIFRAUDE (HOY)` ahora muestra chips
-     clickeables por categoría (`PIN fallido`, `Dif. arqueo`, `Anulaciones`,
-     `Devoluciones`, `Ítems quitados`, `Carritos vaciados`, `Cajón manual`,
-     `Egresos caja`, `PIN autorizado`, `Desc. >10%`, `Bajas precio`,
-     `Stock - / Merma`, `Crédito Cta.Cte.`, `Logins fallidos`) y un botón
-     `Ver auditoría ->`.
-  3) Se creó la nueva ventana `AuditoriaPanelView` (`Más ▾ -> Auditoría y Antifraude`
-     o desde cualquier chip del Dashboard) con filtro por operación y búsqueda libre
-     mostrando quién ejecutó o autorizó cada operación sospechosa, caja/IP y motivo.
-  Qué actualizar en la visita guiada:
-  - En el paso `admin_1_dashboard`, mencionar que las tarjetas de Lotes, Stock Bajo y
-    cada alerta de Control Antifraude son clickeables para ir directo al detalle.
-  - Evaluar mencionar `Más ▾ -> Auditoría y Antifraude` en `admin_1_dashboard` o
-    `admin_6_ventas`.
+(Sin pendientes: visita guiada al día con el estado actual del sistema.)
 
 ================================================================================
 HISTORIAL YA INCORPORADO EN LA VISITA GUIADA
 ================================================================================
+- 2026-12-30 (v1.1): Incorporados en SUPERVISOR y ADMIN:
+  * Dashboard interactivo clickeable (`LOTES EN ALERTA`, `STOCK BAJO`, `VENTAS DE HOY`,
+    chips `CONTROL ANTIFRAUDE (HOY)`) + nueva ventana `Más ▾ -> Auditoría y Antifraude`
+    (`AuditoriaPanelView`) y acceso directo del badge superior de vencimientos a Lotes.
+  * Nuevo flujo de pagos combinados y fiscalidad ARCA: confirmación ante anulación de
+    efectivo en caja abierta ajena, tope de efectivo y referencia de reversa electrónica
+    en devoluciones, pestaña `Contracargos` para reversas pendientes, reintento de NC
+    parcial y cola de contingencia ARCA para Facturas y Notas de Crédito, más reportes
+    y Libro IVA Ventas descontando devoluciones/NC.
+  * Pestaña `Puesta en Producción` (semáforo en vivo del servidor con accesos directos)
+    y botón `Probar conexión ARCA y .pfx` en `FiscalPanelView`.
 - 2026-12-30 (v1.0): Implementación inicial completa para CAJERO, SUPERVISOR y
   ADMIN con overlay spotlight, flecha titilante, pasos interactivos, centro de
   guías (`? Guía`) y persistencia por usuario.

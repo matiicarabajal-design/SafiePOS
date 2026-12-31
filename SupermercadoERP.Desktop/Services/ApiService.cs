@@ -287,19 +287,58 @@ public partial class ApiService
         }
     }
 
-    public async Task<(bool Ok, string? Error)> AnularVentaAsync(
-        long id, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null)
+    public async Task<(bool Ok, AnularVentaResponse? Data, string? Error)> AnularVentaAsync(
+        long id, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null, bool confirmarImpactoCajaAjena = false)
     {
         var response = await _http.PostAsJsonAsync(
             $"/api/v1/ventas/{id}/anular",
-            new AnularVentaRequest(motivo, cajaId, resolucionFiadoPagado));
+            new AnularVentaRequest(motivo, cajaId, resolucionFiadoPagado, confirmarImpactoCajaAjena));
         if (!response.IsSuccessStatusCode)
         {
             var err = await ExtraerMensajeErrorAsync(response);
-            return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
+            return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
         }
 
-        return (true, null);
+        if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+            return (true, new AnularVentaResponse(true), null);
+
+        try
+        {
+            var data = await response.Content.ReadFromJsonAsync<AnularVentaResponse>();
+            return (true, data ?? new AnularVentaResponse(true), null);
+        }
+        catch
+        {
+            return (true, new AnularVentaResponse(true), null);
+        }
+    }
+
+    public async Task<List<ContracargoPendienteDto>> ObtenerContracargosAsync(string? estado = null, long? ventaId = null)
+    {
+        var qs = new List<string>();
+        if (!string.IsNullOrWhiteSpace(estado)) qs.Add($"estado={Uri.EscapeDataString(estado)}");
+        if (ventaId.HasValue) qs.Add($"ventaId={ventaId.Value}");
+        var url = qs.Count == 0 ? "/api/v1/ventas/contracargos" : $"/api/v1/ventas/contracargos?{string.Join("&", qs)}";
+
+        var response = await _http.GetAsync(url);
+        if (!response.IsSuccessStatusCode)
+            return new List<ContracargoPendienteDto>();
+
+        return await response.Content.ReadFromJsonAsync<List<ContracargoPendienteDto>>() ?? new List<ContracargoPendienteDto>();
+    }
+
+    public async Task<(bool Ok, string Mensaje)> ResolverContracargoAsync(long contracargoId, string referenciaReversa, string? observaciones = null)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"/api/v1/ventas/contracargos/{contracargoId}/resolver",
+            new ResolverContracargoRequest(referenciaReversa, observaciones));
+        if (!response.IsSuccessStatusCode)
+        {
+            var err = await ExtraerMensajeErrorAsync(response);
+            return (false, string.IsNullOrWhiteSpace(err) ? (response.ReasonPhrase ?? "Error al resolver contracargo.") : err);
+        }
+
+        return (true, $"Contracargo #{contracargoId} marcado como resuelto.");
     }
 
     public async Task<List<DevolucionResumenDto>> ObtenerDevolucionesVentaAsync(long ventaId)
@@ -862,6 +901,15 @@ public partial class ApiService
             return null;
 
         return await response.Content.ReadFromJsonAsync<DiagnosticoSistemaDto>();
+    }
+
+    public async Task<ChecklistProduccionResumenDto?> ObtenerChecklistProduccionAsync()
+    {
+        var response = await _http.GetAsync("/api/v1/mantenimiento/checklist-produccion");
+        if (!response.IsSuccessStatusCode)
+            return null;
+
+        return await response.Content.ReadFromJsonAsync<ChecklistProduccionResumenDto>();
     }
 
     // --- Contingencia ARCA ---

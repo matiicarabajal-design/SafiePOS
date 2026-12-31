@@ -60,6 +60,14 @@ public class FiscalController : ControllerBase
         return Ok(new { mensaje = "Configuración fiscal actualizada." });
     }
 
+    [HttpPost("probar-conexion")]
+    [Authorize(Roles = "ADMIN")]
+    public async Task<ActionResult<DiagnosticoArcaResultado>> ProbarConexionArca(CancellationToken ct)
+    {
+        var res = await _afip.ProbarConfiguracionArcaAsync(ct);
+        return Ok(res);
+    }
+
     [HttpPost("ventas/{ventaId:long}/emitir")]
     public async Task<ActionResult<ResultadoComprobanteFiscal>> EmitirFactura(long ventaId, CancellationToken ct)
     {
@@ -96,11 +104,46 @@ public class FiscalController : ControllerBase
         try
         {
             var res = await _afip.EmitirNotaCreditoVentaAsync(ventaId, null, ct);
+            await _contingencia.MarcarNotaCreditoEmitidaAsync(ventaId, null, ct);
             return Ok(res);
+        }
+        catch (AfipRechazoException ex)
+        {
+            return BadRequest(new { encolado = false, mensaje = ex.Message });
         }
         catch (Exception ex)
         {
             return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "ADMIN,SUPERVISOR")]
+    [HttpPost("ventas/{ventaId:long}/devoluciones/{devolucionId:long}/nota-credito")]
+    public async Task<ActionResult<ResultadoComprobanteFiscal>> EmitirNotaCreditoDevolucion(long ventaId, long devolucionId, CancellationToken ct)
+    {
+        try
+        {
+            var res = await _afip.EmitirNotaCreditoVentaAsync(ventaId, devolucionId, ct);
+            await _contingencia.MarcarNotaCreditoEmitidaAsync(ventaId, devolucionId, ct);
+            return Ok(res);
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { mensaje = ex.Message }); }
+        catch (AfipRechazoException ex)
+        {
+            return BadRequest(new { encolado = false, mensaje = ex.Message });
+        }
+        catch (InvalidOperationException ex) when (
+            ex.Message.Contains("no tiene una factura fiscal aprobada", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("CUIT del emisor", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("configuración fiscal", StringComparison.OrdinalIgnoreCase) ||
+            ex.Message.Contains("certificado .pfx", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { encolado = false, mensaje = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            await _contingencia.EncolarNotaCreditoAsync(ventaId, devolucionId, null, ex.Message, ct);
+            return BadRequest(new { encolado = true, mensaje = $"Nota de Crédito por devolución #{devolucionId} encolada en contingencia ARCA: {ex.Message}" });
         }
     }
 

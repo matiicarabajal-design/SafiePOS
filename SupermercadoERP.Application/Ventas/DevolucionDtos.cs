@@ -3,7 +3,8 @@ namespace SupermercadoERP.Application.Ventas;
 public record AnularVentaRequestDto(
     string? Motivo,
     long? CajaId = null,
-    string? ResolucionFiadoPagado = null
+    string? ResolucionFiadoPagado = null,
+    bool ConfirmarImpactoCajaAjena = false
 );
 
 public record RegistrarDevolucionItemDto(
@@ -17,7 +18,8 @@ public record RegistrarDevolucionDto(
     long UsuarioId,
     short MedioPagoId,
     string Motivo,
-    List<RegistrarDevolucionItemDto> Items
+    List<RegistrarDevolucionItemDto> Items,
+    string? ReferenciaReversa = null
 );
 
 public record DevolucionItemDetalleDto(
@@ -37,7 +39,8 @@ public record DevolucionResumenDto(
     decimal TotalReintegrado,
     string Motivo,
     DateTimeOffset CreadoEn,
-    List<DevolucionItemDetalleDto> Items
+    List<DevolucionItemDetalleDto> Items,
+    string? ReferenciaReversa = null
 );
 
 public record RegistrarDevolucionResultadoDto(
@@ -46,4 +49,26 @@ public record RegistrarDevolucionResultadoDto(
     decimal TotalReintegrado,
     decimal MontoDescontadoCuentaCorriente = 0m,
     decimal MontoReintegradoMedio = 0m
+);
+
+public record ContracargoPendienteDto(
+    long Id,
+    long VentaId,
+    long? DevolucionId,
+    short MedioPagoId,
+    string MedioPago,
+    decimal Monto,
+    string? ReferenciaOriginal,
+    string Estado,
+    string? ReferenciaReversa,
+    string? Observaciones,
+    string CreadoPorUsuario,
+    DateTimeOffset CreadoEn,
+    string? ResueltoPorUsuario,
+    DateTimeOffset? ResueltoEn
+);
+
+public record ResolverContracargoRequestDto(
+    string ReferenciaReversa,
+    string? Observaciones = null
 );

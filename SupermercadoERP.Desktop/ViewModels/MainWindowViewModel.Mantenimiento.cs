@@ -10,6 +10,13 @@ namespace SupermercadoERP.Desktop.ViewModels;
 public partial class MainWindowViewModel
 {
     public ObservableCollection<BackupArchivoDto> Backups { get; } = new();
+    public ObservableCollection<ChecklistProduccionItemDto> ChecklistProduccionItems { get; } = new();
+
+    [ObservableProperty]
+    private string _checklistProduccionResumenTexto = "Sin evaluar todavía.";
+
+    [ObservableProperty]
+    private int _checklistProduccionPorcentaje;
 
     [ObservableProperty]
     private bool _mostrarPanelMantenimiento;
@@ -95,6 +102,67 @@ public partial class MainWindowViewModel
                 ? string.Join(Environment.NewLine, diag.UltimosLogs)
                 : "(Sin registros de log recientes)";
         }
+
+        await CargarChecklistProduccionAsync();
+    }
+
+    [RelayCommand]
+    private async Task CargarChecklistProduccionAsync()
+    {
+        if (!EsAdmin) return;
+        var res = await _api.ObtenerChecklistProduccionAsync();
+        ChecklistProduccionItems.Clear();
+        if (res is null)
+        {
+            ChecklistProduccionResumenTexto = "No se pudo consultar el estado de puesta en producción.";
+            ChecklistProduccionPorcentaje = 0;
+            return;
+        }
+
+        foreach (var it in res.Items)
+            ChecklistProduccionItems.Add(it);
+
+        ChecklistProduccionPorcentaje = res.Porcentaje;
+        ChecklistProduccionResumenTexto = res.ListoParaProduccion
+            ? $"¡Todo listo! {res.Listos} de {res.Total} controles en verde (100%)."
+            : $"{res.Listos} de {res.Total} controles listos ({res.Porcentaje}%). Usá los botones 'Ir a resolver →' para dejar a punto lo que falte.";
+    }
+
+    [RelayCommand]
+    private async Task ResolverItemChecklistAsync(ChecklistProduccionItemDto? item)
+    {
+        if (item is null || !EsAdmin) return;
+        switch (item.AccionDestino)
+        {
+            case "BACKUPS":
+                MantenimientoTabSeleccionado = 0;
+                break;
+            case "SEGURIDAD_PIN":
+                MantenimientoTabSeleccionado = 2;
+                break;
+            case "OPERACION_PISO":
+                MantenimientoTabSeleccionado = 3;
+                break;
+            case "TERMINAL":
+                MantenimientoTabSeleccionado = 4;
+                break;
+            case "FISCAL":
+                await AbrirPanelFiscalAsync();
+                break;
+            case "USUARIOS":
+                await AbrirPanelUsuariosAsync();
+                break;
+            case "PRODUCTOS":
+                await AbrirPanelProductosAsync();
+                break;
+        }
+    }
+
+    [RelayCommand]
+    private void IrATabTerminalPerifericos()
+    {
+        if (!EsAdmin) return;
+        MantenimientoTabSeleccionado = 4;
     }
 
     [RelayCommand]

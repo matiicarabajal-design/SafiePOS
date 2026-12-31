@@ -57,6 +57,29 @@ public record ResultadoFacturaDto(
     string? Observaciones
 );
 
+public record CertificadoPfxInfoDto(
+    bool Existe,
+    bool Valido,
+    string? Sujeto,
+    DateTimeOffset? ValidoDesde,
+    DateTimeOffset? ValidoHasta,
+    int? DiasParaVencer,
+    string Detalle
+);
+
+public record DiagnosticoArcaResultadoDto(
+    bool Ok,
+    string Modo,
+    int PuntoVenta,
+    string Cuit,
+    CertificadoPfxInfoDto Certificado,
+    bool WsaaOk,
+    bool WsfeOk,
+    long? UltimoComprobanteAutorizado,
+    short TipoComprobanteConsultado,
+    string Mensaje
+);
+
 public partial class ApiService
 {
     public async Task<ConfiguracionFiscalDto?> GetConfigFiscalAsync()
@@ -84,6 +107,25 @@ public partial class ApiService
         }
     }
 
+    public async Task<(bool Ok, DiagnosticoArcaResultadoDto? Data, string Mensaje)> ProbarConexionArcaAsync()
+    {
+        try
+        {
+            var resp = await _http.PostAsync("/api/v1/fiscal/probar-conexion", null);
+            if (resp.IsSuccessStatusCode)
+            {
+                var data = await resp.Content.ReadFromJsonAsync<DiagnosticoArcaResultadoDto>();
+                return (data?.Ok ?? false, data, data?.Mensaje ?? "Diagnóstico ARCA completado.");
+            }
+            var err = await ExtraerMensajeErrorAsync(resp);
+            return (false, null, string.IsNullOrWhiteSpace(err) ? $"Error ({(int)resp.StatusCode})" : err);
+        }
+        catch (Exception ex)
+        {
+            return (false, null, $"Error de conexión: {ex.Message}");
+        }
+    }
+
     public async Task<(bool Ok, ResultadoFacturaDto? Data, string Mensaje)> EmitirFacturaVentaAsync(long ventaId)
     {
         try
@@ -98,6 +140,34 @@ public partial class ApiService
             try
             {
                 using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("error", out var err))
+                    return (false, null, err.GetString() ?? body);
+            }
+            catch { }
+            return (false, null, $"Error ({(int)resp.StatusCode}): {body}");
+        }
+        catch (Exception ex)
+        {
+            return (false, null, $"Error de conexión: {ex.Message}");
+        }
+    }
+
+    public async Task<(bool Ok, ResultadoFacturaDto? Data, string Mensaje)> EmitirNotaCreditoDevolucionAsync(long ventaId, long devolucionId)
+    {
+        try
+        {
+            var resp = await _http.PostAsync($"/api/v1/fiscal/ventas/{ventaId}/devoluciones/{devolucionId}/nota-credito", null);
+            if (resp.IsSuccessStatusCode)
+            {
+                var data = await resp.Content.ReadFromJsonAsync<ResultadoFacturaDto>();
+                return (true, data, "Nota de Crédito parcial emitida.");
+            }
+            var body = await resp.Content.ReadAsStringAsync();
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("mensaje", out var msg))
+                    return (false, null, msg.GetString() ?? body);
                 if (doc.RootElement.TryGetProperty("error", out var err))
                     return (false, null, err.GetString() ?? body);
             }

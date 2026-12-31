@@ -292,6 +292,55 @@
                             </Border>
                         </ScrollViewer>
                     </TabItem>
+
+                    <TabItem Header="Puesta en Producción" IsVisible="{Binding EsAdmin}">
+                        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="0,10,0,0">
+                            <Border Grid.Row="0" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <TextBlock Text="Semáforo de Puesta en Producción (evaluación real en el servidor)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="{Binding ChecklistProduccionResumenTexto}" FontSize="12" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                        <ProgressBar Value="{Binding ChecklistProduccionPorcentaje}" Minimum="0" Maximum="100" Height="6" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Reevaluar ahora" Command="{Binding CargarChecklistProduccionCommand}"
+                                            Classes="btn-primary" Height="34" Padding="16,0" VerticalAlignment="Center"/>
+                                </Grid>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1">
+                                <ItemsControl ItemsSource="{Binding ChecklistProduccionItems}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="svc:ChecklistProduccionItemDto">
+                                            <Border Background="{DynamicResource BgSurface}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                                <Grid ColumnDefinitions="108,*,Auto" ColumnSpacing="12">
+                                                    <Border Grid.Column="0" Background="{Binding EstadoFondoHex}" CornerRadius="10" Padding="10,4" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Estado}" FontSize="11" FontWeight="Bold" Foreground="{Binding EstadoTextoHex}"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Titulo}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                        <TextBlock Text="{Binding Detalle}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <Button Grid.Column="2" Content="Ir a resolver →"
+                                                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ResolverItemChecklistCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            Classes="btn-secondary" Height="30" Padding="12,0" FontSize="11.5" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+
+                            <Border Grid.Row="2" Background="{DynamicResource BgSurfaceAlt}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                                    <TextBlock Grid.Column="0" Text="Pruebas físicas de esta caja:" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="Terminal / Impresora / Cajón / Balanza" Command="{Binding IrATabTerminalPerifericosCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
+                                    <Button Grid.Column="2" Content="Abrir Visor Cliente" Command="{Binding AlternarVisorClienteCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
+                                    <Button Grid.Column="3" Content="Facturación ARCA / .pfx" Command="{Binding AbrirPanelFiscalCommand}" Classes="btn-secondary" Height="30" Padding="10,0" FontSize="11"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </TabItem>
                 </TabControl>
             </Grid>
         </Border>

@@ -242,7 +242,7 @@ public class VentaRepository : IVentaRepository
     }
 
     public async Task<bool> AnularVentaAsync(
-        long id, long usuarioId, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null)
+        long id, long usuarioId, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null, bool confirmarImpactoCajaAjena = false)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
@@ -282,14 +282,32 @@ public class VentaRepository : IVentaRepository
             }
         }
 
-        // Verificar si la caja original donde se cobró la venta ya fue cerrada
+        // Verificar si la caja original donde se cobró la venta ya fue cerrada (y quién es su dueño)
         bool cajaOrigenCerrada;
-        const string sqlCajaOrigen = "SELECT estado FROM cajas WHERE id = @cid FOR SHARE;";
+        long cajaOrigenUsuarioId = usuarioId;
+        string cajaOrigenUsername = "otro cajero";
+        const string sqlCajaOrigen = """
+            SELECT c.estado, c.usuario_id, COALESCE(u.username, 'otro cajero')
+            FROM cajas c
+            LEFT JOIN usuarios u ON u.id = c.usuario_id
+            WHERE c.id = @cid
+            FOR SHARE OF c;
+            """;
         await using (var cmdCajaOrigen = new NpgsqlCommand(sqlCajaOrigen, conn, tx))
         {
             cmdCajaOrigen.Parameters.AddWithValue("cid", ventaCajaId);
-            var estadoOrigen = await cmdCajaOrigen.ExecuteScalarAsync() as string;
-            cajaOrigenCerrada = !string.Equals(estadoOrigen, "ABIERTA", StringComparison.OrdinalIgnoreCase);
+            await using var rOrig = await cmdCajaOrigen.ExecuteReaderAsync();
+            if (await rOrig.ReadAsync())
+            {
+                var estadoOrigen = rOrig.GetString(0);
+                cajaOrigenCerrada = !string.Equals(estadoOrigen, "ABIERTA", StringComparison.OrdinalIgnoreCase);
+                cajaOrigenUsuarioId = rOrig.GetInt64(1);
+                cajaOrigenUsername = rOrig.GetString(2);
+            }
+            else
+            {
+                cajaOrigenCerrada = true;
+            }
         }
 
         decimal montoEfectivoVenta;
@@ -304,6 +322,13 @@ public class VentaRepository : IVentaRepository
         {
             cmdEfec.Parameters.AddWithValue("venta_id", id);
             montoEfectivoVenta = Convert.ToDecimal(await cmdEfec.ExecuteScalarAsync());
+        }
+
+        // Hallazgo 7: Si la caja de origen está ABIERTA y pertenece a OTRO cajero, descontar efectivo de su arqueo exige confirmación explícita
+        if (!cajaOrigenCerrada && cajaOrigenUsuarioId != usuarioId && montoEfectivoVenta > 0m && !confirmarImpactoCajaAjena)
+        {
+            throw new InvalidOperationException(
+                $"CONFIRMACION_CAJA_AJENA: Esta venta tiene ${montoEfectivoVenta:N2} en efectivo en la caja abierta #{ventaCajaId} de '{cajaOrigenUsername}'. Anularla descontará ese efectivo de su arqueo actual. Confirmá explícitamente el impacto en caja ajena para continuar.");
         }
 
         long? cajaAnulacionId = null;
@@ -547,6 +572,44 @@ public class VentaRepository : IVentaRepository
             await cmdEgr.ExecuteNonQueryAsync();
         }
 
+        // Hallazgo 7: Registrar contracargos/reversas pendientes para todos los pagos electrónicos (Débito, Crédito, QR, Transferencia, etc.)
+        var pagosElectronicos = new List<(short MedioPagoId, decimal Monto, string? Referencia)>();
+        const string sqlPagosElec = """
+            SELECT p.medio_pago_id, p.monto, p.referencia
+            FROM pagos p
+            INNER JOIN medios_pago mp ON mp.id = p.medio_pago_id
+            WHERE p.venta_id = @venta_id
+              AND p.medio_pago_id <> @mp_cc
+              AND UPPER(mp.nombre) <> 'EFECTIVO'
+              AND p.monto > 0;
+            """;
+        await using (var cmdElec = new NpgsqlCommand(sqlPagosElec, conn, tx))
+        {
+            cmdElec.Parameters.AddWithValue("venta_id", id);
+            cmdElec.Parameters.AddWithValue("mp_cc", MedioPagoCuentaCorriente);
+            await using var rElec = await cmdElec.ExecuteReaderAsync();
+            while (await rElec.ReadAsync())
+                pagosElectronicos.Add((rElec.GetInt16(0), rElec.GetDecimal(1), rElec.IsDBNull(2) ? null : rElec.GetString(2)));
+        }
+
+        foreach (var pe in pagosElectronicos)
+        {
+            const string sqlInsContra = """
+                INSERT INTO public.contracargos_pendientes
+                    (venta_id, devolucion_id, medio_pago_id, monto, referencia_original, estado, observaciones, creado_por)
+                VALUES
+                    (@venta_id, NULL, @mp, @monto, @ref_orig, 'PENDIENTE', @obs, @uid);
+                """;
+            await using var cmdContra = new NpgsqlCommand(sqlInsContra, conn, tx);
+            cmdContra.Parameters.AddWithValue("venta_id", id);
+            cmdContra.Parameters.AddWithValue("mp", pe.MedioPagoId);
+            cmdContra.Parameters.AddWithValue("monto", pe.Monto);
+            cmdContra.Parameters.Add(new NpgsqlParameter("ref_orig", NpgsqlDbType.Varchar) { Value = (object?)pe.Referencia ?? DBNull.Value });
+            cmdContra.Parameters.Add(new NpgsqlParameter("obs", NpgsqlDbType.Varchar) { Value = (object?)motivoMov ?? DBNull.Value });
+            cmdContra.Parameters.AddWithValue("uid", usuarioId);
+            await cmdContra.ExecuteNonQueryAsync();
+        }
+
         const string sqlAnular = """
             UPDATE ventas
             SET estado = 'ANULADA',
@@ -734,6 +797,7 @@ public class VentaRepository : IVentaRepository
         }
 
         var deudaVentaTeorica = Math.Max(0m, montoFiadoVenta - reversionesPreviasVenta);
+        decimal deudaPendienteVenta = 0m;
         decimal montoDescontadoCc = 0m;
         decimal saldoAnteriorCli = 0m;
 
@@ -749,7 +813,7 @@ public class VentaRepository : IVentaRepository
                 saldoAnteriorCli = Convert.ToDecimal(await cmdCli.ExecuteScalarAsync());
             }
 
-            var deudaPendienteVenta = Math.Min(deudaVentaTeorica, Math.Max(0m, saldoAnteriorCli));
+            deudaPendienteVenta = Math.Min(deudaVentaTeorica, Math.Max(0m, saldoAnteriorCli));
 
             if (dto.MedioPagoId == MedioPagoCuentaCorriente)
             {
@@ -782,6 +846,58 @@ public class VentaRepository : IVentaRepository
         var medioPagoPersistido = (montoReintegradoMedio == 0m && montoDescontadoCc > 0m)
             ? MedioPagoCuentaCorriente
             : dto.MedioPagoId;
+
+        // Hallazgo 6: En devoluciones sobre pagos combinados, limitar el reintegro en EFECTIVO al efectivo neto realmente cobrado en la venta
+        if (esEfectivoSolicitado && montoReintegradoMedio > 0m)
+        {
+            decimal montoEfectivoCobrado;
+            const string sqlEfecVenta = """
+                SELECT COALESCE(SUM(p.monto), 0)
+                FROM pagos p
+                INNER JOIN medios_pago mp ON mp.id = p.medio_pago_id
+                WHERE p.venta_id = @venta_id
+                  AND UPPER(mp.nombre) = 'EFECTIVO';
+                """;
+            await using (var cmdEfV = new NpgsqlCommand(sqlEfecVenta, conn, tx))
+            {
+                cmdEfV.Parameters.AddWithValue("venta_id", dto.VentaId);
+                montoEfectivoCobrado = Convert.ToDecimal(await cmdEfV.ExecuteScalarAsync());
+            }
+
+            decimal efectivoYaDevuelto;
+            const string sqlEfecDev = """
+                SELECT COALESCE(SUM(GREATEST(d.total_reintegrado - d.monto_descontado_cc, 0)), 0)
+                FROM devoluciones d
+                INNER JOIN medios_pago mp ON mp.id = d.medio_pago_id
+                WHERE d.venta_id = @venta_id
+                  AND UPPER(mp.nombre) = 'EFECTIVO';
+                """;
+            await using (var cmdEfD = new NpgsqlCommand(sqlEfecDev, conn, tx))
+            {
+                cmdEfD.Parameters.AddWithValue("venta_id", dto.VentaId);
+                efectivoYaDevuelto = Convert.ToDecimal(await cmdEfD.ExecuteScalarAsync());
+            }
+
+            var montoFiadoYaAbonado = Math.Max(0m, Math.Round(deudaVentaTeorica - deudaPendienteVenta, 2, MidpointRounding.AwayFromZero));
+            var efectivoDisponible = Math.Max(0m, Math.Round(montoEfectivoCobrado + montoFiadoYaAbonado - efectivoYaDevuelto, 2, MidpointRounding.AwayFromZero));
+            if (montoReintegradoMedio > efectivoDisponible)
+            {
+                throw new InvalidOperationException(
+                    $"No podés reintegrar ${montoReintegradoMedio:N2} en Efectivo: esta venta solo tiene ${efectivoDisponible:N2} disponibles cobrados en efectivo/fiado abonado (el resto se cobró con medios electrónicos). Elegí el medio electrónico correspondiente o dividí la devolución.");
+            }
+        }
+
+        // Hallazgo 6: Si el reintegro es por medio electrónico (Tarjeta/QR/Transferencia), exigir y registrar referencia de reversa electrónica
+        var esMedioElectronico = !esEfectivoSolicitado && medioPagoPersistido != MedioPagoCuentaCorriente && montoReintegradoMedio > 0m;
+        var referenciaReversaLimpia = string.IsNullOrWhiteSpace(dto.ReferenciaReversa) ? null : dto.ReferenciaReversa.Trim();
+        if (referenciaReversaLimpia is not null && referenciaReversaLimpia.Length > 120)
+            referenciaReversaLimpia = referenciaReversaLimpia[..120];
+
+        if (esMedioElectronico && string.IsNullOrWhiteSpace(referenciaReversaLimpia))
+        {
+            throw new InvalidOperationException(
+                $"Para reintegrar ${montoReintegradoMedio:N2} por {nombreMedioSolicitado} debés ingresar la referencia de reversa electrónica (número de cupón, lote u operación).");
+        }
 
         // Falla 4: Exigir caja abierta y perteneciente al usuario que devuelve para reintegros en efectivo
         var requiereCajaEfectivo = esEfectivoSolicitado && montoReintegradoMedio > 0m;
@@ -845,8 +961,8 @@ public class VentaRepository : IVentaRepository
         }
 
         const string sqlInsertDev = """
-            INSERT INTO devoluciones (venta_id, sucursal_id, caja_id, usuario_id, medio_pago_id, total_reintegrado, monto_descontado_cc, motivo)
-            VALUES (@venta_id, @sucursal_id, @caja_id, @usuario_id, @medio_pago_id, @total_reintegrado, @monto_descontado_cc, @motivo)
+            INSERT INTO devoluciones (venta_id, sucursal_id, caja_id, usuario_id, medio_pago_id, total_reintegrado, monto_descontado_cc, motivo, referencia_reversa)
+            VALUES (@venta_id, @sucursal_id, @caja_id, @usuario_id, @medio_pago_id, @total_reintegrado, @monto_descontado_cc, @motivo, @referencia_reversa)
             RETURNING id;
             """;
 
@@ -864,6 +980,10 @@ public class VentaRepository : IVentaRepository
             cmdDev.Parameters.AddWithValue("total_reintegrado", totalDevolucion);
             cmdDev.Parameters.AddWithValue("monto_descontado_cc", montoDescontadoCc);
             cmdDev.Parameters.AddWithValue("motivo", motivo);
+            cmdDev.Parameters.Add(new NpgsqlParameter("referencia_reversa", NpgsqlDbType.Varchar)
+            {
+                Value = (object?)referenciaReversaLimpia ?? DBNull.Value
+            });
             devolucionId = Convert.ToInt64(await cmdDev.ExecuteScalarAsync());
         }
 
@@ -926,9 +1046,9 @@ public class VentaRepository : IVentaRepository
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
 
-        var cabeceras = new List<(long Id, long VentaId, long? CajaId, string Usuario, string MedioPago, decimal Total, string Motivo, DateTimeOffset CreadoEn)>();
+        var cabeceras = new List<(long Id, long VentaId, long? CajaId, string Usuario, string MedioPago, decimal Total, string Motivo, DateTimeOffset CreadoEn, string? ReferenciaReversa)>();
         const string sqlCab = """
-            SELECT d.id, d.venta_id, d.caja_id, u.username, mp.nombre, d.total_reintegrado, d.motivo, d.creado_en
+            SELECT d.id, d.venta_id, d.caja_id, u.username, mp.nombre, d.total_reintegrado, d.motivo, d.creado_en, d.referencia_reversa
             FROM devoluciones d
             INNER JOIN usuarios u ON u.id = d.usuario_id
             INNER JOIN medios_pago mp ON mp.id = d.medio_pago_id
@@ -950,7 +1070,8 @@ public class VentaRepository : IVentaRepository
                     r.GetString(4),
                     r.GetDecimal(5),
                     r.GetString(6),
-                    r.GetFieldValue<DateTimeOffset>(7)
+                    r.GetFieldValue<DateTimeOffset>(7),
+                    r.IsDBNull(8) ? null : r.GetString(8)
                 ));
             }
         }
@@ -985,11 +1106,99 @@ public class VentaRepository : IVentaRepository
 
             resultado.Add(new DevolucionResumenDto(
                 cab.Id, cab.VentaId, cab.CajaId, cab.Usuario, cab.MedioPago,
-                cab.Total, cab.Motivo, cab.CreadoEn, items
+                cab.Total, cab.Motivo, cab.CreadoEn, items, cab.ReferenciaReversa
             ));
         }
 
         return resultado;
+    }
+
+    public async Task<List<ContracargoPendienteDto>> ObtenerContracargosAsync(string? estado = null, long? ventaId = null)
+    {
+        var lista = new List<ContracargoPendienteDto>();
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT c.id, c.venta_id, c.devolucion_id, c.medio_pago_id, mp.nombre,
+                   c.monto, c.referencia_original, c.estado, c.referencia_reversa,
+                   c.observaciones, uc.username, c.creado_en, ur.username, c.resuelto_en
+            FROM public.contracargos_pendientes c
+            INNER JOIN public.medios_pago mp ON mp.id = c.medio_pago_id
+            INNER JOIN public.usuarios uc ON uc.id = c.creado_por
+            LEFT JOIN public.usuarios ur ON ur.id = c.resuelto_por
+            WHERE (@estado IS NULL OR c.estado = @estado)
+              AND (@venta_id IS NULL OR c.venta_id = @venta_id)
+            ORDER BY CASE WHEN c.estado = 'PENDIENTE' THEN 0 ELSE 1 END, c.creado_en DESC
+            LIMIT 100;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.Add(new NpgsqlParameter("estado", NpgsqlDbType.Varchar)
+        {
+            Value = string.IsNullOrWhiteSpace(estado) ? DBNull.Value : estado.Trim().ToUpperInvariant()
+        });
+        cmd.Parameters.Add(new NpgsqlParameter("venta_id", NpgsqlDbType.Bigint)
+        {
+            Value = ventaId.HasValue ? ventaId.Value : DBNull.Value
+        });
+
+        await using var r = await cmd.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            lista.Add(new ContracargoPendienteDto(
+                r.GetInt64(0),
+                r.GetInt64(1),
+                r.IsDBNull(2) ? null : r.GetInt64(2),
+                r.GetInt16(3),
+                r.GetString(4),
+                r.GetDecimal(5),
+                r.IsDBNull(6) ? null : r.GetString(6),
+                r.GetString(7),
+                r.IsDBNull(8) ? null : r.GetString(8),
+                r.IsDBNull(9) ? null : r.GetString(9),
+                r.GetString(10),
+                r.GetFieldValue<DateTimeOffset>(11),
+                r.IsDBNull(12) ? null : r.GetString(12),
+                r.IsDBNull(13) ? null : r.GetFieldValue<DateTimeOffset>(13)
+            ));
+        }
+
+        return lista;
+    }
+
+    public async Task<bool> ResolverContracargoAsync(long contracargoId, long usuarioId, string referenciaReversa, string? observaciones = null)
+    {
+        var refLimpia = (referenciaReversa ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(refLimpia))
+            throw new InvalidOperationException("Ingresá la referencia de reversa electrónica (cupón/lote/operación) para marcar el contracargo como resuelto.");
+        if (refLimpia.Length > 120)
+            refLimpia = refLimpia[..120];
+
+        var obsLimpia = string.IsNullOrWhiteSpace(observaciones) ? null : observaciones.Trim();
+        if (obsLimpia is not null && obsLimpia.Length > 250)
+            obsLimpia = obsLimpia[..250];
+
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            UPDATE public.contracargos_pendientes
+            SET estado = 'RESUELTO',
+                referencia_reversa = @ref,
+                observaciones = COALESCE(@obs, observaciones),
+                resuelto_por = @uid,
+                resuelto_en = now()
+            WHERE id = @id
+              AND estado = 'PENDIENTE';
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("id", contracargoId);
+        cmd.Parameters.AddWithValue("ref", refLimpia);
+        cmd.Parameters.Add(new NpgsqlParameter("obs", NpgsqlDbType.Varchar) { Value = (object?)obsLimpia ?? DBNull.Value });
+        cmd.Parameters.AddWithValue("uid", usuarioId);
+        return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
     public async Task<RegistrarVentaResultadoDto> RegistrarVentaAsync(RegistrarVentaDto dto, Func<bool>? autorizarDescuentoAlto = null)

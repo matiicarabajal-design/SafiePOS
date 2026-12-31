@@ -122,37 +122,56 @@ public partial class ProductoRepository : IProductoRepository
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
 
-        const string sql = """
+        // Consulta en dos pasos index-friendly (evita sequential scan con LEFT JOIN + OR en catálogos de 10.000+ productos)
+        const string sqlPrincipal = """
             SELECT p.id, p.categoria_id, p.codigo_barras, p.descripcion, p.unidad_medida, p.precio_venta, p.activo,
                    GREATEST(p.costo_actual, p.precio_costo), p.iva_porcentaje, p.stock_minimo
             FROM productos p
-            LEFT JOIN producto_codigos_alternativos a ON a.producto_id = p.id
             WHERE LOWER(p.codigo_barras) = LOWER(@codigo_barras)
-               OR LOWER(a.codigo_barras) = LOWER(@codigo_barras)
             LIMIT 1;
             """;
 
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        cmd.Parameters.AddWithValue("codigo_barras", codigoBarras);
-
-        await using var reader = await cmd.ExecuteReaderAsync();
-        if (!await reader.ReadAsync())
-            return null;
-
-        return new Producto
+        await using (var cmd = new NpgsqlCommand(sqlPrincipal, conn))
         {
-            Id = reader.GetInt64(0),
-            CategoriaId = reader.GetInt64(1),
-            CodigoBarras = reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
-            Descripcion = reader.GetString(3),
-            UnidadMedida = reader.GetString(4),
-            PrecioVenta = reader.GetDecimal(5),
-            Activo = reader.GetBoolean(6),
-            PrecioCosto = reader.GetDecimal(7),
-            IvaPorcentaje = reader.GetDecimal(8),
-            StockMinimo = reader.GetDecimal(9)
-        };
+            cmd.Parameters.AddWithValue("codigo_barras", codigoBarras);
+            await using var reader = await cmd.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+                return LeerProductoBasico(reader);
+        }
+
+        const string sqlAlt = """
+            SELECT p.id, p.categoria_id, p.codigo_barras, p.descripcion, p.unidad_medida, p.precio_venta, p.activo,
+                   GREATEST(p.costo_actual, p.precio_costo), p.iva_porcentaje, p.stock_minimo
+            FROM producto_codigos_alternativos a
+            INNER JOIN productos p ON p.id = a.producto_id
+            WHERE LOWER(a.codigo_barras) = LOWER(@codigo_barras)
+            LIMIT 1;
+            """;
+
+        await using (var cmdAlt = new NpgsqlCommand(sqlAlt, conn))
+        {
+            cmdAlt.Parameters.AddWithValue("codigo_barras", codigoBarras);
+            await using var readerAlt = await cmdAlt.ExecuteReaderAsync();
+            if (await readerAlt.ReadAsync())
+                return LeerProductoBasico(readerAlt);
+        }
+
+        return null;
     }
+
+    private static Producto LeerProductoBasico(NpgsqlDataReader reader) => new()
+    {
+        Id = reader.GetInt64(0),
+        CategoriaId = reader.GetInt64(1),
+        CodigoBarras = reader.IsDBNull(2) ? string.Empty : reader.GetString(2),
+        Descripcion = reader.GetString(3),
+        UnidadMedida = reader.GetString(4),
+        PrecioVenta = reader.GetDecimal(5),
+        Activo = reader.GetBoolean(6),
+        PrecioCosto = reader.GetDecimal(7),
+        IvaPorcentaje = reader.GetDecimal(8),
+        StockMinimo = reader.GetDecimal(9)
+    };
 
     public async Task<List<Producto>> ObtenerTodosAsync()
     {

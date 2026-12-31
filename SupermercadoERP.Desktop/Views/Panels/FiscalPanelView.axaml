@@ -88,12 +88,20 @@
                                     </StackPanel>
                                 </Border>
 
-                                <Button Content="Guardar Configuración Fiscal"
-                                        Command="{Binding GuardarConfigFiscalCommand}"
-                                        Height="38" Padding="20,0" HorizontalAlignment="Left"
-                                        VerticalContentAlignment="Center"
-                                        Background="{DynamicResource AccentPrimary}" Foreground="White"
-                                        FontWeight="SemiBold" CornerRadius="6" Margin="0,4,0,0"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0">
+                                    <Button Content="Guardar Configuración Fiscal"
+                                            Command="{Binding GuardarConfigFiscalCommand}"
+                                            Height="38" Padding="20,0"
+                                            VerticalContentAlignment="Center"
+                                            Background="{DynamicResource AccentPrimary}" Foreground="White"
+                                            FontWeight="SemiBold" CornerRadius="6"/>
+                                    <Button Content="Probar conexión ARCA y .pfx"
+                                            Command="{Binding ProbarConexionArcaCommand}"
+                                            Classes="btn-secondary"
+                                            Height="38" Padding="16,0"
+                                            VerticalContentAlignment="Center"
+                                            FontWeight="SemiBold" CornerRadius="6"/>
+                                </StackPanel>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
@@ -164,13 +172,14 @@
                             <Border Grid.Row="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="8">
                                 <Grid RowDefinitions="Auto,*">
                                     <Border Grid.Row="0" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="0,0,0,1" Padding="6,6">
-                                        <Grid ColumnDefinitions="75,105,95,65,130,*" ColumnSpacing="8">
+                                        <Grid ColumnDefinitions="70,92,95,95,50,120,*" ColumnSpacing="8">
                                             <TextBlock Grid.Column="0" Text="Venta" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBlock Grid.Column="1" Text="Total" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
-                                            <TextBlock Grid.Column="2" Text="Estado" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBlock Grid.Column="3" Text="Int." FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
-                                            <TextBlock Grid.Column="4" Text="Último intento" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
-                                            <TextBlock Grid.Column="5" Text="Último error" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="Tipo" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="Total" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Right"/>
+                                            <TextBlock Grid.Column="3" Text="Estado" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="4" Text="Int." FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                            <TextBlock Grid.Column="5" Text="Último intento" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="6" Text="Último error" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
                                         </Grid>
                                     </Border>
                                     <ScrollViewer Grid.Row="1">
@@ -178,15 +187,16 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="svc:ContingenciaFiscalItemDto">
                                                     <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="6,6">
-                                                        <Grid ColumnDefinitions="75,105,95,65,130,*" ColumnSpacing="8">
+                                                        <Grid ColumnDefinitions="70,92,95,95,50,120,*" ColumnSpacing="8">
                                                             <TextBlock Grid.Column="0" Text="{Binding VentaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="1" Text="{Binding TotalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-                                                            <Border Grid.Column="2" Background="{Binding EstadoFondoHex}" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                            <TextBlock Grid.Column="1" Text="{Binding TipoTexto}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource InfoText}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding TotalTexto}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                            <Border Grid.Column="3" Background="{Binding EstadoFondoHex}" CornerRadius="10" Padding="8,2" HorizontalAlignment="Left" VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Estado}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding EstadoTextoHex}"/>
                                                             </Border>
-                                                            <TextBlock Grid.Column="3" Text="{Binding Intentos}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="4" Text="{Binding ActualizadoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="5" Text="{Binding UltimoError}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                            <TextBlock Grid.Column="4" Text="{Binding Intentos}" FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="5" Text="{Binding ActualizadoTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="6" Text="{Binding UltimoError}" FontSize="11" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>

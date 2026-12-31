@@ -36,7 +36,8 @@ public record LibroIvaVentaItemDto(
     string Cliente,
     decimal NetoGravado,
     decimal IvaTotal,
-    decimal Total
+    decimal Total,
+    string TipoComprobante = "VENTA"
 );
 
 public record LibroIvaCompraItemDto(

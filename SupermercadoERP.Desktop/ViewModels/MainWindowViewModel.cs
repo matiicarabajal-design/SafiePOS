@@ -1506,6 +1506,8 @@ public partial class MainWindowViewModel : ViewModelBase
         MensajeVentas = string.Empty;
         VentaSeleccionadaDetalle = null;
         await CargarVentasRecientesAsync();
+        if (PuedeGestionOperativa)
+            await CargarContracargosPendientesAsync();
         MostrarPanelVentas = true;
     }
 

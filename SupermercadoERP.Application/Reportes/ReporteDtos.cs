@@ -11,7 +11,8 @@ public record ResumenVentasDiarioDto(
     int CantidadVentas,
     int CantidadAnuladas,
     decimal TotalVendido,
-    List<VentaPorMedioPagoDto> PorMedioPago
+    List<VentaPorMedioPagoDto> PorMedioPago,
+    decimal TotalDevoluciones = 0m
 );
 
 public record StockBajoDto(
