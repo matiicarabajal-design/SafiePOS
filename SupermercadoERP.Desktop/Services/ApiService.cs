@@ -267,12 +267,35 @@ public partial class ApiService
         return await response.Content.ReadFromJsonAsync<VentaDetalleDto>();
     }
 
-    public async Task<(bool Ok, string? Error)> AnularVentaAsync(long id, string? motivo = null)
+    public async Task<(bool Conectado, RegistrarVentaResponse? Venta, string? Error)> ObtenerVentaPorIdempotencyKeyAsync(Guid idempotencyKey)
     {
-        var response = await _http.PostAsJsonAsync($"/api/v1/ventas/{id}/anular", new AnularVentaRequest(motivo));
+        try
+        {
+            var response = await _http.GetAsync($"/api/v1/ventas/por-idempotency-key/{idempotencyKey}");
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return (true, null, null);
+
+            if (!response.IsSuccessStatusCode)
+                return (false, null, await ExtraerMensajeErrorAsync(response));
+
+            var data = await response.Content.ReadFromJsonAsync<RegistrarVentaResponse>();
+            return (true, data, null);
+        }
+        catch (Exception ex)
+        {
+            return (false, null, ex.Message);
+        }
+    }
+
+    public async Task<(bool Ok, string? Error)> AnularVentaAsync(
+        long id, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"/api/v1/ventas/{id}/anular",
+            new AnularVentaRequest(motivo, cajaId, resolucionFiadoPagado));
         if (!response.IsSuccessStatusCode)
         {
-            var err = await response.Content.ReadAsStringAsync();
+            var err = await ExtraerMensajeErrorAsync(response);
             return (false, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
         }
 
@@ -293,7 +316,7 @@ public partial class ApiService
         var response = await _http.PostAsJsonAsync($"/api/v1/ventas/{ventaId}/devoluciones", request);
         if (!response.IsSuccessStatusCode)
         {
-            var err = await response.Content.ReadAsStringAsync();
+            var err = await ExtraerMensajeErrorAsync(response);
             return (false, null, string.IsNullOrWhiteSpace(err) ? response.ReasonPhrase : err);
         }
 

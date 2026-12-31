@@ -30,6 +30,9 @@ public class ConfiguracionController : ControllerBase
         if (dto.TopeConsumidorFinalSinDni < 0m)
             return BadRequest(new { mensaje = "El tope de Consumidor Final sin DNI no puede ser negativo." });
 
+        if (!PoliticasAnulacionFiado.EsValida(dto.PoliticaAnulacionFiadoPagado))
+            return BadRequest(new { mensaje = "Política de anulación de fiado inválida. Valores permitidos: ELEGIBLE, SALDO_A_FAVOR, DEVOLVER_EFECTIVO, SOLO_DEVOLUCIONES." });
+
         await _repository.GuardarAsync(dto);
         return Ok(new { mensaje = "Configuración operativa guardada correctamente." });
     }

@@ -29,6 +29,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void AlternarTipoDescuento()
     {
+        if (!ValidarPosEditable()) return;
         TipoDescuentoSeleccionado = TipoDescuentoSeleccionado == "$" ? "%" : "$";
     }
 

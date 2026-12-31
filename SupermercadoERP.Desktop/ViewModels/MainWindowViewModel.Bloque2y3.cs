@@ -489,6 +489,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private async Task LeerPesoBalanzaEnPosAsync()
     {
+        if (!ValidarPosEditable()) return;
         var cfg = TerminalConfigService.CargarOCrear();
         var (ok, pesoKg, msg) = await BalanzaSerialService.LeerPesoAsync(cfg.BalanzaPuerto, cfg.BalanzaBaudRate);
         if (!ok)

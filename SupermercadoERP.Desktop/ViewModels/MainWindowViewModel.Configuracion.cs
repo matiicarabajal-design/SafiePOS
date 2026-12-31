@@ -9,8 +9,23 @@ using SupermercadoERP.Desktop.Services;
 
 namespace SupermercadoERP.Desktop.ViewModels;
 
+public record PoliticaAnulacionFiadoOpcion(string Codigo, string Titulo);
+
 public partial class MainWindowViewModel
 {
+    public ObservableCollection<PoliticaAnulacionFiadoOpcion> PoliticasAnulacionFiado { get; } = new()
+    {
+        new("ELEGIBLE", "Elegir al anular (saldo a favor o devolver efectivo)"),
+        new("SALDO_A_FAVOR", "Saldo a favor en Cuenta Corriente automáticamente"),
+        new("DEVOLVER_EFECTIVO", "Devolver en efectivo desde la caja abierta actual"),
+        new("SOLO_DEVOLUCIONES", "Bloquear anulación directa y usar Devoluciones")
+    };
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MostrarSelectorResolucionFiadoAnulacion))]
+    private PoliticaAnulacionFiadoOpcion _politicaAnulacionFiadoSeleccionada =
+        new("ELEGIBLE", "Elegir al anular (saldo a favor o devolver efectivo)");
+
     // --- Configuración operativa (desde servidor) ---
     [ObservableProperty] private bool _permitirVentaSinStock = true;
 
@@ -77,6 +92,10 @@ public partial class MainWindowViewModel
         TopeConsumidorFinalSinDniTexto = cfg.TopeConsumidorFinalSinDni.ToString("0.##", CultureInfo.InvariantCulture);
         FacturarAutomaticoAlCobrar = cfg.FacturarAutomaticoAlCobrar;
         BackupCarpetaExternaTexto = cfg.BackupCarpetaExterna ?? string.Empty;
+        var polMatch = PoliticasAnulacionFiado.FirstOrDefault(
+            p => string.Equals(p.Codigo, cfg.PoliticaAnulacionFiadoPagado, StringComparison.OrdinalIgnoreCase));
+        if (polMatch is not null)
+            PoliticaAnulacionFiadoSeleccionada = polMatch;
 
         var fiscalCfg = await _api.GetConfigFiscalAsync();
         if (fiscalCfg is not null)
@@ -125,7 +144,8 @@ public partial class MainWindowViewModel
             ArqueoCiegoCajero,
             tope,
             FacturarAutomaticoAlCobrar,
-            string.IsNullOrWhiteSpace(BackupCarpetaExternaTexto) ? null : BackupCarpetaExternaTexto.Trim());
+            string.IsNullOrWhiteSpace(BackupCarpetaExternaTexto) ? null : BackupCarpetaExternaTexto.Trim(),
+            PoliticaAnulacionFiadoSeleccionada?.Codigo ?? "ELEGIBLE");
 
         var (ok, msg) = await _api.GuardarConfiguracionOperativaAsync(dto);
         MensajeConfigOperativa = msg;

@@ -66,6 +66,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void SeleccionarMedioPago(string? clave)
     {
+        if (!ValidarPosEditable()) return;
         if (string.IsNullOrWhiteSpace(clave) || MediosPago.Count == 0) return;
 
         MedioPagoOpcion? match = clave.ToUpperInvariant() switch
@@ -85,6 +86,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void AplicarBilleteRapido(string? valor)
     {
+        if (!ValidarPosEditable()) return;
         if (string.IsNullOrWhiteSpace(valor)) return;
 
         if (string.Equals(valor, "EXACTO", StringComparison.OrdinalIgnoreCase))
@@ -99,6 +101,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void BuscarItemRapido(string? termino)
     {
+        if (!ValidarPosEditable()) return;
         if (string.IsNullOrWhiteSpace(termino)) return;
         CodigoBarrasInput = termino;
     }

@@ -29,7 +29,17 @@ public partial class MainWindowViewModel
 
     // --- Protección de venta en curso ante corte de red ---
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PuedeEditarPos))]
     private bool _hayCobroPendienteReintento;
+
+    public bool PuedeEditarPos => !HayCobroPendienteReintento && !EstaCobrando;
+
+    private bool ValidarPosEditable()
+    {
+        if (!HayCobroPendienteReintento) return true;
+        MostrarError("Hay un cobro pendiente de confirmación. No podés modificar el carrito, descuentos, cliente ni pagos hasta reintentar o verificar en el servidor.");
+        return false;
+    }
 
     [ObservableProperty]
     private string _mensajeCobroPendiente = string.Empty;
@@ -134,14 +144,46 @@ public partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void LimpiarCobroPendienteManual()
+    private async Task LimpiarCobroPendienteManualAsync()
     {
-        if (!HayCobroPendienteReintento) return;
+        if (!HayCobroPendienteReintento || EstaCobrando) return;
+
+        if (_ventaIdempotencyKey.HasValue)
+        {
+            var (conectado, ventaExistente, err) = await _api.ObtenerVentaPorIdempotencyKeyAsync(_ventaIdempotencyKey.Value);
+            if (!conectado)
+            {
+                MostrarError($"No se puede liberar el cobro pendiente sin verificar en el servidor ({err ?? "sin conexión"}). Reconectá antes de descartar.");
+                return;
+            }
+
+            if (ventaExistente is not null)
+            {
+                _ventaIdempotencyKey = null;
+                HayCobroPendienteReintento = false;
+                MensajeCobroPendiente = string.Empty;
+                UltimaVentaId = ventaExistente.Id;
+                MpOrdenActualRef = string.Empty;
+                MpEstadoPosTexto = string.Empty;
+                Carrito.Clear();
+                PagosCombinados.Clear();
+                DescuentoTexto = "0";
+                MontoPagoTexto = string.Empty;
+                MontoRecibidoTexto = string.Empty;
+                ClientePosSeleccionado = null;
+                GuardarEstadoPosLocal();
+
+                MostrarOk($"Confirmado en servidor: la venta #{ventaExistente.Id} (${ventaExistente.Total:N2}) ya había sido registrada. Se limpió el carrito sin duplicarla.");
+                MostrarToast("Venta ya registrada", $"La venta #{ventaExistente.Id} ya existía en el servidor. Carrito limpiado.", ToastTipo.Exito);
+                return;
+            }
+        }
+
         HayCobroPendienteReintento = false;
         MensajeCobroPendiente = string.Empty;
         _ventaIdempotencyKey = null;
         GuardarEstadoPosLocal();
-        MostrarToast("Aviso", "Se liberó el bloqueo de reintento. Verificá en el historial de Ventas antes de volver a cobrar.", ToastTipo.Advertencia);
+        MostrarToast("Cobro liberado", "Confirmado en el servidor: la venta no se había registrado. Ya podés editar el carrito o volver a cobrar.", ToastTipo.Info);
     }
 
     [RelayCommand]

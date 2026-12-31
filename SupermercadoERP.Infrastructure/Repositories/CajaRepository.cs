@@ -347,14 +347,28 @@ public partial class CajaRepository : ICajaRepository
                 FROM pagos p
                 INNER JOIN ventas v ON v.id = p.venta_id
                 WHERE v.caja_id = @caja_id
-                  AND v.estado = 'COMPLETADA'
+                  AND (
+                      v.estado = 'COMPLETADA'
+                      OR (v.estado = 'ANULADA' AND v.anulada_post_cierre = TRUE)
+                  )
                 GROUP BY p.medio_pago_id
             ),
             d_mp AS (
-                SELECT d.medio_pago_id, COALESCE(SUM(d.total_reintegrado), 0) AS total_devoluciones
-                FROM devoluciones d
-                WHERE d.caja_id = @caja_id
-                GROUP BY d.medio_pago_id
+                SELECT medio_pago_id, COALESCE(SUM(monto), 0) AS total_devoluciones
+                FROM (
+                    SELECT d.medio_pago_id, (d.total_reintegrado - d.monto_descontado_cc) AS monto
+                    FROM devoluciones d
+                    WHERE d.caja_id = @caja_id
+                      AND d.medio_pago_id <> 6
+                      AND (d.total_reintegrado - d.monto_descontado_cc) > 0
+                    UNION ALL
+                    SELECT 6::SMALLINT AS medio_pago_id,
+                           CASE WHEN d.medio_pago_id = 6 THEN d.total_reintegrado ELSE d.monto_descontado_cc END AS monto
+                    FROM devoluciones d
+                    WHERE d.caja_id = @caja_id
+                      AND (d.medio_pago_id = 6 OR d.monto_descontado_cc > 0)
+                ) sub_dev
+                GROUP BY medio_pago_id
             )
             SELECT mp.id,
                    mp.nombre,

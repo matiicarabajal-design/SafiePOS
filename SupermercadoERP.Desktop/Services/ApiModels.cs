@@ -373,7 +373,7 @@ public record HistorialAjustePreciosDto(
 }
 
 
-public record AnularVentaRequest(string? Motivo);
+public record AnularVentaRequest(string? Motivo, long? CajaId = null, string? ResolucionFiadoPagado = null);
 
 public record RegistrarDevolucionItemRequest(long ProductoId, decimal Cantidad);
 
@@ -387,7 +387,9 @@ public record RegistrarDevolucionRequest(
 public record RegistrarDevolucionResponse(
     long Id,
     long VentaId,
-    decimal TotalReintegrado
+    decimal TotalReintegrado,
+    decimal MontoDescontadoCuentaCorriente = 0m,
+    decimal MontoReintegradoMedio = 0m
 );
 
 public record DevolucionItemDetalleDto(
@@ -505,7 +507,11 @@ public record ClienteDto(
 )
 {
     public string LimiteTexto => LimiteCredito > 0m ? $"${LimiteCredito:N2}" : "Sin límite";
-    public string EtiquetaPos => SaldoActual > 0m ? $"{Nombre} (Deuda: ${SaldoActual:N2})" : Nombre;
+    public string EtiquetaPos => SaldoActual > 0m
+        ? $"{Nombre} (Deuda: ${SaldoActual:N2})"
+        : SaldoActual < 0m
+            ? $"{Nombre} (A favor: ${-SaldoActual:N2})"
+            : Nombre;
 }
 
 public record CrearClienteRequest(

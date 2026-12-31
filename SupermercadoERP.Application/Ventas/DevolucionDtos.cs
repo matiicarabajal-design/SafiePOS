@@ -1,7 +1,9 @@
 namespace SupermercadoERP.Application.Ventas;
 
 public record AnularVentaRequestDto(
-    string? Motivo
+    string? Motivo,
+    long? CajaId = null,
+    string? ResolucionFiadoPagado = null
 );
 
 public record RegistrarDevolucionItemDto(
@@ -41,5 +43,7 @@ public record DevolucionResumenDto(
 public record RegistrarDevolucionResultadoDto(
     long Id,
     long VentaId,
-    decimal TotalReintegrado
+    decimal TotalReintegrado,
+    decimal MontoDescontadoCuentaCorriente = 0m,
+    decimal MontoReintegradoMedio = 0m
 );

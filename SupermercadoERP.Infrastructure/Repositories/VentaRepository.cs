@@ -1,5 +1,9 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
 using Npgsql;
 using NpgsqlTypes;
+using SupermercadoERP.Application.Configuracion;
 using SupermercadoERP.Application.Inventario;
 using SupermercadoERP.Application.Ventas;
 
@@ -13,6 +17,79 @@ public class VentaRepository : IVentaRepository
     public VentaRepository(string connectionString)
     {
         _connectionString = connectionString;
+    }
+
+    public static string CalcularHuellaIdempotencia(RegistrarVentaDto dto)
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder(256);
+        sb.Append("v1|")
+          .Append(dto.SucursalId.ToString(inv)).Append('|')
+          .Append(dto.CajaId.ToString(inv)).Append('|')
+          .Append(dto.UsuarioId.ToString(inv)).Append('|')
+          .Append(dto.ClienteId?.ToString(inv) ?? "null").Append('|')
+          .Append(dto.ListaPrecioId?.ToString(inv) ?? "null").Append('|')
+          .Append(Math.Round(dto.Descuento, 2, MidpointRounding.AwayFromZero).ToString("0.00", inv))
+          .Append("|items:");
+
+        foreach (var item in dto.Items
+            .Select(i => (
+                i.ProductoId,
+                Cantidad: Math.Round(i.Cantidad, 3, MidpointRounding.AwayFromZero),
+                Descuento: Math.Round(i.Descuento, 2, MidpointRounding.AwayFromZero)))
+            .OrderBy(i => i.ProductoId)
+            .ThenBy(i => i.Cantidad)
+            .ThenBy(i => i.Descuento))
+        {
+            sb.Append(item.ProductoId.ToString(inv)).Append(':')
+              .Append(item.Cantidad.ToString("0.000", inv)).Append(':')
+              .Append(item.Descuento.ToString("0.00", inv)).Append(';');
+        }
+
+        sb.Append("|pagos:");
+        foreach (var pago in dto.Pagos
+            .Select(p => (
+                p.MedioPagoId,
+                Monto: Math.Round(p.Monto, 2, MidpointRounding.AwayFromZero),
+                TarjetaId: p.TarjetaId ?? 0L,
+                Referencia: (p.Referencia ?? string.Empty).Trim()))
+            .OrderBy(p => p.MedioPagoId)
+            .ThenBy(p => p.TarjetaId)
+            .ThenBy(p => p.Referencia, StringComparer.Ordinal)
+            .ThenBy(p => p.Monto))
+        {
+            sb.Append(pago.MedioPagoId.ToString(inv)).Append(':')
+              .Append(pago.Monto.ToString("0.00", inv)).Append(':')
+              .Append(pago.TarjetaId.ToString(inv)).Append(':')
+              .Append(pago.Referencia).Append(';');
+        }
+
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexString(hashBytes);
+    }
+
+    public async Task<RegistrarVentaResultadoDto?> ObtenerPorIdempotencyKeyAsync(Guid idempotencyKey)
+    {
+        await using var conn = new NpgsqlConnection(_connectionString);
+        await conn.OpenAsync();
+
+        const string sql = """
+            SELECT id, subtotal, total, COALESCE(vuelto, 0)
+            FROM ventas
+            WHERE idempotency_key = @key;
+            """;
+
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        cmd.Parameters.AddWithValue("key", idempotencyKey);
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync())
+            return null;
+
+        return new RegistrarVentaResultadoDto(
+            r.GetInt64(0),
+            r.GetDecimal(1),
+            r.GetDecimal(2),
+            r.GetDecimal(3));
     }
 
     public async Task<List<VentaResumenDto>> ObtenerRecientesAsync(int limite = 50)
@@ -164,16 +241,18 @@ public class VentaRepository : IVentaRepository
         );
     }
 
-    public async Task<bool> AnularVentaAsync(long id, long usuarioId, string? motivo = null)
+    public async Task<bool> AnularVentaAsync(
+        long id, long usuarioId, string? motivo = null, long? cajaId = null, string? resolucionFiadoPagado = null)
     {
         await using var conn = new NpgsqlConnection(_connectionString);
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
 
         long sucursalId;
+        long ventaCajaId;
         long? clienteId;
         const string sqlVenta = """
-            SELECT sucursal_id, cliente_id
+            SELECT sucursal_id, caja_id, cliente_id
             FROM ventas
             WHERE id = @id AND estado = 'COMPLETADA'
             FOR UPDATE;
@@ -187,7 +266,8 @@ public class VentaRepository : IVentaRepository
                 return false;
 
             sucursalId = r.GetInt64(0);
-            clienteId = r.IsDBNull(1) ? null : r.GetInt64(1);
+            ventaCajaId = r.GetInt64(1);
+            clienteId = r.IsDBNull(2) ? null : r.GetInt64(2);
         }
 
         const string sqlCheckDev = "SELECT COUNT(*) FROM devoluciones WHERE venta_id = @venta_id;";
@@ -199,6 +279,78 @@ public class VentaRepository : IVentaRepository
             {
                 throw new InvalidOperationException(
                     "Esta venta ya tiene devoluciones parciales registradas. Devolvé los ítems restantes desde la pestaña Devoluciones.");
+            }
+        }
+
+        // Verificar si la caja original donde se cobró la venta ya fue cerrada
+        bool cajaOrigenCerrada;
+        const string sqlCajaOrigen = "SELECT estado FROM cajas WHERE id = @cid FOR SHARE;";
+        await using (var cmdCajaOrigen = new NpgsqlCommand(sqlCajaOrigen, conn, tx))
+        {
+            cmdCajaOrigen.Parameters.AddWithValue("cid", ventaCajaId);
+            var estadoOrigen = await cmdCajaOrigen.ExecuteScalarAsync() as string;
+            cajaOrigenCerrada = !string.Equals(estadoOrigen, "ABIERTA", StringComparison.OrdinalIgnoreCase);
+        }
+
+        decimal montoEfectivoVenta;
+        const string sqlEfectivo = """
+            SELECT COALESCE(SUM(p.monto), 0)
+            FROM pagos p
+            INNER JOIN medios_pago mp ON mp.id = p.medio_pago_id
+            WHERE p.venta_id = @venta_id
+              AND UPPER(mp.nombre) = 'EFECTIVO';
+            """;
+        await using (var cmdEfec = new NpgsqlCommand(sqlEfectivo, conn, tx))
+        {
+            cmdEfec.Parameters.AddWithValue("venta_id", id);
+            montoEfectivoVenta = Convert.ToDecimal(await cmdEfec.ExecuteScalarAsync());
+        }
+
+        long? cajaAnulacionId = null;
+        if (cajaOrigenCerrada)
+        {
+            if (cajaId.HasValue && cajaId.Value > 0)
+            {
+                const string sqlCajaActual = "SELECT estado, sucursal_id, usuario_id FROM cajas WHERE id = @cid FOR SHARE;";
+                await using var cmdCajaAct = new NpgsqlCommand(sqlCajaActual, conn, tx);
+                cmdCajaAct.Parameters.AddWithValue("cid", cajaId.Value);
+                await using var rAct = await cmdCajaAct.ExecuteReaderAsync();
+                if (!await rAct.ReadAsync())
+                    throw new InvalidOperationException("La caja indicada para registrar la anulación no existe.");
+
+                var estAct = rAct.GetString(0);
+                var sucAct = rAct.GetInt64(1);
+                var usrAct = rAct.GetInt64(2);
+                if (!string.Equals(estAct, "ABIERTA", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("La caja indicada para registrar la anulación no está abierta.");
+                if (sucAct != sucursalId)
+                    throw new InvalidOperationException("La caja indicada no pertenece a la sucursal de la venta.");
+                if (usrAct != usuarioId)
+                    throw new UnauthorizedAccessException($"No podés registrar el egreso de la anulación en la caja #{cajaId.Value} porque pertenece a otro usuario.");
+
+                cajaAnulacionId = cajaId.Value;
+            }
+            else if (montoEfectivoVenta > 0m)
+            {
+                const string sqlCajaUsuario = """
+                    SELECT id
+                    FROM cajas
+                    WHERE usuario_id = @uid AND sucursal_id = @suc AND estado = 'ABIERTA'
+                    ORDER BY id DESC
+                    LIMIT 1
+                    FOR SHARE;
+                    """;
+                await using var cmdCajaUsr = new NpgsqlCommand(sqlCajaUsuario, conn, tx);
+                cmdCajaUsr.Parameters.AddWithValue("uid", usuarioId);
+                cmdCajaUsr.Parameters.AddWithValue("suc", sucursalId);
+                var found = await cmdCajaUsr.ExecuteScalarAsync();
+                if (found is null || found == DBNull.Value)
+                {
+                    throw new InvalidOperationException(
+                        $"La caja #{ventaCajaId} donde se cobró la venta ya está cerrada. Abrí tu caja actual para anular la venta y registrar el egreso de efectivo (${montoEfectivoVenta:N2}).");
+                }
+
+                cajaAnulacionId = Convert.ToInt64(found);
             }
         }
 
@@ -259,7 +411,7 @@ public class VentaRepository : IVentaRepository
             await ReponerLoteActivoAsync(conn, tx, productoId, cantidad);
         }
 
-        // Si tuvo pago en Cuenta Corriente, revertir deuda en el cliente
+        // Si tuvo pago en Cuenta Corriente, aplicar la política configurada para fiados pagados en parte
         if (clienteId.HasValue)
         {
             const string sqlFiado = """
@@ -277,6 +429,14 @@ public class VentaRepository : IVentaRepository
 
             if (montoFiado > 0m)
             {
+                string politica = PoliticasAnulacionFiado.Elegible;
+                await using (var cmdPol = new NpgsqlCommand(
+                    "SELECT politica_anulacion_fiado_pagado FROM public.configuracion_operativa WHERE id = 1;", conn, tx))
+                {
+                    var objPol = await cmdPol.ExecuteScalarAsync() as string;
+                    politica = PoliticasAnulacionFiado.Normalizar(objPol) ?? PoliticasAnulacionFiado.Elegible;
+                }
+
                 const string sqlCli = "SELECT saldo_actual FROM clientes WHERE id = @id FOR UPDATE;";
                 decimal saldoAnterior;
                 await using (var cmdCli = new NpgsqlCommand(sqlCli, conn, tx))
@@ -285,36 +445,106 @@ public class VentaRepository : IVentaRepository
                     saldoAnterior = Convert.ToDecimal(await cmdCli.ExecuteScalarAsync());
                 }
 
-                var montoRev = Math.Min(montoFiado, saldoAnterior);
-                if (montoRev > 0m)
+                var deudaCubierta = Math.Max(0m, saldoAnterior);
+                var montoRevDeuda = Math.Min(montoFiado, deudaCubierta);
+                var excedentePagado = Math.Round(montoFiado - montoRevDeuda, 2, MidpointRounding.AwayFromZero);
+
+                if (excedentePagado <= 0m)
                 {
-                    var saldoPosterior = saldoAnterior - montoRev;
-                    const string sqlUpdCli = "UPDATE clientes SET saldo_actual = @s, actualizado_en = now() WHERE id = @id;";
-                    await using (var cmdUpd = new NpgsqlCommand(sqlUpdCli, conn, tx))
+                    // Toda la venta fiada seguía impaga: revertir directamente la deuda
+                    var saldoPosterior = saldoAnterior - montoFiado;
+                    await ActualizarSaldoYRegistrarReversionAsync(
+                        conn, tx, clienteId.Value, id, usuarioId, montoFiado, saldoAnterior, saldoPosterior, motivoMov);
+                }
+                else
+                {
+                    string accionExcedente;
+                    if (politica == PoliticasAnulacionFiado.SoloDevoluciones)
                     {
-                        cmdUpd.Parameters.AddWithValue("s", saldoPosterior);
-                        cmdUpd.Parameters.AddWithValue("id", clienteId.Value);
-                        await cmdUpd.ExecuteNonQueryAsync();
+                        throw new InvalidOperationException(
+                            $"Esta venta fiada ya tiene ${excedentePagado:N2} abonados. Según la política configurada (SOLO_DEVOLUCIONES), registrá la devolución desde la pestaña Devoluciones para elegir cómo reintegrar el excedente.");
+                    }
+                    else if (politica == PoliticasAnulacionFiado.SaldoAFavor)
+                    {
+                        accionExcedente = PoliticasAnulacionFiado.SaldoAFavor;
+                    }
+                    else if (politica == PoliticasAnulacionFiado.DevolverEfectivo)
+                    {
+                        accionExcedente = PoliticasAnulacionFiado.DevolverEfectivo;
+                    }
+                    else
+                    {
+                        var resNorm = (resolucionFiadoPagado ?? string.Empty).Trim().ToUpperInvariant();
+                        if (resNorm != PoliticasAnulacionFiado.SaldoAFavor && resNorm != PoliticasAnulacionFiado.DevolverEfectivo)
+                        {
+                            throw new InvalidOperationException(
+                                $"Esta venta fiada ya tiene ${excedentePagado:N2} abonados. Indicá cómo resolver lo ya pagado: SALDO_A_FAVOR o DEVOLVER_EFECTIVO.");
+                        }
+                        accionExcedente = resNorm;
                     }
 
-                    const string sqlMovCc = """
-                        INSERT INTO movimientos_cuenta_corriente
-                            (cliente_id, venta_id, caja_id, usuario_id, medio_pago_id, tipo, monto, saldo_anterior, saldo_posterior, descripcion)
-                        VALUES
-                            (@cliente_id, @venta_id, NULL, @usuario_id, @mp, 'REVERSION', @monto, @sa, @sp, @desc);
-                        """;
-                    await using var cmdCc = new NpgsqlCommand(sqlMovCc, conn, tx);
-                    cmdCc.Parameters.AddWithValue("cliente_id", clienteId.Value);
-                    cmdCc.Parameters.AddWithValue("venta_id", id);
-                    cmdCc.Parameters.AddWithValue("usuario_id", usuarioId);
-                    cmdCc.Parameters.AddWithValue("mp", MedioPagoCuentaCorriente);
-                    cmdCc.Parameters.AddWithValue("monto", montoRev);
-                    cmdCc.Parameters.AddWithValue("sa", saldoAnterior);
-                    cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
-                    cmdCc.Parameters.AddWithValue("desc", motivoMov);
-                    await cmdCc.ExecuteNonQueryAsync();
+                    if (accionExcedente == PoliticasAnulacionFiado.SaldoAFavor)
+                    {
+                        // Acreditar el total fiado: la parte ya pagada queda como saldo a favor (saldo_actual negativo)
+                        var saldoPosterior = saldoAnterior - montoFiado;
+                        var descAfavor = $"{motivoMov} (saldo a favor: ${excedentePagado:N2})";
+                        if (descAfavor.Length > 250) descAfavor = descAfavor[..250];
+                        await ActualizarSaldoYRegistrarReversionAsync(
+                            conn, tx, clienteId.Value, id, usuarioId, montoFiado, saldoAnterior, saldoPosterior, descAfavor);
+                    }
+                    else
+                    {
+                        // Cancelar la deuda restante y devolver el excedente ya pagado como egreso en la caja abierta del usuario
+                        var cajaDevolucionId = await ResolverYValidarCajaAbiertaPropiaAsync(
+                            conn, tx, cajaId ?? cajaAnulacionId, usuarioId, sucursalId,
+                            $"Para devolver en efectivo los ${excedentePagado:N2} ya pagados de esta venta fiada debés tener una caja abierta.");
+                        cajaAnulacionId ??= cajaDevolucionId;
+
+                        if (montoRevDeuda > 0m)
+                        {
+                            var saldoPosterior = saldoAnterior - montoRevDeuda;
+                            await ActualizarSaldoYRegistrarReversionAsync(
+                                conn, tx, clienteId.Value, id, usuarioId, montoRevDeuda, saldoAnterior, saldoPosterior, motivoMov);
+                        }
+
+                        var descEgrFiado = motivoLimpio is null
+                            ? $"Reintegro por anulación fiado pagado Venta #{id}"
+                            : $"Reintegro por anulación fiado pagado Venta #{id}: {motivoLimpio}";
+                        if (descEgrFiado.Length > 250) descEgrFiado = descEgrFiado[..250];
+
+                        const string sqlEgrFiado = """
+                            INSERT INTO movimientos_caja (caja_id, usuario_id, tipo, categoria, monto, descripcion)
+                            VALUES (@caja_id, @usuario_id, 'EGRESO', 'ANULACION', @monto, @descripcion);
+                            """;
+                        await using var cmdEgrFiado = new NpgsqlCommand(sqlEgrFiado, conn, tx);
+                        cmdEgrFiado.Parameters.AddWithValue("caja_id", cajaDevolucionId);
+                        cmdEgrFiado.Parameters.AddWithValue("usuario_id", usuarioId);
+                        cmdEgrFiado.Parameters.AddWithValue("monto", excedentePagado);
+                        cmdEgrFiado.Parameters.AddWithValue("descripcion", descEgrFiado);
+                        await cmdEgrFiado.ExecuteNonQueryAsync();
+                    }
                 }
             }
+        }
+
+        if (cajaOrigenCerrada && montoEfectivoVenta > 0m && cajaAnulacionId.HasValue)
+        {
+            var descEgreso = motivoLimpio is null
+                ? $"Egreso por anulación Venta #{id} (caja cerrada #{ventaCajaId})"
+                : $"Egreso por anulación Venta #{id} (caja cerrada #{ventaCajaId}): {motivoLimpio}";
+            if (descEgreso.Length > 250)
+                descEgreso = descEgreso[..250];
+
+            const string sqlEgreso = """
+                INSERT INTO movimientos_caja (caja_id, usuario_id, tipo, categoria, monto, descripcion)
+                VALUES (@caja_id, @usuario_id, 'EGRESO', 'ANULACION', @monto, @descripcion);
+                """;
+            await using var cmdEgr = new NpgsqlCommand(sqlEgreso, conn, tx);
+            cmdEgr.Parameters.AddWithValue("caja_id", cajaAnulacionId.Value);
+            cmdEgr.Parameters.AddWithValue("usuario_id", usuarioId);
+            cmdEgr.Parameters.AddWithValue("monto", montoEfectivoVenta);
+            cmdEgr.Parameters.AddWithValue("descripcion", descEgreso);
+            await cmdEgr.ExecuteNonQueryAsync();
         }
 
         const string sqlAnular = """
@@ -322,7 +552,9 @@ public class VentaRepository : IVentaRepository
             SET estado = 'ANULADA',
                 anulada_por = @usuario_id,
                 anulada_en = now(),
-                motivo_anulacion = @motivo
+                motivo_anulacion = @motivo,
+                caja_anulacion_id = @caja_anulacion_id,
+                anulada_post_cierre = @anulada_post_cierre
             WHERE id = @id;
             """;
 
@@ -333,6 +565,11 @@ public class VentaRepository : IVentaRepository
         {
             Value = (object?)motivoLimpio ?? DBNull.Value
         });
+        cmdAnular.Parameters.Add(new NpgsqlParameter("caja_anulacion_id", NpgsqlDbType.Bigint)
+        {
+            Value = (object?)cajaAnulacionId ?? DBNull.Value
+        });
+        cmdAnular.Parameters.AddWithValue("anulada_post_cierre", cajaOrigenCerrada);
         await cmdAnular.ExecuteNonQueryAsync();
 
         await tx.CommitAsync();
@@ -383,21 +620,17 @@ public class VentaRepository : IVentaRepository
         if (estado != "COMPLETADA")
             throw new InvalidOperationException("Solo se pueden registrar devoluciones sobre ventas en estado COMPLETADA.");
 
-        if (dto.CajaId.HasValue)
+        string nombreMedioSolicitado;
+        const string sqlMedio = "SELECT UPPER(nombre) FROM medios_pago WHERE id = @mp;";
+        await using (var cmdMedio = new NpgsqlCommand(sqlMedio, conn, tx))
         {
-            const string sqlCaja = "SELECT estado, sucursal_id FROM cajas WHERE id = @caja_id FOR SHARE;";
-            await using var cmdCaja = new NpgsqlCommand(sqlCaja, conn, tx);
-            cmdCaja.Parameters.AddWithValue("caja_id", dto.CajaId.Value);
-            await using var rCaja = await cmdCaja.ExecuteReaderAsync();
-            if (!await rCaja.ReadAsync())
-                throw new InvalidOperationException("La caja indicada no existe.");
-            var estadoCaja = rCaja.GetString(0);
-            var cajaSucursalId = rCaja.GetInt64(1);
-            if (!string.Equals(estadoCaja, "ABIERTA", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("La caja indicada no está abierta.");
-            if (cajaSucursalId != sucursalId)
-                throw new InvalidOperationException("La caja indicada no pertenece a la sucursal de la venta.");
+            cmdMedio.Parameters.AddWithValue("mp", dto.MedioPagoId);
+            var objMp = await cmdMedio.ExecuteScalarAsync() as string;
+            if (string.IsNullOrWhiteSpace(objMp))
+                throw new InvalidOperationException($"El medio de pago #{dto.MedioPagoId} no existe.");
+            nombreMedioSolicitado = objMp;
         }
+        var esEfectivoSolicitado = string.Equals(nombreMedioSolicitado, "EFECTIVO", StringComparison.OrdinalIgnoreCase);
 
         var vendidos = new Dictionary<long, (decimal Cantidad, decimal SubtotalNeto)>();
         const string sqlVendidos = """
@@ -472,63 +705,148 @@ public class VentaRepository : IVentaRepository
             lineas.Add((productoId, cantSolicitada, Math.Round(precioUnitEfectivo, 2, MidpointRounding.AwayFromZero), montoLinea));
         }
 
-        // Si el reintegro es en Cuenta Corriente, descontar de la deuda del cliente
-        if (dto.MedioPagoId == MedioPagoCuentaCorriente)
+        // Falla 2: Si la venta tuvo monto fiado con deuda pendiente, el reintegro primero reduce esa deuda.
+        // Solo se puede devolver plata (efectivo u otro medio) por la parte efectivamente pagada.
+        decimal montoFiadoVenta;
+        const string sqlFiadoVenta = """
+            SELECT COALESCE(SUM(monto), 0)
+            FROM pagos
+            WHERE venta_id = @venta_id AND medio_pago_id = @mp;
+            """;
+        await using (var cmdFiadoVenta = new NpgsqlCommand(sqlFiadoVenta, conn, tx))
         {
-            if (!clienteId.HasValue)
-                throw new InvalidOperationException("Solo podés reintegrar a Cuenta Corriente una venta asociada a un cliente.");
+            cmdFiadoVenta.Parameters.AddWithValue("venta_id", dto.VentaId);
+            cmdFiadoVenta.Parameters.AddWithValue("mp", MedioPagoCuentaCorriente);
+            montoFiadoVenta = Convert.ToDecimal(await cmdFiadoVenta.ExecuteScalarAsync());
+        }
 
-            if (totalDevolucion > 0m)
+        decimal reversionesPreviasVenta = 0m;
+        if (montoFiadoVenta > 0m)
+        {
+            const string sqlRevPrev = """
+                SELECT COALESCE(SUM(monto), 0)
+                FROM movimientos_cuenta_corriente
+                WHERE venta_id = @venta_id AND tipo = 'REVERSION';
+                """;
+            await using var cmdRevPrev = new NpgsqlCommand(sqlRevPrev, conn, tx);
+            cmdRevPrev.Parameters.AddWithValue("venta_id", dto.VentaId);
+            reversionesPreviasVenta = Convert.ToDecimal(await cmdRevPrev.ExecuteScalarAsync());
+        }
+
+        var deudaVentaTeorica = Math.Max(0m, montoFiadoVenta - reversionesPreviasVenta);
+        decimal montoDescontadoCc = 0m;
+        decimal saldoAnteriorCli = 0m;
+
+        if (dto.MedioPagoId == MedioPagoCuentaCorriente && !clienteId.HasValue)
+            throw new InvalidOperationException("Solo podés reintegrar a Cuenta Corriente una venta asociada a un cliente.");
+
+        if (clienteId.HasValue && totalDevolucion > 0m && (deudaVentaTeorica > 0m || dto.MedioPagoId == MedioPagoCuentaCorriente))
+        {
+            const string sqlCli = "SELECT saldo_actual FROM clientes WHERE id = @id FOR UPDATE;";
+            await using (var cmdCli = new NpgsqlCommand(sqlCli, conn, tx))
             {
-                decimal saldoAnterior;
-                const string sqlCli = "SELECT saldo_actual FROM clientes WHERE id = @id FOR UPDATE;";
-                await using (var cmdCli = new NpgsqlCommand(sqlCli, conn, tx))
+                cmdCli.Parameters.AddWithValue("id", clienteId.Value);
+                saldoAnteriorCli = Convert.ToDecimal(await cmdCli.ExecuteScalarAsync());
+            }
+
+            var deudaPendienteVenta = Math.Min(deudaVentaTeorica, Math.Max(0m, saldoAnteriorCli));
+
+            if (dto.MedioPagoId == MedioPagoCuentaCorriente)
+            {
+                if (montoFiadoVenta > 0m)
                 {
-                    cmdCli.Parameters.AddWithValue("id", clienteId.Value);
-                    saldoAnterior = Convert.ToDecimal(await cmdCli.ExecuteScalarAsync());
+                    if (totalDevolucion > deudaPendienteVenta)
+                    {
+                        throw new InvalidOperationException(
+                            $"La deuda pendiente de esta venta (${deudaPendienteVenta:N2}) es menor al reintegro (${totalDevolucion:N2}). Elegí EFECTIVO u otro medio para devolver la parte ya pagada (${totalDevolucion - deudaPendienteVenta:N2}).");
+                    }
+                    montoDescontadoCc = totalDevolucion;
                 }
-
-                if (saldoAnterior < totalDevolucion)
+                else
                 {
-                    throw new InvalidOperationException(
-                        $"El saldo pendiente del cliente (${saldoAnterior:N2}) es menor al reintegro (${totalDevolucion:N2}). Elegí EFECTIVO u otro medio para devolver la diferencia.");
+                    if (saldoAnteriorCli < totalDevolucion)
+                    {
+                        throw new InvalidOperationException(
+                            $"El saldo pendiente del cliente (${saldoAnteriorCli:N2}) es menor al reintegro (${totalDevolucion:N2}). Elegí EFECTIVO u otro medio para devolver la diferencia.");
+                    }
+                    montoDescontadoCc = totalDevolucion;
                 }
-
-                var saldoPosterior = saldoAnterior - totalDevolucion;
-                const string sqlUpdCli = "UPDATE clientes SET saldo_actual = @s, actualizado_en = now() WHERE id = @id;";
-                await using (var cmdUpd = new NpgsqlCommand(sqlUpdCli, conn, tx))
-                {
-                    cmdUpd.Parameters.AddWithValue("s", saldoPosterior);
-                    cmdUpd.Parameters.AddWithValue("id", clienteId.Value);
-                    await cmdUpd.ExecuteNonQueryAsync();
-                }
-
-                var descCc = $"Devolución parcial Venta #{dto.VentaId}: {motivo}";
-                if (descCc.Length > 250) descCc = descCc[..250];
-
-                const string sqlMovCc = """
-                    INSERT INTO movimientos_cuenta_corriente
-                        (cliente_id, venta_id, caja_id, usuario_id, medio_pago_id, tipo, monto, saldo_anterior, saldo_posterior, descripcion)
-                    VALUES
-                        (@cliente_id, @venta_id, @caja_id, @usuario_id, @mp, 'REVERSION', @monto, @sa, @sp, @desc);
-                    """;
-                await using var cmdCc = new NpgsqlCommand(sqlMovCc, conn, tx);
-                cmdCc.Parameters.AddWithValue("cliente_id", clienteId.Value);
-                cmdCc.Parameters.AddWithValue("venta_id", dto.VentaId);
-                cmdCc.Parameters.Add(new NpgsqlParameter("caja_id", NpgsqlDbType.Bigint) { Value = dto.CajaId.HasValue ? dto.CajaId.Value : DBNull.Value });
-                cmdCc.Parameters.AddWithValue("usuario_id", dto.UsuarioId);
-                cmdCc.Parameters.AddWithValue("mp", MedioPagoCuentaCorriente);
-                cmdCc.Parameters.AddWithValue("monto", totalDevolucion);
-                cmdCc.Parameters.AddWithValue("sa", saldoAnterior);
-                cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
-                cmdCc.Parameters.AddWithValue("desc", descCc);
-                await cmdCc.ExecuteNonQueryAsync();
+            }
+            else if (deudaPendienteVenta > 0m)
+            {
+                montoDescontadoCc = Math.Min(totalDevolucion, deudaPendienteVenta);
             }
         }
 
+        var montoReintegradoMedio = Math.Round(totalDevolucion - montoDescontadoCc, 2, MidpointRounding.AwayFromZero);
+        var medioPagoPersistido = (montoReintegradoMedio == 0m && montoDescontadoCc > 0m)
+            ? MedioPagoCuentaCorriente
+            : dto.MedioPagoId;
+
+        // Falla 4: Exigir caja abierta y perteneciente al usuario que devuelve para reintegros en efectivo
+        var requiereCajaEfectivo = esEfectivoSolicitado && montoReintegradoMedio > 0m;
+        if (requiereCajaEfectivo && (!dto.CajaId.HasValue || dto.CajaId.Value <= 0))
+        {
+            throw new InvalidOperationException(
+                "Para registrar un reintegro en efectivo debés tener una caja abierta.");
+        }
+
+        if (dto.CajaId.HasValue)
+        {
+            const string sqlCaja = "SELECT estado, sucursal_id, usuario_id FROM cajas WHERE id = @caja_id FOR SHARE;";
+            await using var cmdCaja = new NpgsqlCommand(sqlCaja, conn, tx);
+            cmdCaja.Parameters.AddWithValue("caja_id", dto.CajaId.Value);
+            await using var rCaja = await cmdCaja.ExecuteReaderAsync();
+            if (!await rCaja.ReadAsync())
+                throw new InvalidOperationException("La caja indicada no existe.");
+            var estadoCaja = rCaja.GetString(0);
+            var cajaSucursalId = rCaja.GetInt64(1);
+            var cajaUsuarioId = rCaja.GetInt64(2);
+            if (!string.Equals(estadoCaja, "ABIERTA", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La caja indicada no está abierta.");
+            if (cajaSucursalId != sucursalId)
+                throw new InvalidOperationException("La caja indicada no pertenece a la sucursal de la venta.");
+            if (cajaUsuarioId != dto.UsuarioId)
+                throw new UnauthorizedAccessException(
+                    $"No podés registrar devoluciones en la caja #{dto.CajaId.Value} porque pertenece a otro usuario.");
+        }
+
+        if (montoDescontadoCc > 0m && clienteId.HasValue)
+        {
+            var saldoPosterior = saldoAnteriorCli - montoDescontadoCc;
+            const string sqlUpdCli = "UPDATE clientes SET saldo_actual = @s, actualizado_en = now() WHERE id = @id;";
+            await using (var cmdUpd = new NpgsqlCommand(sqlUpdCli, conn, tx))
+            {
+                cmdUpd.Parameters.AddWithValue("s", saldoPosterior);
+                cmdUpd.Parameters.AddWithValue("id", clienteId.Value);
+                await cmdUpd.ExecuteNonQueryAsync();
+            }
+
+            var descCc = $"Devolución parcial Venta #{dto.VentaId}: {motivo}";
+            if (descCc.Length > 250) descCc = descCc[..250];
+
+            const string sqlMovCc = """
+                INSERT INTO movimientos_cuenta_corriente
+                    (cliente_id, venta_id, caja_id, usuario_id, medio_pago_id, tipo, monto, saldo_anterior, saldo_posterior, descripcion)
+                VALUES
+                    (@cliente_id, @venta_id, @caja_id, @usuario_id, @mp, 'REVERSION', @monto, @sa, @sp, @desc);
+                """;
+            await using var cmdCc = new NpgsqlCommand(sqlMovCc, conn, tx);
+            cmdCc.Parameters.AddWithValue("cliente_id", clienteId.Value);
+            cmdCc.Parameters.AddWithValue("venta_id", dto.VentaId);
+            cmdCc.Parameters.Add(new NpgsqlParameter("caja_id", NpgsqlDbType.Bigint) { Value = dto.CajaId.HasValue ? dto.CajaId.Value : DBNull.Value });
+            cmdCc.Parameters.AddWithValue("usuario_id", dto.UsuarioId);
+            cmdCc.Parameters.AddWithValue("mp", MedioPagoCuentaCorriente);
+            cmdCc.Parameters.AddWithValue("monto", montoDescontadoCc);
+            cmdCc.Parameters.AddWithValue("sa", saldoAnteriorCli);
+            cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
+            cmdCc.Parameters.AddWithValue("desc", descCc);
+            await cmdCc.ExecuteNonQueryAsync();
+        }
+
         const string sqlInsertDev = """
-            INSERT INTO devoluciones (venta_id, sucursal_id, caja_id, usuario_id, medio_pago_id, total_reintegrado, motivo)
-            VALUES (@venta_id, @sucursal_id, @caja_id, @usuario_id, @medio_pago_id, @total_reintegrado, @motivo)
+            INSERT INTO devoluciones (venta_id, sucursal_id, caja_id, usuario_id, medio_pago_id, total_reintegrado, monto_descontado_cc, motivo)
+            VALUES (@venta_id, @sucursal_id, @caja_id, @usuario_id, @medio_pago_id, @total_reintegrado, @monto_descontado_cc, @motivo)
             RETURNING id;
             """;
 
@@ -542,8 +860,9 @@ public class VentaRepository : IVentaRepository
                 Value = dto.CajaId.HasValue ? dto.CajaId.Value : DBNull.Value
             });
             cmdDev.Parameters.AddWithValue("usuario_id", dto.UsuarioId);
-            cmdDev.Parameters.AddWithValue("medio_pago_id", dto.MedioPagoId);
+            cmdDev.Parameters.AddWithValue("medio_pago_id", medioPagoPersistido);
             cmdDev.Parameters.AddWithValue("total_reintegrado", totalDevolucion);
+            cmdDev.Parameters.AddWithValue("monto_descontado_cc", montoDescontadoCc);
             cmdDev.Parameters.AddWithValue("motivo", motivo);
             devolucionId = Convert.ToInt64(await cmdDev.ExecuteScalarAsync());
         }
@@ -599,7 +918,7 @@ public class VentaRepository : IVentaRepository
         }
 
         await tx.CommitAsync();
-        return new RegistrarDevolucionResultadoDto(devolucionId, dto.VentaId, totalDevolucion);
+        return new RegistrarDevolucionResultadoDto(devolucionId, dto.VentaId, totalDevolucion, montoDescontadoCc, montoReintegradoMedio);
     }
 
     public async Task<List<DevolucionResumenDto>> ObtenerDevolucionesPorVentaAsync(long ventaId)
@@ -679,22 +998,32 @@ public class VentaRepository : IVentaRepository
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
 
-        // 0. Idempotencia: si este UUID ya fue procesado, devolver la venta existente sin duplicar stock ni pagos
-        const string sqlIdem = "SELECT id, subtotal, total, COALESCE(vuelto, 0) FROM ventas WHERE idempotency_key = @idempotency_key;";
+        var huellaIdempotencia = CalcularHuellaIdempotencia(dto);
+
+        // 0. Idempotencia: si este UUID ya fue procesado, verificar que el contenido coincida antes de devolver la venta existente
+        const string sqlIdem = "SELECT id, subtotal, total, COALESCE(vuelto, 0), idempotency_hash FROM ventas WHERE idempotency_key = @idempotency_key;";
         await using (var cmdIdem = new NpgsqlCommand(sqlIdem, conn, tx))
         {
             cmdIdem.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
             await using var rIdem = await cmdIdem.ExecuteReaderAsync();
             if (await rIdem.ReadAsync())
             {
-                var resExistente = new RegistrarVentaResultadoDto(
-                    rIdem.GetInt64(0),
-                    rIdem.GetDecimal(1),
-                    rIdem.GetDecimal(2),
-                    rIdem.GetDecimal(3));
+                var existingId = rIdem.GetInt64(0);
+                var existingSub = rIdem.GetDecimal(1);
+                var existingTot = rIdem.GetDecimal(2);
+                var existingVuelto = rIdem.GetDecimal(3);
+                var existingHash = rIdem.IsDBNull(4) ? null : rIdem.GetString(4);
                 await rIdem.CloseAsync();
                 await tx.RollbackAsync();
-                return resExistente;
+
+                if (!string.IsNullOrWhiteSpace(existingHash) &&
+                    !string.Equals(existingHash, huellaIdempotencia, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"La clave de idempotencia ya fue utilizada para la venta #{existingId} con un contenido distinto. Consultá el historial de ventas antes de volver a cobrar.");
+                }
+
+                return new RegistrarVentaResultadoDto(existingId, existingSub, existingTot, existingVuelto);
             }
         }
 
@@ -979,8 +1308,8 @@ public class VentaRepository : IVentaRepository
 
         // 1. Insertar cabecera de venta
         const string sqlVenta = """
-            INSERT INTO ventas (sucursal_id, caja_id, usuario_id, idempotency_key, subtotal, descuento, total, cliente_id, monto_recibido, vuelto)
-            VALUES (@sucursal_id, @caja_id, @usuario_id, @idempotency_key, @subtotal, @descuento, @total, @cliente_id, @monto_recibido, @vuelto)
+            INSERT INTO ventas (sucursal_id, caja_id, usuario_id, idempotency_key, idempotency_hash, subtotal, descuento, total, cliente_id, monto_recibido, vuelto)
+            VALUES (@sucursal_id, @caja_id, @usuario_id, @idempotency_key, @idempotency_hash, @subtotal, @descuento, @total, @cliente_id, @monto_recibido, @vuelto)
             ON CONFLICT (idempotency_key) DO NOTHING
             RETURNING id;
             """;
@@ -990,6 +1319,7 @@ public class VentaRepository : IVentaRepository
         cmdVenta.Parameters.AddWithValue("caja_id", dto.CajaId);
         cmdVenta.Parameters.AddWithValue("usuario_id", dto.UsuarioId);
         cmdVenta.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
+        cmdVenta.Parameters.AddWithValue("idempotency_hash", huellaIdempotencia);
         cmdVenta.Parameters.AddWithValue("subtotal", subtotal);
         cmdVenta.Parameters.AddWithValue("descuento", descuentoGeneral);
         cmdVenta.Parameters.AddWithValue("total", total);
@@ -1004,11 +1334,25 @@ public class VentaRepository : IVentaRepository
         if (ventaIdObj is null)
         {
             await tx.RollbackAsync();
-            await using var cmdExisting = new NpgsqlCommand("SELECT id, subtotal, total, COALESCE(vuelto, 0) FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
+            await using var cmdExisting = new NpgsqlCommand(
+                "SELECT id, subtotal, total, COALESCE(vuelto, 0), idempotency_hash FROM ventas WHERE idempotency_key = @idempotency_key;", conn);
             cmdExisting.Parameters.AddWithValue("idempotency_key", dto.IdempotencyKey);
             await using var rExisting = await cmdExisting.ExecuteReaderAsync();
             await rExisting.ReadAsync();
-            return new RegistrarVentaResultadoDto(rExisting.GetInt64(0), rExisting.GetDecimal(1), rExisting.GetDecimal(2), rExisting.GetDecimal(3));
+            var existingId = rExisting.GetInt64(0);
+            var existingSub = rExisting.GetDecimal(1);
+            var existingTot = rExisting.GetDecimal(2);
+            var existingVuelto = rExisting.GetDecimal(3);
+            var existingHash = rExisting.IsDBNull(4) ? null : rExisting.GetString(4);
+
+            if (!string.IsNullOrWhiteSpace(existingHash) &&
+                !string.Equals(existingHash, huellaIdempotencia, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    $"La clave de idempotencia ya fue utilizada para la venta #{existingId} con un contenido distinto. Consultá el historial de ventas antes de volver a cobrar.");
+            }
+
+            return new RegistrarVentaResultadoDto(existingId, existingSub, existingTot, existingVuelto);
         }
         var ventaId = Convert.ToInt64(ventaIdObj);
 
@@ -1166,6 +1510,81 @@ public class VentaRepository : IVentaRepository
             cmdUpd.Parameters.AddWithValue("id", c.LoteId);
             await cmdUpd.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task ActualizarSaldoYRegistrarReversionAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        long clienteId, long ventaId, long usuarioId,
+        decimal monto, decimal saldoAnterior, decimal saldoPosterior, string descripcion)
+    {
+        const string sqlUpdCli = "UPDATE clientes SET saldo_actual = @s, actualizado_en = now() WHERE id = @id;";
+        await using (var cmdUpd = new NpgsqlCommand(sqlUpdCli, conn, tx))
+        {
+            cmdUpd.Parameters.AddWithValue("s", saldoPosterior);
+            cmdUpd.Parameters.AddWithValue("id", clienteId);
+            await cmdUpd.ExecuteNonQueryAsync();
+        }
+
+        const string sqlMovCc = """
+            INSERT INTO movimientos_cuenta_corriente
+                (cliente_id, venta_id, caja_id, usuario_id, medio_pago_id, tipo, monto, saldo_anterior, saldo_posterior, descripcion)
+            VALUES
+                (@cliente_id, @venta_id, NULL, @usuario_id, @mp, 'REVERSION', @monto, @sa, @sp, @desc);
+            """;
+        await using var cmdCc = new NpgsqlCommand(sqlMovCc, conn, tx);
+        cmdCc.Parameters.AddWithValue("cliente_id", clienteId);
+        cmdCc.Parameters.AddWithValue("venta_id", ventaId);
+        cmdCc.Parameters.AddWithValue("usuario_id", usuarioId);
+        cmdCc.Parameters.AddWithValue("mp", MedioPagoCuentaCorriente);
+        cmdCc.Parameters.AddWithValue("monto", monto);
+        cmdCc.Parameters.AddWithValue("sa", saldoAnterior);
+        cmdCc.Parameters.AddWithValue("sp", saldoPosterior);
+        cmdCc.Parameters.AddWithValue("desc", descripcion);
+        await cmdCc.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<long> ResolverYValidarCajaAbiertaPropiaAsync(
+        NpgsqlConnection conn, NpgsqlTransaction tx,
+        long? cajaId, long usuarioId, long sucursalId, string mensajeSinCaja)
+    {
+        if (cajaId.HasValue && cajaId.Value > 0)
+        {
+            const string sqlCajaActual = "SELECT estado, sucursal_id, usuario_id FROM cajas WHERE id = @cid FOR SHARE;";
+            await using var cmdCajaAct = new NpgsqlCommand(sqlCajaActual, conn, tx);
+            cmdCajaAct.Parameters.AddWithValue("cid", cajaId.Value);
+            await using var rAct = await cmdCajaAct.ExecuteReaderAsync();
+            if (!await rAct.ReadAsync())
+                throw new InvalidOperationException("La caja indicada no existe.");
+
+            var estAct = rAct.GetString(0);
+            var sucAct = rAct.GetInt64(1);
+            var usrAct = rAct.GetInt64(2);
+            if (!string.Equals(estAct, "ABIERTA", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("La caja indicada no está abierta.");
+            if (sucAct != sucursalId)
+                throw new InvalidOperationException("La caja indicada no pertenece a la sucursal de la venta.");
+            if (usrAct != usuarioId)
+                throw new UnauthorizedAccessException($"No podés registrar el egreso en la caja #{cajaId.Value} porque pertenece a otro usuario.");
+
+            return cajaId.Value;
+        }
+
+        const string sqlCajaUsuario = """
+            SELECT id
+            FROM cajas
+            WHERE usuario_id = @uid AND sucursal_id = @suc AND estado = 'ABIERTA'
+            ORDER BY id DESC
+            LIMIT 1
+            FOR SHARE;
+            """;
+        await using var cmdCajaUsr = new NpgsqlCommand(sqlCajaUsuario, conn, tx);
+        cmdCajaUsr.Parameters.AddWithValue("uid", usuarioId);
+        cmdCajaUsr.Parameters.AddWithValue("suc", sucursalId);
+        var found = await cmdCajaUsr.ExecuteScalarAsync();
+        if (found is null || found == DBNull.Value)
+            throw new InvalidOperationException(mensajeSinCaja);
+
+        return Convert.ToInt64(found);
     }
 
     private static async Task ReponerLoteActivoAsync(

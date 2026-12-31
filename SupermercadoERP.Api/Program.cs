@@ -233,6 +233,37 @@ app.MapControllers();
 
 await SupermercadoERP.Api.Migrations.DatabaseMigrator.RunAsync(connectionString);
 
+// Aplicar política inicial elegida en el instalador (archivo one-shot generado por setup-server.ps1)
+var pendingPolicyPath = Path.Combine(ServerPaths.ConfigDir, "pending-install-policy.txt");
+if (File.Exists(pendingPolicyPath))
+{
+    try
+    {
+        var rawPolicy = (await File.ReadAllTextAsync(pendingPolicyPath)).Trim();
+        var normalizada = PoliticasAnulacionFiado.Normalizar(rawPolicy);
+        if (normalizada is not null)
+        {
+            await using var connPol = new NpgsqlConnection(connectionString);
+            await connPol.OpenAsync();
+            await using var cmdPol = new NpgsqlCommand("""
+                INSERT INTO public.configuracion_operativa (id, politica_anulacion_fiado_pagado, actualizado_en)
+                VALUES (1, @pol, NOW())
+                ON CONFLICT (id) DO UPDATE SET
+                    politica_anulacion_fiado_pagado = EXCLUDED.politica_anulacion_fiado_pagado,
+                    actualizado_en = NOW();
+                """, connPol);
+            cmdPol.Parameters.AddWithValue("pol", normalizada);
+            await cmdPol.ExecuteNonQueryAsync();
+            Console.WriteLine($"[Instalador] Política de anulación de fiado aplicada: {normalizada}");
+        }
+        File.Delete(pendingPolicyPath);
+    }
+    catch (Exception exPol)
+    {
+        Console.WriteLine($"[Instalador] Aviso: no se pudo aplicar política inicial: {exPol.Message}");
+    }
+}
+
 // Permisos 0600 en el socket Unix apenas arranque Kestrel y limpieza al cerrar
 if (unixSocketPath is not null && !OperatingSystem.IsWindows())
 {

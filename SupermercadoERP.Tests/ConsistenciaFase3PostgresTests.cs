@@ -343,11 +343,16 @@ public class ConsistenciaFase3PostgresTests : IClassFixture<PostgresTestDatabase
             clienteRepo.RegistrarPagoAsync(new RegistrarPagoClienteDto(
                 clienteId, uid, 900m, MedioPagoId: 1, CajaId: cajaId, Descripcion: "Exceso")));
 
-        // Devolución parcial de 1 unidad en efectivo ($1000)
+        // Devolución parcial de 1 unidad ($1000) pidiendo efectivo:
+        // Como la venta aún tiene $800 de deuda impaga en Cta. Cte., primero cancela los $800 de deuda
+        // y solo reintegra $200 en efectivo de la caja.
         var dev1 = await ventaRepo.RegistrarDevolucionAsync(new RegistrarDevolucionDto(
             v2.Id, cajaId, uid, MedioPagoId: 1, Motivo: "Producto dañado",
             Items: [new RegistrarDevolucionItemDto(prodId, 1m)]));
         Assert.Equal(1000m, dev1.TotalReintegrado);
+        Assert.Equal(800m, dev1.MontoDescontadoCuentaCorriente);
+        Assert.Equal(200m, dev1.MontoReintegradoMedio);
+        Assert.Equal(0m, (await clienteRepo.ObtenerPorIdAsync(clienteId))!.SaldoActual);
         Assert.Equal(17m, await LeerStockAsync(prodId));
 
         // Intentar devolver 4 unidades cuando quedan 3 -> rechazado
@@ -361,16 +366,16 @@ public class ConsistenciaFase3PostgresTests : IClassFixture<PostgresTestDatabase
             ventaRepo.AnularVentaAsync(v2.Id, uid, "Intento anular con devoluciones"));
 
         // Arqueo esperado en efectivo:
-        //   Inicial (1000) + Venta2 efectivo (2000) - Devolucion1 efectivo (1000) + Cobro CC efectivo (1200) = 3200
-        //   (Venta1 anulada NO debe sumar nada)
+        //   Inicial (1000) + Venta2 efectivo (2000) - Devolucion1 efectivo neto (200) + Cobro CC efectivo (1200) = 4000
+        //   (Venta1 anulada NO debe sumar nada; los $800 de dev1 redujeron Cta. Cte., no caja)
         var arqueo = await cajaRepo.ObtenerArqueoAsync(cajaId);
         Assert.NotNull(arqueo);
         Assert.Equal(2000m, arqueo!.VentasEfectivo);
-        Assert.Equal(1000m, arqueo.DevolucionesEfectivo);
+        Assert.Equal(200m, arqueo.DevolucionesEfectivo);
         Assert.Equal(1200m, arqueo.CobrosCuentaCorrienteEfectivo);
-        Assert.Equal(3200m, arqueo.MontoEsperadoEfectivo);
+        Assert.Equal(4000m, arqueo.MontoEsperadoEfectivo);
 
-        var cierre = await cajaRepo.CerrarAsync(cajaId, 3200m);
+        var cierre = await cajaRepo.CerrarAsync(cajaId, 4000m);
         Assert.Equal(0m, cierre!.Diferencia);
     }
 

@@ -92,6 +92,22 @@ public class VentasController : ControllerBase
         }
     }
 
+    [HttpGet("por-idempotency-key/{key:guid}")]
+    public async Task<IActionResult> ObtenerPorIdempotencyKey(Guid key)
+    {
+        var venta = await _repository.ObtenerPorIdempotencyKeyAsync(key);
+        if (venta is null)
+            return NotFound(new { existe = false, mensaje = "No existe una venta registrada con esa clave de idempotencia." });
+
+        return Ok(new
+        {
+            id = venta.Id,
+            subtotal = venta.Subtotal,
+            total = venta.Total,
+            vuelto = venta.Vuelto
+        });
+    }
+
     [HttpGet("{id:long}")]
     public async Task<IActionResult> ObtenerPorId(long id)
     {
@@ -112,7 +128,7 @@ public class VentasController : ControllerBase
 
         try
         {
-            var anulada = await _repository.AnularVentaAsync(id, usuarioId.Value, dto?.Motivo);
+            var anulada = await _repository.AnularVentaAsync(id, usuarioId.Value, dto?.Motivo, dto?.CajaId, dto?.ResolucionFiadoPagado);
             if (!anulada)
                 return NotFound(new { mensaje = $"No existe una venta completada con ID {id} (o ya está anulada)." });
 
@@ -129,6 +145,10 @@ public class VentasController : ControllerBase
             }
 
             return NoContent();
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
         }
         catch (InvalidOperationException ex)
         {
@@ -176,9 +196,15 @@ public class VentasController : ControllerBase
                 id = res.Id,
                 ventaId = res.VentaId,
                 totalReintegrado = res.TotalReintegrado,
+                montoDescontadoCuentaCorriente = res.MontoDescontadoCuentaCorriente,
+                montoReintegradoMedio = res.MontoReintegradoMedio,
                 notaCredito = nc,
                 advertenciaFiscal
             });
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { mensaje = ex.Message });
         }
         catch (InvalidOperationException ex)
         {

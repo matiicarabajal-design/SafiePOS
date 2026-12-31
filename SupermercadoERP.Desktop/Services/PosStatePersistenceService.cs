@@ -43,7 +43,10 @@ public record PosEstadoPersistido(
     Guid? VentaIdempotencyKey = null,
     bool CobroPendienteReintento = false,
     List<PagoPosPersistido>? PagosCombinados = null,
-    string MontoRecibidoTexto = ""
+    string MontoRecibidoTexto = "",
+    short? MedioPagoId = null,
+    long? TarjetaId = null,
+    long? ListaPrecioId = null
 );
 
 /// <summary>

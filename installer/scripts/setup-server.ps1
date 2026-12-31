@@ -9,7 +9,9 @@ param(
     [switch]$ConfigureLocalTerminal,
     [int]$LocalSucursalId = 1,
     [int]$LocalNumeroCaja = 1,
-    [string]$LocalTerminalNombre = "Caja 1 (Servidor)"
+    [string]$LocalTerminalNombre = "Caja 1 (Servidor)",
+    [ValidateSet("ELEGIBLE", "SALDO_A_FAVOR", "DEVOLVER_EFECTIVO", "SOLO_DEVOLUCIONES")]
+    [string]$PoliticaAnulacionFiadoPagado = "ELEGIBLE"
 )
 
 $ErrorActionPreference = "Stop"
@@ -259,6 +261,9 @@ $serverConfig = [ordered]@{
 Write-Utf8NoBom $ServerJson ($serverConfig | ConvertTo-Json -Depth 4)
 Restrict-FileAcl $ServerJson
 
+# 4.1 Guardar política operativa elegida en el instalador (la API la aplica al iniciar tras ejecutar migraciones y borra este archivo)
+Write-Utf8NoBom (Join-Path $DataDir "pending-install-policy.txt") $PoliticaAnulacionFiadoPagado
+
 # 5. Registrar servicio de Windows para la API
 $scBinPathArg = '\"' + $ApiExe + '\" --windows-service'
 if (-not (Get-Service -Name $ApiServiceName -ErrorAction SilentlyContinue)) {
@@ -322,6 +327,9 @@ Certificado público (alternativa para instalar en Windows):
 Servicios de Windows configurados:
   - $PgServiceName (PostgreSQL solo en 127.0.0.1:$PgPort, NO expuesto a la red)
   - $ApiServiceName (API HTTPS en puerto $HttpsPort)
+
+Política inicial de anulación de fiados pagados en parte:
+  - $PoliticaAnulacionFiadoPagado (editable por ADMIN en Configuración -> Operación de Piso)
 ============================================================
 "@
 Write-Utf8NoBom $ResumenPath $resumen

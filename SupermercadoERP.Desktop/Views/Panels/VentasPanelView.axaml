@@ -141,6 +141,18 @@
                                                     IsVisible="{Binding PuedeOperarSobreVentaSeleccionada}">
                                                 <StackPanel Spacing="6">
                                                     <TextBlock Text="Anular venta completa" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DangerText}"/>
+                                                    <StackPanel Spacing="2" IsVisible="{Binding MostrarSelectorResolucionFiadoAnulacion}">
+                                                        <TextBlock Text="Si el fiado ya tuvo pagos:" FontSize="10" Foreground="{DynamicResource TextSecondary}"/>
+                                                        <ComboBox ItemsSource="{Binding ResolucionesFiadoAnulacion}"
+                                                                  SelectedItem="{Binding ResolucionFiadoAnulacionSeleccionada}"
+                                                                  HorizontalAlignment="Stretch" FontSize="11">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:PoliticaAnulacionFiadoOpcion">
+                                                                    <TextBlock Text="{Binding Titulo}" TextTrimming="CharacterEllipsis"/>
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                    </StackPanel>
                                                     <TextBox Text="{Binding MotivoAnulacionTexto}" PlaceholderText="Motivo de anulación (obligatorio)" Height="30" FontSize="11" VerticalContentAlignment="Center"/>
                                                     <Button Content="Confirmar Anulación"
                                                             Command="{Binding ConfirmarAnularVentaSeleccionadaCommand}"

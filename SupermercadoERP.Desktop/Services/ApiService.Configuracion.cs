@@ -7,7 +7,8 @@ public record ConfiguracionOperativaDto(
     bool ArqueoCiegoCajero,
     decimal TopeConsumidorFinalSinDni,
     bool FacturarAutomaticoAlCobrar,
-    string? BackupCarpetaExterna = null
+    string? BackupCarpetaExterna = null,
+    string PoliticaAnulacionFiadoPagado = "ELEGIBLE"
 );
 
 public partial class ApiService

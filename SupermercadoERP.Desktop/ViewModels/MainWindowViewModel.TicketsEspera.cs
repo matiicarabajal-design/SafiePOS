@@ -53,7 +53,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(TextoBotonEnEspera));
     }
 
-    private void GuardarEstadoPosLocal()
+    private void GuardarEstadoPosLocal(bool forzarCobroPendiente = false)
     {
         if (_restaurandoEstadoPos || !EstaAutenticado)
             return;
@@ -102,9 +102,12 @@ public partial class MainWindowViewModel
             ClientePosSeleccionado?.Id,
             ticketsPersistidos,
             _ventaIdempotencyKey,
-            HayCobroPendienteReintento,
+            HayCobroPendienteReintento || forzarCobroPendiente,
             pagosPersistidos,
-            MontoRecibidoTexto
+            MontoRecibidoTexto,
+            MedioPagoSeleccionado?.Id,
+            TarjetaPosSeleccionada?.Id,
+            ListaPrecioPosSeleccionada?.Id
         ));
     }
 
@@ -163,6 +166,24 @@ public partial class MainWindowViewModel
                 if (estado.ClienteId.HasValue)
                     ClientePosSeleccionado = ClientesPos.FirstOrDefault(c => c.Id == estado.ClienteId.Value);
 
+                if (estado.ListaPrecioId.HasValue)
+                {
+                    var lp = ListasPrecios.FirstOrDefault(l => l.Id == estado.ListaPrecioId.Value);
+                    if (lp is not null) ListaPrecioPosSeleccionada = lp;
+                }
+
+                if (estado.MedioPagoId.HasValue)
+                {
+                    var mp = MediosPago.FirstOrDefault(m => m.Id == estado.MedioPagoId.Value);
+                    if (mp is not null) MedioPagoSeleccionado = mp;
+                }
+
+                if (estado.TarjetaId.HasValue)
+                {
+                    var tar = TarjetasDelMedioActual.FirstOrDefault(t => t.Id == estado.TarjetaId.Value);
+                    if (tar is not null) TarjetaPosSeleccionada = tar;
+                }
+
                 PagosCombinados.Clear();
                 foreach (var pago in estado.PagosCombinados ?? new List<PagoPosPersistido>())
                 {
@@ -175,9 +196,9 @@ public partial class MainWindowViewModel
                 }
 
                 _ventaIdempotencyKey = estado.VentaIdempotencyKey;
-                HayCobroPendienteReintento = estado.CobroPendienteReintento && _ventaIdempotencyKey.HasValue;
+                HayCobroPendienteReintento = _ventaIdempotencyKey.HasValue;
                 MensajeCobroPendiente = HayCobroPendienteReintento
-                    ? "Se recuperó un cobro interrumpido por corte de conexión o cierre inesperado. Reintentá el cobro para confirmarlo sin duplicar la venta."
+                    ? "Se recuperó un cobro interrumpido por corte de conexión o cierre inesperado. El carrito, descuentos, cliente y pagos permanecen bloqueados hasta reintentar o verificar en el servidor."
                     : string.Empty;
 
                 RecalcularTotal();
@@ -239,6 +260,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void SuspenderVenta()
     {
+        if (!ValidarPosEditable()) return;
         LimpiarMensaje();
         if (Carrito.Count == 0)
         {
@@ -279,6 +301,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void RetomarTicketEnEspera(TicketEnEsperaDto? ticket)
     {
+        if (!ValidarPosEditable()) return;
         if (ticket is null) return;
         LimpiarMensaje();
 
@@ -336,6 +359,7 @@ public partial class MainWindowViewModel
     [RelayCommand]
     private void VaciarCarrito()
     {
+        if (!ValidarPosEditable()) return;
         if (Carrito.Count == 0) return;
 
         SolicitarAutorizacionSupervisor(

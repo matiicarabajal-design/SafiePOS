@@ -138,6 +138,19 @@
                                     </StackPanel>
 
                                     <StackPanel Spacing="4" MaxWidth="520" HorizontalAlignment="Left">
+                                        <TextBlock Text="Anulación de ventas fiadas pagadas en parte" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
+                                        <ComboBox ItemsSource="{Binding PoliticasAnulacionFiado}"
+                                                  SelectedItem="{Binding PoliticaAnulacionFiadoSeleccionada}"
+                                                  HorizontalAlignment="Stretch">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PoliticaAnulacionFiadoOpcion">
+                                                    <TextBlock Text="{Binding Titulo}" TextTrimming="CharacterEllipsis"/>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="4" MaxWidth="520" HorizontalAlignment="Left">
                                         <TextBlock Text="Carpeta externa de copia de backups (pendrive / NAS / Drive sync — opcional)" FontSize="12" Foreground="{DynamicResource TextSecondary}"/>
                                         <TextBox Text="{Binding BackupCarpetaExternaTexto}" PlaceholderText="Ej: /mnt/backup_externo o D:\BackupsSafiePOS" Height="34" VerticalContentAlignment="Center"/>
                                     </StackPanel>

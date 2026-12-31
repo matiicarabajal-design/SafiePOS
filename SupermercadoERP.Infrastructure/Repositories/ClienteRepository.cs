@@ -109,8 +109,11 @@ public class ClienteRepository : IClienteRepository
             cmdSaldo.Parameters.AddWithValue("id", id);
             var saldoObj = await cmdSaldo.ExecuteScalarAsync();
             if (saldoObj is null) return false;
-            if (Convert.ToDecimal(saldoObj) > 0m)
-                throw new InvalidOperationException("No podés desactivar un cliente con saldo pendiente en cuenta corriente.");
+            var saldoActual = Convert.ToDecimal(saldoObj);
+            if (saldoActual > 0m)
+                throw new InvalidOperationException("No podés desactivar un cliente con deuda pendiente en cuenta corriente.");
+            if (saldoActual < 0m)
+                throw new InvalidOperationException("No podés desactivar un cliente que tiene saldo a favor pendiente en cuenta corriente.");
         }
 
         const string sql = """
@@ -150,8 +153,11 @@ public class ClienteRepository : IClienteRepository
             cmdSaldo.Parameters.AddWithValue("id", id);
             var saldoObj = await cmdSaldo.ExecuteScalarAsync();
             if (saldoObj is null) return false;
-            if (Convert.ToDecimal(saldoObj) > 0m)
+            var saldoActual = Convert.ToDecimal(saldoObj);
+            if (saldoActual > 0m)
                 throw new InvalidOperationException("No podés dar de baja un cliente con deuda pendiente.");
+            if (saldoActual < 0m)
+                throw new InvalidOperationException("No podés dar de baja un cliente que tiene saldo a favor pendiente.");
         }
 
         const string sql = """
@@ -372,7 +378,7 @@ public class ClienteRepository : IClienteRepository
             SELECT
                 COUNT(*) FILTER (WHERE activo = true),
                 COUNT(*) FILTER (WHERE saldo_actual > 0),
-                COALESCE(SUM(saldo_actual), 0)
+                COALESCE(SUM(CASE WHEN saldo_actual > 0 THEN saldo_actual ELSE 0 END), 0)
             FROM clientes;
             """;
 

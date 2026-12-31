@@ -68,6 +68,7 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 var
   RolPage: TInputOptionWizardPage;
   ServerNetPage: TInputQueryWizardPage;
+  FiadoPolicyPage: TInputOptionWizardPage;
   CajaConnPage: TInputQueryWizardPage;
   TerminalPage: TInputQueryWizardPage;
 
@@ -116,6 +117,20 @@ begin
   ServerNetPage.Values[0] := '5443';
   ServerNetPage.Values[1] := '5433';
 
+  // 2.1 Política de anulación de ventas fiadas pagadas en parte (solo Servidor)
+  FiadoPolicyPage := CreateInputOptionPage(
+    ServerNetPage.ID,
+    'Anulación de ventas fiadas pagadas en parte',
+    'Elegí cómo resolver lo ya abonado cuando se anula una venta en Cuenta Corriente',
+    'Podés cambiar esta regla más adelante desde Configuración → Operación de Piso (solo ADMIN).',
+    True, False
+  );
+  FiadoPolicyPage.Add('Elegir al anular (Recomendado) — El supervisor decide entre saldo a favor o efectivo');
+  FiadoPolicyPage.Add('Saldo a favor en Cuenta Corriente — Lo pagado queda como crédito del cliente');
+  FiadoPolicyPage.Add('Devolver en efectivo — Cancela la deuda restante y registra egreso en la caja abierta');
+  FiadoPolicyPage.Add('Solo desde Devoluciones — Bloquea anulación directa y redirige a Devoluciones');
+  FiadoPolicyPage.SelectedValueIndex := 0;
+
   // 3. Dirección del Servidor (solo si es Caja)
   CajaConnPage := CreateInputQueryPage(
     wpSelectTasks,
@@ -148,6 +163,8 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
   if PageID = ServerNetPage.ID then
+    Result := not EsInstalacionServidor
+  else if PageID = FiadoPolicyPage.ID then
     Result := not EsInstalacionServidor
   else if PageID = CajaConnPage.ID then
     Result := not EsInstalacionCaja
@@ -210,6 +227,17 @@ begin
   end;
 end;
 
+function ObtenerPoliticaFiadoSeleccionada: String;
+begin
+  case FiadoPolicyPage.SelectedValueIndex of
+    1: Result := 'SALDO_A_FAVOR';
+    2: Result := 'DEVOLVER_EFECTIVO';
+    3: Result := 'SOLO_DEVOLUCIONES';
+  else
+    Result := 'ELEGIBLE';
+  end;
+end;
+
 function GetServerSetupParams(Param: String): String;
 var
   HttpsPort, PgPort, SucursalId, NumeroCaja: Integer;
@@ -242,6 +270,7 @@ begin
     ' -InstallDir "' + ExpandConstant('{app}') + '"' +
     ' -HttpsPort ' + IntToStr(HttpsPort) +
     ' -PgPort ' + IntToStr(PgPort) +
+    ' -PoliticaAnulacionFiadoPagado "' + ObtenerPoliticaFiadoSeleccionada + '"' +
     Extra;
 end;
 

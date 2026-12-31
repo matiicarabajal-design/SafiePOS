@@ -171,7 +171,7 @@
                                 <Button Grid.Column="1" Content="Reintentar cobro"
                                         Command="{Binding ReintentarCobroPendienteCommand}"
                                         Classes="btn-primary" Height="32" Padding="14,0" VerticalAlignment="Center"/>
-                                <Button Grid.Column="2" Content="Descartar aviso"
+                                <Button Grid.Column="2" Content="Verificar y liberar"
                                         Command="{Binding LimpiarCobroPendienteManualCommand}"
                                         Classes="btn-secondary" Height="32" Padding="10,0" VerticalAlignment="Center"/>
                             </Grid>
@@ -277,7 +277,7 @@
                         <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="10">
 
                             <!-- Buscador protagonista -->
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding PuedeEditarPos}">
                                 <TextBox Grid.Column="0"
                                          x:Name="TxtBuscarPos"
                                          Text="{Binding CodigoBarrasInput}"
@@ -367,7 +367,7 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <ScrollViewer IsVisible="{Binding !CarritoEstaVacio}">
+                                    <ScrollViewer IsVisible="{Binding !CarritoEstaVacio}" IsEnabled="{Binding PuedeEditarPos}">
                                         <ItemsControl ItemsSource="{Binding Carrito}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:CartItemViewModel">
@@ -420,7 +420,7 @@
                             </Border>
 
                             <!-- Tira de Ítems Rápidos adaptativa (Claro / Oscuro) -->
-                            <StackPanel Grid.Row="4" Spacing="6" Margin="0,2,0,0">
+                            <StackPanel Grid.Row="4" Spacing="6" Margin="0,2,0,0" IsEnabled="{Binding PuedeEditarPos}">
                                 <TextBlock Text="ACCESOS RÁPIDOS (SIN CÓDIGO)" FontSize="10" FontWeight="Bold" LetterSpacing="0.9" Foreground="{DynamicResource TextMuted}"/>
                                 <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="6">
                                     <Button Content="Panadería" Command="{Binding BuscarItemRapidoCommand}" CommandParameter="Pan" Classes="quick-item" Background="{DynamicResource QuickAmberBg}" BorderBrush="{DynamicResource QuickAmberBorder}" Foreground="{DynamicResource QuickAmberFg}"/>
@@ -453,7 +453,7 @@
                             </Border>
 
                             <!-- Cuerpo scrollable del checkout -->
-                            <ScrollViewer Grid.Row="1">
+                            <ScrollViewer Grid.Row="1" IsEnabled="{Binding PuedeEditarPos}">
                                 <StackPanel Spacing="11" VerticalAlignment="Top">
 
                                     <!-- Cliente + Lista de precios -->
@@ -650,7 +650,7 @@
                                     <TextBlock Text="{Binding TextoAdvertenciaTopeDniArca}"
                                                FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}" TextWrapping="Wrap"/>
                                 </Border>
-                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6" IsEnabled="{Binding PuedeEditarPos}">
                                     <Button Grid.Column="0" Command="{Binding LeerPesoBalanzaEnPosCommand}" Classes="btn-secondary" Height="32" FontSize="11.5" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <PathIcon Data="{StaticResource IconScale}" Width="13" Height="13"/>

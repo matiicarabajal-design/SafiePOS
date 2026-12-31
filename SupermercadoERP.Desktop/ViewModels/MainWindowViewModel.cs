@@ -1541,6 +1541,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private async Task AgregarProductoAsync()
     {
+        if (!ValidarPosEditable()) return;
         LimpiarMensaje();
         var texto = CodigoBarrasInput.Trim();
         if (string.IsNullOrWhiteSpace(texto))
@@ -1605,6 +1606,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SeleccionarSugerenciaPos(ProductoDto? prod)
     {
+        if (!ValidarPosEditable()) return;
         if (prod is null) return;
         LimpiarMensaje();
         AgregarProductoAlCarrito(prod, 1m);
@@ -1612,6 +1614,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private void AgregarProductoAlCarrito(ProductoDto prod, decimal cantidad = 1m)
     {
+        if (!ValidarPosEditable()) return;
         var existente = Carrito.FirstOrDefault(i => i.ProductoId == prod.Id);
         if (existente is not null)
         {
@@ -1639,6 +1642,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void SumarCantidad(CartItemViewModel? item)
     {
+        if (!ValidarPosEditable()) return;
         if (item is null) return;
         item.Cantidad += 1;
         RecalcularTotal();
@@ -1647,6 +1651,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void RestarCantidad(CartItemViewModel? item)
     {
+        if (!ValidarPosEditable()) return;
         if (item is null) return;
         if (item.Cantidad > 1)
         {
@@ -1669,6 +1674,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void QuitarItem(CartItemViewModel? item)
     {
+        if (!ValidarPosEditable()) return;
         if (item is null) return;
         Carrito.Remove(item);
         RecalcularTotal();
@@ -1683,6 +1689,7 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void AgregarPagoParcial()
     {
+        if (!ValidarPosEditable()) return;
         LimpiarMensaje();
         if (TotalVenta <= 0)
         {
@@ -1737,11 +1744,13 @@ public partial class MainWindowViewModel : ViewModelBase
     [RelayCommand]
     private void QuitarPagoParcial(PagoPosItem? pago)
     {
+        if (!ValidarPosEditable()) return;
         if (pago is not null)
             PagosCombinados.Remove(pago);
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PuedeEditarPos))]
     private bool _estaCobrando;
 
     [RelayCommand]
@@ -1914,8 +1923,9 @@ public partial class MainWindowViewModel : ViewModelBase
             ListaPrecioId: ListaPrecioPosSeleccionada is { Id: > 0 } ? ListaPrecioPosSeleccionada.Id : null
         );
 
-        // Persistir clave de idempotencia y pagos ANTES de enviar para no perder ni duplicar la venta si se corta la red/luz
-        GuardarEstadoPosLocal();
+        // Persistir clave de idempotencia y pagos ANTES de enviar (marcando cobro pendiente en disco
+        // por si la app se cierra/corta la luz a mitad del envío, para que al reiniciar arranque bloqueado)
+        GuardarEstadoPosLocal(forzarCobroPendiente: true);
 
         var (ok, data, error, esErrorRed) = await _api.RegistrarVentaConEstadoRedAsync(request);
         if (!ok || data is null)
@@ -1924,12 +1934,18 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 HayCobroPendienteReintento = true;
                 MensajeCobroPendiente =
-                    "Se perdió la conexión durante el cobro. La venta NO se perdió y conserva su clave única (idempotency key) para evitar duplicados. Reintentá cuando vuelva la conexión.";
+                    "Se perdió la conexión durante el cobro. El carrito, descuentos, cliente y pagos quedan bloqueados con su clave única para evitar duplicados. Reintentá cuando vuelva la conexión o verificá en el servidor antes de liberar.";
                 GuardarEstadoPosLocal();
-                MostrarError($"Sin conexión al registrar la venta: {error}. Tu venta está protegida para reintentar sin duplicarse.");
+                MostrarError($"Sin conexión al registrar la venta: {error}. Tu venta está bloqueada y protegida para reintentar sin duplicarse.");
             }
             else
             {
+                if (!HayCobroPendienteReintento)
+                {
+                    // El servidor rechazó explícitamente la venta (error de validación/negocio): liberar clave solo si no venía de un reintento pendiente
+                    _ventaIdempotencyKey = null;
+                    GuardarEstadoPosLocal();
+                }
                 MostrarError($"Error al registrar venta: {error}");
             }
             return;

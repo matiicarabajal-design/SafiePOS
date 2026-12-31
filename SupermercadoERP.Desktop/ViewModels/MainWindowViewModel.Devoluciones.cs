@@ -82,8 +82,23 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     private decimal _totalEstimadoDevolucion;
 
+    public ObservableCollection<PoliticaAnulacionFiadoOpcion> ResolucionesFiadoAnulacion { get; } = new()
+    {
+        new("SALDO_A_FAVOR", "Acreditar lo pagado como saldo a favor en Cta. Cte."),
+        new("DEVOLVER_EFECTIVO", "Devolver lo pagado en efectivo (caja abierta actual)")
+    };
+
+    [ObservableProperty]
+    private PoliticaAnulacionFiadoOpcion _resolucionFiadoAnulacionSeleccionada =
+        new("SALDO_A_FAVOR", "Acreditar lo pagado como saldo a favor en Cta. Cte.");
+
     public bool PuedeOperarSobreVentaSeleccionada =>
         PuedeGestionOperativa && VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "COMPLETADA";
+
+    public bool MostrarSelectorResolucionFiadoAnulacion =>
+        PuedeOperarSobreVentaSeleccionada
+        && string.Equals(PoliticaAnulacionFiadoSeleccionada?.Codigo, "ELEGIBLE", StringComparison.OrdinalIgnoreCase)
+        && VentaSeleccionadaDetalle!.Pagos.Any(p => p.MedioPagoId == 6);
 
     public bool VentaSeleccionadaEstaAnulada =>
         VentaSeleccionadaDetalle is not null && VentaSeleccionadaDetalle.Estado == "ANULADA";
@@ -100,6 +115,7 @@ public partial class MainWindowViewModel
         MedioPagoDevolucionSeleccionado ??= MediosPago.FirstOrDefault();
 
         OnPropertyChanged(nameof(PuedeOperarSobreVentaSeleccionada));
+        OnPropertyChanged(nameof(MostrarSelectorResolucionFiadoAnulacion));
         OnPropertyChanged(nameof(VentaSeleccionadaEstaAnulada));
 
         if (detalle is null)
@@ -155,7 +171,13 @@ public partial class MainWindowViewModel
         }
 
         var ventaId = VentaSeleccionadaDetalle.Id;
-        var (ok, error) = await _api.AnularVentaAsync(ventaId, motivo);
+        long? cajaId = (HayCajaAbierta && !CajaPerteneceAOtroUsuario && CajaActual is not null)
+            ? CajaActual.Id
+            : null;
+        var resolucion = MostrarSelectorResolucionFiadoAnulacion
+            ? ResolucionFiadoAnulacionSeleccionada?.Codigo
+            : null;
+        var (ok, error) = await _api.AnularVentaAsync(ventaId, motivo, cajaId, resolucion);
         if (!ok)
         {
             MensajeVentas = $"No se pudo anular venta #{ventaId}: {error}";
@@ -229,6 +251,17 @@ public partial class MainWindowViewModel
         await CargarVentasRecientesAsync();
         VentaSeleccionadaDetalle = await _api.ObtenerVentaPorIdAsync(ventaId);
         await CargarDevolucionesDeVentaAsync(VentaSeleccionadaDetalle);
-        MensajeVentas = $"Devolución #{data.Id} registrada: ${data.TotalReintegrado:N2} reintegrados y stock actualizado.";
+        if (data.MontoDescontadoCuentaCorriente > 0m && data.MontoReintegradoMedio > 0m)
+        {
+            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente y ${data.MontoReintegradoMedio:N2} reintegrados.";
+        }
+        else if (data.MontoDescontadoCuentaCorriente > 0m)
+        {
+            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.MontoDescontadoCuentaCorriente:N2} descontados de Cuenta Corriente (sin salida de efectivo).";
+        }
+        else
+        {
+            MensajeVentas = $"Devolución #{data.Id} registrada: ${data.TotalReintegrado:N2} reintegrados y stock actualizado.";
+        }
     }
 }
