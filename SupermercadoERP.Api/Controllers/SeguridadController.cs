@@ -143,7 +143,7 @@ public class SeguridadController : ControllerBase
         if (pin.Length < 4 || pin.Length > 10 || !pin.All(char.IsDigit))
             return BadRequest(new { mensaje = "El PIN debe tener entre 4 y 10 dígitos numéricos." });
 
-        var supervisores = await _repository.ObtenerSupervisoresConPinAsync();
+        var supervisores = await _repository.ObtenerSupervisoresConPinAsync(incluirInactivos: true);
         foreach (var otro in supervisores)
         {
             if (otro.Id == targetUsuarioId) continue;

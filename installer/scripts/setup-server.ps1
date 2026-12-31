@@ -82,6 +82,8 @@ Write-Host "==> Preparando directorios en $DataDir..."
 New-Item -ItemType Directory -Force -Path $DataDir, $CertsDir, $BackupsDir, $LogsDir | Out-Null
 try { Start-Transcript -Path (Join-Path $LogsDir "setup-server.log") -Append | Out-Null } catch { }
 
+try {
+
 # 1. Detener servicios si ya existían (actualización in-place)
 foreach ($svcName in @($ApiServiceName, $PgServiceName)) {
     $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
@@ -325,4 +327,6 @@ Servicios de Windows configurados:
 Write-Utf8NoBom $ResumenPath $resumen
 
 Write-Host "==> Servidor SafiePOS listo. Datos guardados en: $ResumenPath"
-try { Stop-Transcript | Out-Null } catch { }
+} finally {
+    try { Stop-Transcript | Out-Null } catch { }
+}

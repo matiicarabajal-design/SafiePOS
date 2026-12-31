@@ -149,10 +149,14 @@ public class AuthRepository : IAuthRepository
             return false;
 
         var rolId = Convert.ToInt64(rolIdObj);
+        var rolNorm = rol.Trim().ToUpperInvariant();
+        var puedeTenerPin = rolNorm is "ADMIN" or "SUPERVISOR";
 
         const string sql = """
                            UPDATE usuarios
-                           SET rol_id = @rol_id, activo = @activo
+                           SET rol_id = @rol_id,
+                               activo = @activo,
+                               pin_supervisor_hash = CASE WHEN @puede_tener_pin THEN pin_supervisor_hash ELSE NULL END
                            WHERE id = @id;
                            """;
 
@@ -160,6 +164,7 @@ public class AuthRepository : IAuthRepository
         cmd.Parameters.AddWithValue("id", usuarioId);
         cmd.Parameters.AddWithValue("rol_id", rolId);
         cmd.Parameters.AddWithValue("activo", activo);
+        cmd.Parameters.AddWithValue("puede_tener_pin", puedeTenerPin);
 
         return await cmd.ExecuteNonQueryAsync() > 0;
     }

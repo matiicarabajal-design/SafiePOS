@@ -44,6 +44,8 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PuedeGestionOperativa))]
+    [NotifyPropertyChangedFor(nameof(TituloPanelMantenimiento))]
+    [NotifyPropertyChangedFor(nameof(SubtituloPanelMantenimiento))]
     private bool _esAdmin;
 
     [ObservableProperty]
@@ -707,6 +709,7 @@ public partial class MainWindowViewModel : ViewModelBase
                 return;
             }
 
+            var pinGuardado = false;
             if (UsrPuedeTenerPin && !string.IsNullOrEmpty(pinIngresado) && id.HasValue)
             {
                 var (okPin, msgPin) = await _api.ConfigurarPinSupervisorParaUsuarioAsync(id.Value, pinIngresado);
@@ -716,11 +719,12 @@ public partial class MainWindowViewModel : ViewModelBase
                     MensajeUsuario = $"Usuario #{id} creado, pero error al asignar PIN: {msgPin}";
                     return;
                 }
+                pinGuardado = true;
             }
 
             await CargarUsuariosAsync();
             LimpiarFormUsuario();
-            MensajeUsuario = !string.IsNullOrEmpty(pinIngresado) && UsrPuedeTenerPin
+            MensajeUsuario = pinGuardado
                 ? $"Usuario #{id} creado con PIN de supervisor asignado."
                 : $"Usuario #{id} creado correctamente.";
         }
@@ -754,6 +758,7 @@ public partial class MainWindowViewModel : ViewModelBase
                 }
             }
 
+            var pinGuardado = false;
             if (UsrPuedeTenerPin && !string.IsNullOrEmpty(pinIngresado))
             {
                 var (okPin, msgPin) = await _api.ConfigurarPinSupervisorParaUsuarioAsync(id, pinIngresado);
@@ -763,11 +768,12 @@ public partial class MainWindowViewModel : ViewModelBase
                     await CargarUsuariosAsync();
                     return;
                 }
+                pinGuardado = true;
             }
 
             await CargarUsuariosAsync();
             LimpiarFormUsuario();
-            MensajeUsuario = !string.IsNullOrEmpty(pinIngresado)
+            MensajeUsuario = pinGuardado
                 ? $"Usuario #{id} actualizado con nuevo PIN de supervisor."
                 : $"Usuario #{id} actualizado correctamente.";
         }

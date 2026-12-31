@@ -112,6 +112,8 @@ public partial class MainWindowViewModel
             return;
         }
 
+        MostrarToast("Autorización aprobada", mensaje, ToastTipo.Exito);
+
         var accion = _accionPendienteSupervisor;
         MostrarModalPinSupervisor = false;
         PinAutorizacionTexto = string.Empty;

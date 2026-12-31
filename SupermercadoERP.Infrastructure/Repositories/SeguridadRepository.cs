@@ -22,7 +22,7 @@ public class SeguridadRepository : ISeguridadRepository
         await cmd.ExecuteNonQueryAsync();
     }
 
-    public async Task<List<SupervisorPinCandidateDto>> ObtenerSupervisoresConPinAsync()
+    public async Task<List<SupervisorPinCandidateDto>> ObtenerSupervisoresConPinAsync(bool incluirInactivos = false)
     {
         var lista = new List<SupervisorPinCandidateDto>();
         await using var conn = await _dataSource.OpenConnectionAsync();
@@ -30,10 +30,12 @@ public class SeguridadRepository : ISeguridadRepository
             SELECT u.id, u.username, u.pin_supervisor_hash
             FROM public.usuarios u
             INNER JOIN public.roles r ON r.id = u.rol_id
-            WHERE u.activo = TRUE
+            WHERE (@incluirInactivos OR u.activo = TRUE)
               AND UPPER(r.nombre) IN ('ADMIN', 'SUPERVISOR')
-              AND u.pin_supervisor_hash IS NOT NULL;
+              AND u.pin_supervisor_hash IS NOT NULL
+            ORDER BY u.id;
             """, conn);
+        cmd.Parameters.AddWithValue("incluirInactivos", incluirInactivos);
 
         await using var r = await cmd.ExecuteReaderAsync();
         while (await r.ReadAsync())

@@ -344,4 +344,60 @@ public class MulticajaFase2PostgresTests : IClassFixture<PostgresTestDatabase>
         Assert.Equal("192.168.1.44", evFail.Ip);
         Assert.Contains("Anulación de ítem", evFail.Detalle);
     }
+
+    [Fact]
+    public async Task PinSupervisor_InactivoBloqueaDuplicado_YDegradarACajeroLimpiaPin()
+    {
+        var auth = new AuthRepository(_db.ConnectionString);
+        var suffix = Guid.NewGuid().ToString("N")[..6];
+        var pwdHash = BCrypt.Net.BCrypt.HashPassword("ClaveSegura1", workFactor: 4);
+
+        var sup1Id = (await auth.CrearUsuarioAsync($"supA_{suffix}", pwdHash, "SUPERVISOR", debeCambiarPassword: false))!.Value;
+        var sup2Id = (await auth.CrearUsuarioAsync($"supB_{suffix}", pwdHash, "SUPERVISOR", debeCambiarPassword: false))!.Value;
+        var cajeroId = (await auth.CrearUsuarioAsync($"cajB_{suffix}", pwdHash, "CAJERO", debeCambiarPassword: false))!.Value;
+
+        await using var dataSource = NpgsqlDataSource.Create(_db.ConnectionString);
+        var segRepo = new SeguridadRepository(dataSource);
+        var cfg = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = _db.ConnectionString })
+            .Build();
+        var audSvc = new AuditoriaService(cfg);
+        var tokenSvc = new SupervisorTokenService();
+
+        SeguridadController CrearController(long uid, string uname, string rol)
+        {
+            var ctrl = new SeguridadController(segRepo, audSvc, tokenSvc);
+            var identity = new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, uid.ToString()),
+                new Claim(ClaimTypes.Name, uname),
+                new Claim(ClaimTypes.Role, rol)
+            ], "Test");
+            var httpCtx = new DefaultHttpContext { User = new ClaimsPrincipal(identity) };
+            httpCtx.Connection.RemoteIpAddress = IPAddress.Parse("192.168.1.50");
+            ctrl.ControllerContext = new ControllerContext { HttpContext = httpCtx };
+            return ctrl;
+        }
+
+        var ctrlSup1 = CrearController(sup1Id, $"supA_{suffix}", "SUPERVISOR");
+        var ctrlSup2 = CrearController(sup2Id, $"supB_{suffix}", "SUPERVISOR");
+        var ctrlCajero = CrearController(cajeroId, $"cajB_{suffix}", "CAJERO");
+
+        // sup1 configura PIN único
+        Assert.IsType<OkObjectResult>(await ctrlSup1.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("5678")));
+
+        // Desactivar sup1: ya NO puede autorizar, pero su PIN sigue reservado para evitar colisión al reactivar
+        Assert.True(await auth.ActualizarUsuarioAsync(sup1Id, "SUPERVISOR", activo: false));
+        Assert.IsType<UnauthorizedObjectResult>(await ctrlCajero.AutorizarSupervisor(
+            new SeguridadController.ValidarPinRequest("5678", "Descuento", "Caja 2", 2, 10)));
+        Assert.IsType<ConflictObjectResult>(await ctrlSup2.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("5678")));
+
+        // Degradar sup1 a CAJERO: limpia pin_supervisor_hash y libera el PIN
+        Assert.True(await auth.ActualizarUsuarioAsync(sup1Id, "CAJERO", activo: true));
+        var lista = await auth.ObtenerUsuariosAsync();
+        Assert.False(lista.Single(u => u.Id == sup1Id).TienePinSupervisor);
+
+        // Ahora sup2 sí puede tomar ese PIN
+        Assert.IsType<OkObjectResult>(await ctrlSup2.ConfigurarPin(new SeguridadController.ConfigurarPinRequest("5678")));
+    }
 }

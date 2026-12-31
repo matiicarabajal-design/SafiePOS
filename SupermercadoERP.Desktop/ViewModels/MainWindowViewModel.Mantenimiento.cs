@@ -17,6 +17,14 @@ public partial class MainWindowViewModel
     [ObservableProperty]
     private int _mantenimientoTabSeleccionado;
 
+    public string TituloPanelMantenimiento => EsAdmin
+        ? "Configuración, Backups y Diagnóstico"
+        : "Mi PIN Personal de Supervisor";
+
+    public string SubtituloPanelMantenimiento => EsAdmin
+        ? "Respaldos, terminal de impresión, balanza, Mercado Pago y parámetros del local"
+        : "Configurá tu PIN numérico único para autorizar operaciones sensibles en caja";
+
     [ObservableProperty]
     private string _carpetaBackupsTexto = "-";
 

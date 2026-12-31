@@ -17,8 +17,8 @@
                             <PathIcon Data="{StaticResource IconSettings}" Width="18" Height="18" Foreground="{DynamicResource InfoText}"/>
                         </Border>
                         <StackPanel Spacing="2" VerticalAlignment="Center">
-                            <TextBlock Text="Configuración, Backups y Diagnóstico" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
-                            <TextBlock Text="Respaldos, terminal de impresión, balanza, Mercado Pago y parámetros del local" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                            <TextBlock Text="{Binding TituloPanelMantenimiento}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="{Binding SubtituloPanelMantenimiento}" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
                         </StackPanel>
                     </StackPanel>
                     <Button Grid.Column="1" Content="✕" Command="{Binding CerrarPanelMantenimientoCommand}" Classes="btn-close"/>
