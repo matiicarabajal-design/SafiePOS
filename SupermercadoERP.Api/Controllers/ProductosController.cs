@@ -4,6 +4,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SupermercadoERP.Api.Services;
 using SupermercadoERP.Application.Productos;
 
 namespace SupermercadoERP.Api.Controllers;
@@ -15,11 +16,16 @@ public class ProductosController : ControllerBase
 {
     private readonly IProductoRepository _repository;
     private readonly ICodigoAlternativoRepository _codigosAlt;
+    private readonly AuditoriaService? _auditoria;
 
-    public ProductosController(IProductoRepository repository, ICodigoAlternativoRepository codigosAlt)
+    public ProductosController(
+        IProductoRepository repository,
+        ICodigoAlternativoRepository codigosAlt,
+        AuditoriaService? auditoria = null)
     {
         _repository = repository;
         _codigosAlt = codigosAlt;
+        _auditoria = auditoria;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -111,9 +117,24 @@ public class ProductosController : ControllerBase
         if (dto.StockMinimo < 0)
             return BadRequest("El stock mínimo no puede ser negativo.");
 
+        var anterior = await _repository.ObtenerPorIdAsync(id);
         var actualizado = await _repository.ActualizarAsync(id, dto);
         if (!actualizado)
             return NotFound(new { mensaje = $"No existe un producto con ID {id}." });
+
+        if (_auditoria is not null && anterior is not null && dto.PrecioVenta < anterior.PrecioVenta)
+        {
+            var uid = ObtenerUsuarioIdDesdeToken();
+            var uname = User.Identity?.Name ?? "SUPERVISOR";
+            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var pctBaja = anterior.PrecioVenta > 0m
+                ? ((anterior.PrecioVenta - dto.PrecioVenta) / anterior.PrecioVenta) * 100m
+                : 0m;
+            await _auditoria.RegistrarAsync(
+                uid, uname, "BAJA_PRECIO_PRODUCTO", "PRODUCTOS", id.ToString(),
+                detalle: $"'{uname}' bajó precio de '{anterior.Descripcion}' de ${anterior.PrecioVenta:N2} a ${dto.PrecioVenta:N2} (-{pctBaja:0.#}%)",
+                ipOrigen: ip);
+        }
 
         return NoContent();
     }
@@ -139,6 +160,17 @@ public class ProductosController : ControllerBase
         var eliminado = await _repository.EliminarAsync(id);
         if (!eliminado)
             return NotFound(new { mensaje = $"No existe un producto con ID {id}." });
+
+        if (_auditoria is not null)
+        {
+            var uid = ObtenerUsuarioIdDesdeToken();
+            var uname = User.Identity?.Name ?? "SUPERVISOR";
+            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+            await _auditoria.RegistrarAsync(
+                uid, uname, "BAJA_PRODUCTO", "PRODUCTOS", id.ToString(),
+                detalle: $"'{uname}' desactivó Producto #{id}",
+                ipOrigen: ip);
+        }
 
         return NoContent();
     }

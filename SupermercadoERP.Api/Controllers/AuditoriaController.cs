@@ -56,9 +56,12 @@ public class AuditoriaController : ControllerBase
 
     [HttpGet]
     [Authorize(Roles = "ADMIN")]
-    public async Task<IActionResult> Listar([FromQuery] int limite = 100, [FromQuery] string? accion = null)
+    public async Task<IActionResult> Listar(
+        [FromQuery] int limite = 100,
+        [FromQuery] string? accion = null,
+        [FromQuery] string? buscar = null)
     {
-        var lista = await _repository.ListarAsync(limite, accion);
+        var lista = await _repository.ListarAsync(limite, accion, buscar);
         return Ok(lista);
     }
 }

@@ -88,11 +88,12 @@
                                     </StackPanel>
                                 </Button>
 
-                                <!-- Alerta de vencimientos (solo si hay) -->
-                                <Button Command="{Binding AbrirPanelStockCommand}"
+                                <!-- Alerta de vencimientos (solo si hay) -> abre directo Vencimientos / Lotes -->
+                                <Button Command="{Binding AbrirLotesEnAlertaDesdeDashboardCommand}"
                                         IsVisible="{Binding HayAlertaVencimientos}"
                                         Background="{DynamicResource WarnBg}" BorderBrush="{DynamicResource WarnBorder}" BorderThickness="1"
-                                        CornerRadius="999" Padding="10,5">
+                                        CornerRadius="999" Padding="10,5"
+                                        ToolTip.Tip="Clic para ver exactamente qué lotes están vencidos o por vencer">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Data="{StaticResource IconAlert}" Width="12" Height="12" Foreground="{DynamicResource WarnText}"/>
                                         <TextBlock Text="{Binding TextoAlertaVencimientos}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource WarnText}"/>
@@ -260,6 +261,7 @@
                                             <MenuItem Header="Compras y Proveedores" Command="{Binding AbrirPanelComprasCommand}"/>
                                             <Separator IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="{Binding TextoBotonReportes}" Command="{Binding AbrirPanelReportesCommand}" IsVisible="{Binding EsAdmin}"/>
+                                            <MenuItem Header="Auditoría y Antifraude" Command="{Binding AbrirPanelAuditoriaCommand}" CommandParameter="ANTIFRAUDE" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Usuarios y Roles" Command="{Binding AbrirPanelUsuariosCommand}" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Facturación ARCA / AFIP" Command="{Binding AbrirPanelFiscalCommand}" IsVisible="{Binding EsAdmin}"/>
                                             <MenuItem Header="Tarjetas y Promociones" Command="{Binding AbrirPanelTarjetasCommand}" IsVisible="{Binding EsAdmin}"/>
@@ -873,6 +875,9 @@
 
             <!-- Panel Admin: Tarjetas, Promociones y Resumen por Tarjeta -->
             <panels:TarjetasPanelView/>
+
+            <!-- Panel Admin: Auditoría y Control Antifraude -->
+            <panels:AuditoriaPanelView/>
 
             <!-- Panel Centro de Guías Interactivas -->
             <panels:GuiaPanelView/>

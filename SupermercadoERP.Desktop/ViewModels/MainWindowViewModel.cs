@@ -510,6 +510,7 @@ public partial class MainWindowViewModel : ViewModelBase
         MostrarPanelFiscal = false;
         MostrarPanelMantenimiento = false;
         MostrarPanelDashboard = false;
+        MostrarPanelAuditoria = false;
         MostrarPanelGuia = false;
     }
 

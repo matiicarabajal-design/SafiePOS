@@ -15,12 +15,18 @@ public class VentasController : ControllerBase
     private readonly IVentaRepository _repository;
     private readonly AfipService _afip;
     private readonly SupervisorTokenService _supervisorTokens;
+    private readonly AuditoriaService? _auditoria;
 
-    public VentasController(IVentaRepository repository, AfipService afip, SupervisorTokenService supervisorTokens)
+    public VentasController(
+        IVentaRepository repository,
+        AfipService afip,
+        SupervisorTokenService supervisorTokens,
+        AuditoriaService? auditoria = null)
     {
         _repository = repository;
         _afip = afip;
         _supervisorTokens = supervisorTokens;
+        _auditoria = auditoria;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -61,19 +67,43 @@ public class VentasController : ControllerBase
         if (montoFiado > 0 && (!dto.ClienteId.HasValue || dto.ClienteId <= 0))
             return BadRequest(new { mensaje = "Seleccioná un cliente para registrar una venta en Cuenta Corriente." });
 
+        string? supervisorAutorizo = null;
         var esSupervisorOAdmin = User.IsInRole("ADMIN") || User.IsInRole("SUPERVISOR");
         Func<bool>? autorizarDescuentoAlto = esSupervisorOAdmin
             ? null
             : () =>
             {
                 var supToken = Request.Headers["X-Supervisor-Token"].FirstOrDefault();
-                return _supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out _);
+                return _supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out supervisorAutorizo);
             };
 
         var dtoConUsuario = dto with { UsuarioId = usuarioId.Value };
         try
         {
             var resultado = await _repository.RegistrarVentaAsync(dtoConUsuario, autorizarDescuentoAlto);
+
+            // Antifraude: registrar si la venta aplicó un descuento significativo (> 10%)
+            if (_auditoria is not null)
+            {
+                var descItems = dto.Items.Sum(i => i.Descuento);
+                var descTotal = dto.Descuento + descItems;
+                var brutoEstimado = resultado.Total + descTotal;
+                var pctTotal = brutoEstimado > 0m ? (descTotal / brutoEstimado) * 100m : 0m;
+                if (pctTotal > 10m)
+                {
+                    var uname = User.Identity?.Name ?? "POS";
+                    var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                    var autorizoTxt = !string.IsNullOrWhiteSpace(supervisorAutorizo)
+                        ? $" | Autorizado por supervisor '{supervisorAutorizo}'"
+                        : (esSupervisorOAdmin ? $" | Aplicado directamente por {uname}" : "");
+                    await _auditoria.RegistrarAsync(
+                        usuarioId, uname, "DESCUENTO_ALTO_VENTA", "VENTAS", resultado.Id.ToString(),
+                        detalle: $"Venta #{resultado.Id} con descuento ${descTotal:N2} ({pctTotal:0.#}%) sobre ${brutoEstimado:N2} -> Total ${resultado.Total:N2}{autorizoTxt}",
+                        terminalNombre: $"Caja ID #{dto.CajaId}",
+                        ipOrigen: ip);
+                }
+            }
+
             return StatusCode(StatusCodes.Status201Created, new
             {
                 id = resultado.Id,
@@ -132,6 +162,18 @@ public class VentasController : ControllerBase
             if (!anulada)
                 return NotFound(new { mensaje = $"No existe una venta completada con ID {id} (o ya está anulada)." });
 
+            if (_auditoria is not null)
+            {
+                var uname = User.Identity?.Name ?? "SUPERVISOR";
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                var resTxt = string.IsNullOrWhiteSpace(dto?.ResolucionFiadoPagado) ? "" : $" | Fiado: {dto.ResolucionFiadoPagado}";
+                await _auditoria.RegistrarAsync(
+                    usuarioId, uname, "ANULAR_VENTA", "VENTAS", id.ToString(),
+                    detalle: $"'{uname}' anuló Venta #{id} | Motivo: {dto?.Motivo ?? "(sin motivo)"}{resTxt}",
+                    terminalNombre: dto?.CajaId.HasValue == true ? $"Caja ID #{dto.CajaId.Value}" : null,
+                    ipOrigen: ip);
+            }
+
             try
             {
                 var nc = await _afip.EmitirNotaCreditoSiCorrespondeAsync(id, null, HttpContext.RequestAborted);
@@ -175,6 +217,17 @@ public class VentasController : ControllerBase
         try
         {
             var res = await _repository.RegistrarDevolucionAsync(dtoFinal);
+
+            if (_auditoria is not null)
+            {
+                var uname = User.Identity?.Name ?? "SUPERVISOR";
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                await _auditoria.RegistrarAsync(
+                    usuarioId, uname, "DEVOLUCION_VENTA", "VENTAS", id.ToString(),
+                    detalle: $"'{uname}' registró devolución #{res.Id} sobre Venta #{id} por ${res.TotalReintegrado:N2} (Cta.Cte.: ${res.MontoDescontadoCuentaCorriente:N2}, Medio: ${res.MontoReintegradoMedio:N2}) | Motivo: {dto.Motivo}",
+                    terminalNombre: dto.CajaId.HasValue ? $"Caja ID #{dto.CajaId.Value}" : null,
+                    ipOrigen: ip);
+            }
             ResultadoComprobanteFiscal? nc = null;
             string? advertenciaFiscal = null;
 

@@ -366,9 +366,17 @@ public partial class MainWindowViewModel
             $"Vaciar carrito completo ({Carrito.Count} ítem(s), total $ {TotalVenta:N2})",
             () =>
             {
+                var cantItems = Carrito.Count;
+                var totalVaciado = TotalVenta;
                 Carrito.Clear();
                 RecalcularTotal();
                 GuardarEstadoPosLocal();
+                _ = _api.RegistrarAuditoriaSilenciosaAsync(
+                    "VACIAR_CARRITO",
+                    "POS_CARRITO",
+                    CajaActual?.Id.ToString(),
+                    $"Vació carrito completo ({cantItems} ítem(s), total ${totalVaciado:N2})",
+                    _terminal.Nombre);
                 MostrarToast("Carrito vaciado", "Se limpió el ticket actual.", ToastTipo.Advertencia);
                 return Task.CompletedTask;
             });

@@ -123,7 +123,27 @@ Mecanismo general:
 ================================================================================
 PENDIENTES DE INCORPORAR A LA VISITA GUIADA
 ================================================================================
-(Sin pendientes al 2026-12-30 — v1.0 sincronizada con el sistema actual.)
+- [2026-12-30] Rol: ADMIN (y SUPERVISOR en alerta superior de vencimientos)
+  Qué cambió:
+  1) En el Dashboard Ejecutivo (`DashboardPanelView`), las tarjetas `LOTES EN ALERTA`,
+     `STOCK BAJO` y `VENTAS DE HOY` ahora son clickeables y redirigen directo a la
+     pestaña exacta (`Productos -> Vencimientos / Lotes`, `Reportes -> Faltantes y
+     Reposición`, `Ventas`). El badge superior de alertas de vencimientos también
+     redirige directo a `Vencimientos / Lotes`.
+  2) En el Dashboard, la tarjeta `CONTROL ANTIFRAUDE (HOY)` ahora muestra chips
+     clickeables por categoría (`PIN fallido`, `Dif. arqueo`, `Anulaciones`,
+     `Devoluciones`, `Ítems quitados`, `Carritos vaciados`, `Cajón manual`,
+     `Egresos caja`, `PIN autorizado`, `Desc. >10%`, `Bajas precio`,
+     `Stock - / Merma`, `Crédito Cta.Cte.`, `Logins fallidos`) y un botón
+     `Ver auditoría ->`.
+  3) Se creó la nueva ventana `AuditoriaPanelView` (`Más ▾ -> Auditoría y Antifraude`
+     o desde cualquier chip del Dashboard) con filtro por operación y búsqueda libre
+     mostrando quién ejecutó o autorizó cada operación sospechosa, caja/IP y motivo.
+  Qué actualizar en la visita guiada:
+  - En el paso `admin_1_dashboard`, mencionar que las tarjetas de Lotes, Stock Bajo y
+    cada alerta de Control Antifraude son clickeables para ir directo al detalle.
+  - Evaluar mencionar `Más ▾ -> Auditoría y Antifraude` en `admin_1_dashboard` o
+    `admin_6_ventas`.
 
 ================================================================================
 HISTORIAL YA INCORPORADO EN LA VISITA GUIADA

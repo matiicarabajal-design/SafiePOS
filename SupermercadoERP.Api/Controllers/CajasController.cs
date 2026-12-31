@@ -18,15 +18,18 @@ public class CajasController : ControllerBase
     private readonly ICajaRepository _repository;
     private readonly SupervisorTokenService _supervisorTokens;
     private readonly IConfiguracionOperativaRepository _configOperativa;
+    private readonly AuditoriaService? _auditoria;
 
     public CajasController(
         ICajaRepository repository,
         SupervisorTokenService supervisorTokens,
-        IConfiguracionOperativaRepository configOperativa)
+        IConfiguracionOperativaRepository configOperativa,
+        AuditoriaService? auditoria = null)
     {
         _repository = repository;
         _supervisorTokens = supervisorTokens;
         _configOperativa = configOperativa;
+        _auditoria = auditoria;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -140,6 +143,18 @@ public class CajasController : ControllerBase
         if (resultado is null)
             return NotFound(new { mensaje = $"No existe una caja abierta con ID {id}." });
 
+        if (_auditoria is not null && resultado.Diferencia != 0m)
+        {
+            var uname = User.Identity?.Name ?? "CAJERO";
+            var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var tipoDif = resultado.Diferencia < 0m ? "FALTANTE" : "SOBRANTE";
+            await _auditoria.RegistrarAsync(
+                usuarioId, uname, "DIFERENCIA_ARQUEO_CAJA", "CAJAS", id.ToString(),
+                detalle: $"{tipoDif} de ${Math.Abs(resultado.Diferencia):N2} al cerrar Caja #{caja.NumeroCaja} (ID #{id}) | Esperado: ${resultado.MontoEsperado:N2}, Declarado: ${resultado.MontoCierre:N2}",
+                terminalNombre: $"Caja #{caja.NumeroCaja}",
+                ipOrigen: ip);
+        }
+
         return Ok(resultado);
     }
 
@@ -241,10 +256,11 @@ public class CajasController : ControllerBase
                 mensaje = "Solo el cajero de esta caja o un ADMIN/SUPERVISOR puede registrar movimientos."
             });
 
+        string? supervisorAutorizo = null;
         if (tipo == "EGRESO" && !esAdmin && !esSupervisor)
         {
             var supToken = Request.Headers["X-Supervisor-Token"].FirstOrDefault();
-            if (!_supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out _))
+            if (!_supervisorTokens.ValidarYConsumir(supToken, usuarioId.Value, out supervisorAutorizo))
                 return StatusCode(StatusCodes.Status403Forbidden, new
                 {
                     mensaje = "Los egresos de caja requieren autorización de supervisor."
@@ -261,6 +277,21 @@ public class CajasController : ControllerBase
                 dto.Monto,
                 descripcion
             ));
+
+            if (_auditoria is not null && tipo == "EGRESO")
+            {
+                var uname = User.Identity?.Name ?? "USUARIO";
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                var supTxt = !string.IsNullOrWhiteSpace(supervisorAutorizo)
+                    ? $" | Autorizado por supervisor '{supervisorAutorizo}'"
+                    : "";
+                await _auditoria.RegistrarAsync(
+                    usuarioId, uname, "EGRESO_CAJA_MANUAL", "CAJAS", id.ToString(),
+                    detalle: $"Egreso manual ({categoria}) de ${dto.Monto:N2} en Caja #{caja.NumeroCaja} por '{uname}'{supTxt} | Motivo: {descripcion}",
+                    terminalNombre: $"Caja #{caja.NumeroCaja}",
+                    ipOrigen: ip);
+            }
+
             return StatusCode(StatusCodes.Status201Created, new { id = movId });
         }
         catch (InvalidOperationException ex)

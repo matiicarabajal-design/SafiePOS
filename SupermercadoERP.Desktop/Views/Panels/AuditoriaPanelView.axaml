@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SupermercadoERP.Desktop.ViewModels"
+             xmlns:svc="using:SupermercadoERP.Desktop.Services"
+             x:Class="SupermercadoERP.Desktop.Views.Panels.AuditoriaPanelView"
+             x:DataType="vm:MainWindowViewModel">
+    <Border Grid.ColumnSpan="2"
+            IsVisible="{Binding MostrarPanelAuditoria}"
+            Background="{DynamicResource ModalOverlayBg}"
+            ZIndex="65">
+        <Border Width="1140" Height="660" Padding="24"
+                Classes="modal-card"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+                <!-- Encabezado -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <Border Classes="modal-icon modal-icon-danger">
+                            <PathIcon Data="{StaticResource IconShield}" Width="18" Height="18" Foreground="{DynamicResource DangerText}"/>
+                        </Border>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="Auditoría y Control Antifraude" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}"/>
+                            <TextBlock Text="Registro inmutable: quién ejecutó o autorizó cada operación sensible, en qué caja/IP y por qué motivo" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="✕" Command="{Binding CerrarPanelAuditoriaCommand}" Classes="btn-close"/>
+                </Grid>
+
+                <!-- Filtros -->
+                <Grid Grid.Row="1" ColumnDefinitions="290,*,Auto" ColumnSpacing="10">
+                    <ComboBox Grid.Column="0"
+                              ItemsSource="{Binding FiltrosAuditoria}"
+                              SelectedItem="{Binding FiltroAuditoriaSeleccionado}"
+                              HorizontalAlignment="Stretch" Height="36">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FiltroAuditoriaOpcion">
+                                <TextBlock Text="{Binding Titulo}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+
+                    <TextBox Grid.Column="1"
+                             Text="{Binding AuditoriaBusquedaTexto}"
+                             PlaceholderText="Filtrar por usuario, supervisor, producto, caja, IP o motivo..."
+                             Height="36" VerticalContentAlignment="Center"/>
+
+                    <Button Grid.Column="2"
+                            Content="Buscar / Actualizar"
+                            Command="{Binding CargarAuditoriaCommand}"
+                            Classes="btn-primary"
+                            Height="36" Padding="16,0" FontWeight="SemiBold"/>
+                </Grid>
+
+                <!-- Tabla de eventos -->
+                <Border Grid.Row="2" Classes="table-box">
+                    <Grid RowDefinitions="Auto,*">
+                        <Border Grid.Row="0" Classes="table-header">
+                            <Grid ColumnDefinitions="115,155,115,165,*" ColumnSpacing="8">
+                                <TextBlock Grid.Column="0" Text="Fecha / Hora" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock Grid.Column="1" Text="Operación" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock Grid.Column="2" Text="Usuario" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock Grid.Column="3" Text="Caja / IP" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                                <TextBlock Grid.Column="4" Text="Detalle (autorización, montos y motivo)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}"/>
+                            </Grid>
+                        </Border>
+
+                        <ScrollViewer Grid.Row="1">
+                            <ItemsControl ItemsSource="{Binding EventosAuditoria}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="svc:AuditoriaEventoDto">
+                                        <Border Classes="table-row" Padding="10,9">
+                                            <Grid ColumnDefinitions="115,155,115,165,*" ColumnSpacing="8">
+                                                <TextBlock Grid.Column="0" Text="{Binding FechaTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+
+                                                <Border Grid.Column="1"
+                                                        Background="{Binding BadgeBgHex}"
+                                                        CornerRadius="6" Padding="8,3"
+                                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding AccionLegible}" FontSize="11" FontWeight="Bold" Foreground="{Binding BadgeFgHex}"/>
+                                                </Border>
+
+                                                <TextBlock Grid.Column="2" Text="{Binding Usuario}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding TerminalOIpTexto}" FontFamily="{StaticResource MonoFont}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Detalle}" FontSize="11.5" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <!-- Pie -->
+                <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding AuditoriaResumenTexto}" FontSize="12" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="La tabla de auditoría es inmutable (no se puede editar ni borrar)." FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                </Grid>
+            </Grid>
+        </Border>
+    </Border>
+</UserControl>

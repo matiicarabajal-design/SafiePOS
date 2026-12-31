@@ -20,9 +20,23 @@ public record DashMedioPagoBarra(
     string PorcentajeTexto
 );
 
+public record DashAntifraudChip(
+    string Etiqueta,
+    long Cantidad,
+    string AccionCodigo,
+    bool EsCritico
+)
+{
+    public string Texto => $"{Etiqueta}: {Cantidad}";
+    public string FondoHex => Cantidad == 0 ? "#1E293B" : (EsCritico ? "#450A0A" : "#451A03");
+    public string BordeHex => Cantidad == 0 ? "#334155" : (EsCritico ? "#DC2626" : "#D97706");
+    public string TextoHex => Cantidad == 0 ? "#94A3B8" : (EsCritico ? "#FCA5A5" : "#FCD34D");
+}
+
 public partial class MainWindowViewModel
 {
     public ObservableCollection<DashMedioPagoBarra> DashMediosPagoHoy { get; } = new();
+    public ObservableCollection<DashAntifraudChip> DashChipsAntifraude { get; } = new();
     public bool HayDashMediosPagoHoy => DashMediosPagoHoy.Count > 0;
     [ObservableProperty] private bool _mostrarPanelDashboard;
     [ObservableProperty] private string _dashVentasHoyTexto = "$ 0,00";
@@ -52,9 +66,33 @@ public partial class MainWindowViewModel
         MostrarPanelCompras = false;
         MostrarPanelClientes = false;
         MostrarPanelFiscal = false;
+        MostrarPanelAuditoria = false;
         MostrarPanelDashboard = true;
 
         await CargarDashboardAsync();
+    }
+
+    [RelayCommand]
+    private async Task AbrirLotesEnAlertaDesdeDashboardAsync()
+    {
+        if (!PuedeGestionOperativa) return;
+        await AbrirPanelProductosAsync();
+        ProductosTabIndex = 4; // Vencimientos / Lotes
+        await CargarLotesPorVencerAsync();
+    }
+
+    [RelayCommand]
+    private async Task AbrirStockBajoDesdeDashboardAsync()
+    {
+        if (!EsAdmin)
+        {
+            if (PuedeGestionOperativa)
+                await AbrirPanelStockAsync();
+            return;
+        }
+        await AbrirPanelReportesAsync();
+        ReportesTabIndex = 1; // Faltantes y Reposición
+        await CargarStockBajoReposicionAsync();
     }
 
     [RelayCommand]
@@ -85,11 +123,29 @@ public partial class MainWindowViewModel
         DashActualizadoTexto = $"Actualizado a las {DateTime.Now:HH:mm:ss}";
 
         var aud = await _api.ObtenerResumenAuditoriaHoyAsync();
+        DashChipsAntifraude.Clear();
         if (aud is not null)
         {
-            var total = aud.ItemsQuitados + aud.AperturasCajon + aud.AutorizacionesPin + aud.PinsFallidos;
+            var total = aud.TotalEventosAntifraude;
             DashAlertasAntifraudeTexto = $"{total} evento(s) hoy";
-            DashAlertasDetalleTexto = $"{aud.ItemsQuitados} ítems quitados · {aud.AperturasCajon} cajón manual · {aud.AutorizacionesPin} PIN ok · {aud.PinsFallidos} PIN fallido";
+            DashAlertasDetalleTexto = total == 0
+                ? "Sin operaciones sospechosas registradas hoy. Tocá cualquier categoría para auditar el historial."
+                : "Tocá una alerta para ver quién la realizó, quién la autorizó, caja e IP.";
+
+            DashChipsAntifraude.Add(new("PIN fallido", aud.PinsFallidos, "PIN_SUPERVISOR_FALLIDO", EsCritico: true));
+            DashChipsAntifraude.Add(new("Dif. arqueo", aud.DiferenciasArqueo, "DIFERENCIA_ARQUEO_CAJA", EsCritico: true));
+            DashChipsAntifraude.Add(new("Anulaciones", aud.Anulaciones, "ANULAR_VENTA", EsCritico: true));
+            DashChipsAntifraude.Add(new("Devoluciones", aud.Devoluciones, "DEVOLUCION_VENTA", EsCritico: false));
+            DashChipsAntifraude.Add(new("Ítems quitados", aud.ItemsQuitados, "QUITAR_ITEM_CARRITO", EsCritico: false));
+            DashChipsAntifraude.Add(new("Carritos vaciados", aud.CarritosVaciados, "VACIAR_CARRITO", EsCritico: false));
+            DashChipsAntifraude.Add(new("Cajón manual", aud.AperturasCajon, "ABRIR_CAJON_MANUAL", EsCritico: false));
+            DashChipsAntifraude.Add(new("Egresos caja", aud.EgresosCaja, "EGRESO_CAJA_MANUAL", EsCritico: false));
+            DashChipsAntifraude.Add(new("PIN autorizado", aud.AutorizacionesPin, "AUTORIZACION_SUPERVISOR", EsCritico: false));
+            DashChipsAntifraude.Add(new("Desc. >10%", aud.DescuentosAltos, "DESCUENTO_ALTO_VENTA", EsCritico: false));
+            DashChipsAntifraude.Add(new("Bajas precio", aud.BajasPrecio, "BAJA_PRECIO_PRODUCTO", EsCritico: true));
+            DashChipsAntifraude.Add(new("Stock - / Merma", aud.AjustesStockNegativo, "AJUSTE_STOCK_NEGATIVO", EsCritico: false));
+            DashChipsAntifraude.Add(new("Crédito Cta.Cte.", aud.AjustesCreditoCliente, "AJUSTE_CREDITO_CLIENTE", EsCritico: true));
+            DashChipsAntifraude.Add(new("Logins fallidos", aud.LoginsFallidos, "LOGIN_FALLIDO", EsCritico: true));
         }
 
         var diario = await _api.ObtenerResumenDiarioAsync(DateTime.Now.ToString("yyyy-MM-dd"));

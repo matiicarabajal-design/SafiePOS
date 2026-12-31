@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SupermercadoERP.Api.Services;
 using SupermercadoERP.Application.Clientes;
 
 namespace SupermercadoERP.Api.Controllers;
@@ -12,10 +13,12 @@ namespace SupermercadoERP.Api.Controllers;
 public class ClientesController : ControllerBase
 {
     private readonly IClienteRepository _repository;
+    private readonly AuditoriaService? _auditoria;
 
-    public ClientesController(IClienteRepository repository)
+    public ClientesController(IClienteRepository repository, AuditoriaService? auditoria = null)
     {
         _repository = repository;
+        _auditoria = auditoria;
     }
 
     private long? ObtenerUsuarioIdDesdeToken()
@@ -159,6 +162,17 @@ public class ClientesController : ControllerBase
         try
         {
             var res = await _repository.AjustarSaldoAsync(id, usuarioId.Value, dto.Tipo, dto.Monto, dto.Descripcion);
+            if (_auditoria is not null)
+            {
+                var uname = User.Identity?.Name ?? "ADMIN";
+                var ip = HttpContext.Connection.RemoteIpAddress?.ToString();
+                var tipoNorm = dto.Tipo.Trim().ToUpperInvariant();
+                var accion = tipoNorm == "AJUSTE_CREDITO" ? "AJUSTE_CREDITO_CLIENTE" : "AJUSTE_DEBITO_CLIENTE";
+                await _auditoria.RegistrarAsync(
+                    usuarioId, uname, accion, "CLIENTES", id.ToString(),
+                    detalle: $"'{uname}' registró {tipoNorm} de ${dto.Monto:N2} en Cliente #{id} (saldo ${res.SaldoAnterior:N2} -> ${res.SaldoPosterior:N2}) | Motivo: {dto.Descripcion}",
+                    ipOrigen: ip);
+            }
             return StatusCode(StatusCodes.Status201Created, res);
         }
         catch (InvalidOperationException ex)

@@ -1071,6 +1071,121 @@ public partial class ApiService
             return null;
         }
     }
+
+    public async Task<List<AuditoriaEventoDto>> ListarAuditoriaAsync(int limite = 150, string? accion = null, string? buscar = null)
+    {
+        try
+        {
+            var qs = new System.Collections.Generic.List<string> { $"limite={Math.Clamp(limite, 1, 500)}" };
+            if (!string.IsNullOrWhiteSpace(accion))
+                qs.Add($"accion={Uri.EscapeDataString(accion.Trim())}");
+            if (!string.IsNullOrWhiteSpace(buscar))
+                qs.Add($"buscar={Uri.EscapeDataString(buscar.Trim())}");
+
+            var resp = await _http.GetAsync($"/api/v1/auditoria?{string.Join("&", qs)}");
+            if (!resp.IsSuccessStatusCode) return new List<AuditoriaEventoDto>();
+            return await resp.Content.ReadFromJsonAsync<List<AuditoriaEventoDto>>() ?? new List<AuditoriaEventoDto>();
+        }
+        catch
+        {
+            return new List<AuditoriaEventoDto>();
+        }
+    }
 }
 
-public record ResumenAuditoriaHoyDto(long ItemsQuitados, long AperturasCajon, long AutorizacionesPin, long PinsFallidos);
+public record ResumenAuditoriaHoyDto(
+    long ItemsQuitados,
+    long AperturasCajon,
+    long AutorizacionesPin,
+    long PinsFallidos,
+    long Anulaciones = 0,
+    long Devoluciones = 0,
+    long DiferenciasArqueo = 0,
+    long EgresosCaja = 0,
+    long DescuentosAltos = 0,
+    long BajasPrecio = 0,
+    long AjustesStockNegativo = 0,
+    long AjustesCreditoCliente = 0,
+    long CarritosVaciados = 0,
+    long LoginsFallidos = 0,
+    long VentasStockNegativo = 0
+)
+{
+    public long TotalEventosAntifraude =>
+        ItemsQuitados + AperturasCajon + AutorizacionesPin + PinsFallidos +
+        Anulaciones + Devoluciones + DiferenciasArqueo + EgresosCaja +
+        DescuentosAltos + BajasPrecio + AjustesStockNegativo +
+        AjustesCreditoCliente + CarritosVaciados + LoginsFallidos + VentasStockNegativo;
+}
+
+public record AuditoriaEventoDto(
+    long Id,
+    string Usuario,
+    string Terminal,
+    string Accion,
+    string Entidad,
+    string EntidadId,
+    string Detalle,
+    string Ip,
+    DateTime CreadoEn
+)
+{
+    public string FechaTexto => CreadoEn.ToLocalTime().ToString("dd/MM HH:mm:ss");
+
+    public string TerminalOIpTexto
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Terminal) && !string.IsNullOrWhiteSpace(Ip))
+                return $"{Terminal} · {Ip}";
+            if (!string.IsNullOrWhiteSpace(Terminal)) return Terminal;
+            if (!string.IsNullOrWhiteSpace(Ip)) return Ip;
+            return "—";
+        }
+    }
+
+    public string AccionLegible => Accion switch
+    {
+        "QUITAR_ITEM_CARRITO" => "Ítem quitado",
+        "VACIAR_CARRITO" => "Carrito vaciado",
+        "ABRIR_CAJON_MANUAL" => "Cajón manual",
+        "AUTORIZACION_SUPERVISOR" => "PIN autorizado",
+        "PIN_SUPERVISOR_FALLIDO" => "PIN fallido",
+        "ANULAR_VENTA" => "Venta anulada",
+        "DEVOLUCION_VENTA" => "Devolución",
+        "DIFERENCIA_ARQUEO_CAJA" => "Dif. arqueo",
+        "EGRESO_CAJA_MANUAL" => "Egreso caja",
+        "DESCUENTO_ALTO_VENTA" => "Desc. >10%",
+        "BAJA_PRECIO_PRODUCTO" => "Baja de precio",
+        "BAJA_PRODUCTO" => "Baja producto",
+        "AJUSTE_STOCK_NEGATIVO" => "Stock - / Merma",
+        "AJUSTE_CREDITO_CLIENTE" => "Crédito Cta.Cte.",
+        "VENTA_STOCK_NEGATIVO" => "Venta sin stock",
+        "LOGIN_FALLIDO" => "Login fallido",
+        "LOGIN_BLOQUEADO" => "Cuenta bloqueada",
+        "LOGIN_EXITOSO" => "Login OK",
+        "CONFIGURAR_PIN" => "PIN cambiado",
+        "CONFIGURAR_PIN_ADMIN" => "PIN asignado (Admin)",
+        _ => Accion
+    };
+
+    public string BadgeBgHex => Accion switch
+    {
+        "PIN_SUPERVISOR_FALLIDO" or "DIFERENCIA_ARQUEO_CAJA" or "ANULAR_VENTA"
+            or "BAJA_PRECIO_PRODUCTO" or "LOGIN_BLOQUEADO" or "AJUSTE_CREDITO_CLIENTE" => "#450A0A",
+        "QUITAR_ITEM_CARRITO" or "VACIAR_CARRITO" or "ABRIR_CAJON_MANUAL"
+            or "DEVOLUCION_VENTA" or "EGRESO_CAJA_MANUAL" or "DESCUENTO_ALTO_VENTA"
+            or "AJUSTE_STOCK_NEGATIVO" or "VENTA_STOCK_NEGATIVO" or "LOGIN_FALLIDO" => "#451A03",
+        _ => "#082F49"
+    };
+
+    public string BadgeFgHex => Accion switch
+    {
+        "PIN_SUPERVISOR_FALLIDO" or "DIFERENCIA_ARQUEO_CAJA" or "ANULAR_VENTA"
+            or "BAJA_PRECIO_PRODUCTO" or "LOGIN_BLOQUEADO" or "AJUSTE_CREDITO_CLIENTE" => "#FCA5A5",
+        "QUITAR_ITEM_CARRITO" or "VACIAR_CARRITO" or "ABRIR_CAJON_MANUAL"
+            or "DEVOLUCION_VENTA" or "EGRESO_CAJA_MANUAL" or "DESCUENTO_ALTO_VENTA"
+            or "AJUSTE_STOCK_NEGATIVO" or "VENTA_STOCK_NEGATIVO" or "LOGIN_FALLIDO" => "#FCD34D",
+        _ => "#7DD3FC"
+    };
+}
